@@ -1,44 +1,49 @@
 /**
- * The curation command (spec: "a curation command printing Maze, route
- * and Pars"; ADR 0002: "a curated list of thirty seeds (three Tiers of
- * ten) is verified by a solver").
+ * The curation command (spec: "Content pipeline — Curation": "a command
+ * iterates candidate seeds per Tier in order and keeps the first ten that
+ * satisfy: solvable, no straight drop, Traps never on the only viable
+ * route, Pars within the Tier's band. Its output is the curated list").
  *
- *   pnpm curation                         verify the candidate seeds for Warm-Up
- *   pnpm curation --tier traps            … for one Tier (repeatable)
- *   pnpm curation --seeds aldford,rye     verify named seeds
- *   pnpm curation --count 10              stop after N verified seeds per Tier
- *   pnpm curation --json                  machine-readable output instead
+ *   pnpm curation                          all three Tiers, first ten seeds each
+ *   pnpm curation --tier traps             one Tier (repeatable)
+ *   pnpm curation --count 3                keep fewer per Tier
+ *   pnpm curation --seeds aldford,rye      try these candidate words, in order
+ *   pnpm curation --details                also print each accepted Maze, route and Pars
+ *   pnpm curation --json                   the curated list as content data
  *
- * Every candidate is put through the pipeline — generated at the current
- * generator version, solved, every candidate route validated headlessly
- * — and either printed as verified content (Maze, route, Pars) or
- * reported as discarded, with why. Nothing here ships a Maze: it shows a
- * curator what would ship.
+ * A candidate is accepted only when the solver finds a route for its Maze,
+ * the route is not a straight drop, and both Pars lie in the Tier's band.
+ * The exit code is 0 when every Tier has its full complement and 1 when
+ * the candidates ran out first.
  */
-import { generateMaze, GENERATOR_VERSION } from '../src/content/generator'
+import { GENERATOR_VERSION } from '../src/content/generator'
 import type { MazeModel } from '../src/content/maze'
-import { solveMaze, type RouteStep, type SolveAttempt } from '../src/content/solver'
+import type { RouteStep } from '../src/content/solver'
 import { TIERS, type Tier } from '../src/content/tiers'
-import { verifySeed, type VerifiedMaze } from '../src/content/verify'
+import { type CuratedMaze, type Rejection, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
 import { wrapToPi } from '../src/session/geometry'
 
 /** Candidate seed words, tried in this order for each Tier. */
 const CANDIDATE_SEEDS = [
-  'quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt',
-  'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern',
+  'quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt', 'paprika', 'zephyr-42', 'sassafras',
+  'mistral', 'lantern', 'fourteen', 'loden', 'spindle', 'mirror', 'seven of wands', 'oubliette',
+  'quixotic', 'rummage', 'turntable', 'kestrel', 'halcyon', 'inkwell', 'juniper', 'kiln',
+  'marble-arch', 'narrowboat', 'octave', 'persephone', 'rye', 'solstice',
 ] as const
 
 interface Options {
   readonly tiers: readonly Tier[]
   readonly seeds: readonly string[]
   readonly count: number
+  readonly details: boolean
   readonly json: boolean
 }
 
 function parse(argv: readonly string[]): Options | null {
   const tiers: Tier[] = []
   const seeds: string[] = []
-  let count = Infinity
+  let count = 10
+  let details = false
   let json = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -61,22 +66,28 @@ function parse(argv: readonly string[]): Options | null {
         throw new Error('--count needs a positive integer')
       }
       i += 1
+    } else if (arg === '--details') {
+      details = true
     } else if (arg === '--json') {
       json = true
     } else {
       throw new Error(`unknown argument "${arg}"`)
     }
   }
-  return { tiers: tiers.length > 0 ? tiers : ['warm-up'], seeds: seeds.length > 0 ? seeds : CANDIDATE_SEEDS, count, json }
+  return { tiers: tiers.length > 0 ? tiers : TIERS, seeds: seeds.length > 0 ? seeds : CANDIDATE_SEEDS, count, details, json }
 }
 
-const USAGE = `curation — verify candidate seeds for the Ring Maze
+const USAGE = `curation — pick the seeds that ship, Tier by Tier
 
-  pnpm curation [--tier <warm-up|traps|against-the-clock>]... [--seeds a,b,c] [--count n] [--json]
+  pnpm curation [--tier <warm-up|traps|against-the-clock>]... [--seeds a,b,c]
+                [--count n] [--details] [--json]
 
-Without --tier, Warm-Up is verified. Without --seeds, the built-in candidate
-list is used. A candidate is generated at generator v${GENERATOR_VERSION}, solved and
-validated; it is printed as verified content or reported as discarded.`
+Candidate seeds are tried in order for each Tier; a seed is kept when the
+solver finds a route for its Maze (Traps included), the route is not a
+straight drop, and both Pars lie in the Tier's band. The first n (default
+10) kept per Tier form the curated list. --details prints each accepted
+Maze with its route, Pars and a plan view; --json prints the list as
+content data. Exit code 1 when a Tier runs out of candidates first.`
 
 const rad = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)} rad`
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
@@ -108,13 +119,6 @@ function describeStep(step: RouteStep, index: number): string {
   return `    ${when}  ${ring}  ${what.padEnd(46)} ${rad(step.rotation)}`
 }
 
-/**
- * Plan view at the initial angles: 12 o'clock up, the Spout feeding the
- * Entry Gate at the top. '#' is wall, 'E'/'M'/'T'/'h' an Entry, moat,
- * Transfer or home Gate, '|' a Paddle, 'x' a Trap, 'o' a Pocket lip and
- * '*' Home. Cells are 8 stage units wide and 16 high, so the plan keeps
- * its proportions in a terminal.
- */
 function plan(maze: MazeModel): string[] {
   const rows: string[] = []
   const cols = 63
@@ -182,38 +186,26 @@ function cell(maze: MazeModel, r: number, theta: number): string {
   return ' '
 }
 
-function printVerified(verified: VerifiedMaze, started: number): void {
-  const { seed, tier, maze, route, pars, validations } = verified
-  const elapsed = ((performance.now() - started) / 1000).toFixed(1)
-  console.log(`✓ ${seed} — ${tier} (generator v${verified.generatorVersion}, solved in ${elapsed}s)`)
+const REJECTION_EXPLAINED: Record<Rejection, (pars: { rotationPar: number; solveTimeParMs: number } | null) => string> = {
+  unsolvable: () => 'no route reached Home',
+  'straight-drop': (pars) => `a straight drop: rotation par ${pars!.rotationPar.toFixed(2)} rad is below the straight-drop threshold`,
+  'par-outside-band': (pars) => `Pars outside the band: rotation ${pars!.rotationPar.toFixed(2)} rad, solve time ${(pars!.solveTimeParMs / 1000).toFixed(1)} s`,
+}
+
+function printDetails(verified: VerifiedMaze, started: number): void {
+  const { maze, route, pars, validations } = verified
   console.log(`  Maze   ${describeMaze(maze)}`)
   console.log(`  Route  ${route.rotation.toFixed(2)} rad after release, ${validations} candidate${validations === 1 ? '' : 's'} validated`)
-  route.steps.forEach((step, index) => {
+  route.steps.forEach((step: RouteStep, index) => {
     console.log(describeStep(step, index))
     if (index === 1) {
       console.log('                release')
     }
   })
-  console.log(`  Pars   rotation ${pars.rotationPar.toFixed(2)} rad · solve time ${seconds(pars.solveTimeParMs)}`)
+  console.log(`  Pars   rotation ${pars.rotationPar.toFixed(2)} rad · solve time ${seconds(pars.solveTimeParMs)} (solved in ${((performance.now() - started) / 1000).toFixed(1)}s)`)
   for (const line of plan(maze)) {
     console.log(line)
   }
-  console.log('')
-}
-
-function printDiscarded(seed: string, tier: Tier, started: number): void {
-  const maze = generateMaze(seed, tier)
-  const attempts: SolveAttempt[] = []
-  solveMaze(maze, { trace: (attempt) => attempts.push(attempt) })
-  const elapsed = ((performance.now() - started) / 1000).toFixed(1)
-  const byFailure = new Map<string, number>()
-  for (const attempt of attempts) {
-    const key = attempt.failure ?? 'solved'
-    byFailure.set(key, (byFailure.get(key) ?? 0) + 1)
-  }
-  const why = [...byFailure.entries()].sort((a, b) => b[1] - a[1]).map(([failure, count]) => `${count} ${failure}`).join(', ')
-  console.log(`✗ ${seed} — ${tier}: discarded (${elapsed}s; ${attempts.length} candidates validated, none reached Home: ${why})`)
-  console.log('')
 }
 
 function main(argv: readonly string[]): number {
@@ -230,37 +222,74 @@ function main(argv: readonly string[]): number {
     console.log(USAGE)
     return 0
   }
-  const verified: VerifiedMaze[] = []
-  const discarded: string[] = []
+  const verdicts: ReturnType<typeof curateSeed>[] = []
+  const tried: Record<Tier, number> = { 'warm-up': 0, traps: 0, 'against-the-clock': 0 }
   for (const tier of options.tiers) {
     let kept = 0
+    if (!options.json) {
+      console.log(`${tier[0].toUpperCase()}${tier.slice(1)} — generator v${GENERATOR_VERSION}`)
+    }
     for (const seed of options.seeds) {
       if (kept >= options.count) {
         break
       }
       const started = performance.now()
-      const result = verifySeed(seed, tier)
-      if (result === null) {
-        discarded.push(`${seed} (${tier})`)
+      const verdict = curateSeed(seed, tier)
+      verdicts.push(verdict)
+      tried[tier] += 1
+      if (verdict.rejection !== null || verdict.verified === null) {
         if (!options.json) {
-          printDiscarded(seed, tier, started)
+          console.log(`  ✗ ${seed}: ${REJECTION_EXPLAINED[verdict.rejection](verdict.verified?.pars ?? null)}`)
         }
-      } else {
-        kept += 1
-        verified.push(result)
-        if (!options.json) {
-          printVerified(result, started)
+        continue
+      }
+      kept += 1
+      const { pars } = verdict.verified
+      if (!options.json) {
+        console.log(`  ✓ ${String(kept).padStart(2)} ${seed}: rotation ${pars.rotationPar.toFixed(2)} rad · solve time ${seconds(pars.solveTimeParMs)}`)
+        if (options.details) {
+          printDetails(verdict.verified, started)
         }
       }
     }
+    if (kept < options.count && !options.json) {
+      console.log(`  ⚠ only ${kept} of ${options.count} kept: the ${tried[tier]} candidates ran out`)
+    }
+    if (!options.json) {
+      console.log('')
+    }
   }
+  const curated = toCuratedList(verdicts)
+  const shortfall = options.tiers
+    .map((tier) => ({ tier, missing: options.count - curated.filter((maze: CuratedMaze) => maze.tier === tier).length }))
+    .filter((entry) => entry.missing > 0)
   if (options.json) {
-    console.log(JSON.stringify({ generatorVersion: GENERATOR_VERSION, verified, discarded }, null, 2))
+    console.log(
+      JSON.stringify(
+        {
+          generatorVersion: GENERATOR_VERSION,
+          curated,
+          rejected: verdicts
+            .filter((verdict) => verdict.rejection !== null)
+            .map((verdict) => ({ seed: verdict.seed, tier: verdict.tier, rejection: verdict.rejection })),
+          shortfall,
+        },
+        null,
+        2,
+      ),
+    )
   } else {
-    const byTier = options.tiers.map((tier) => `${tier}: ${verified.filter((maze) => maze.tier === tier).length}`)
-    console.log(`Verified ${verified.length} Maze${verified.length === 1 ? '' : 'es'} (${byTier.join(', ')}); discarded ${discarded.length}.`)
+    console.log('Curated list')
+    console.log('  Tier               #  seed             version  rotation par  solve time par  timer')
+    for (const maze of curated) {
+      const timer = maze.timerMs === null ? '—' : seconds(maze.timerMs)
+      console.log(
+        `  ${maze.tier.padEnd(18)} ${String(maze.number).padStart(2)} ${maze.seed.padEnd(16)} ${String(maze.generatorVersion).padStart(7)}  ${`${maze.pars.rotationPar.toFixed(2)} rad`.padStart(13)}  ${seconds(maze.pars.solveTimeParMs).padStart(14)}  ${timer}`,
+      )
+    }
+    console.log(`${curated.length} ${curated.length === 1 ? 'Maze' : 'Mazes'} curated.`)
   }
-  return 0
+  return shortfall.length === 0 ? 0 : 1
 }
 
 process.exitCode = main(process.argv.slice(2))

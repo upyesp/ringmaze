@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { createHandmadeMaze } from '../src/content/maze'
+import { GameSession, SPOUT_HIT_RADIUS, TAP_MAX_DISTANCE, TAP_MAX_DURATION_MS } from '../src/session/game-session'
+
+const maze = createHandmadeMaze()
+const CX = maze.centre.x
+const CY = maze.centre.y
+
+const makeSession = (): GameSession => new GameSession(createHandmadeMaze())
+
+/**
+ * A stage point `distance` stage units horizontally from the Spout. The
+ * offset is axis-aligned so the down→up distance is exact in floating
+ * point: the boundary tests below pin the bounds themselves, not values
+ * ε-away from them.
+ */
+const nearSpout = (distance: number): { x: number; y: number } => ({
+  x: maze.spout.x + distance,
+  y: maze.spout.y,
+})
+
+describe('tap versus drag: the distance boundary (spec: a slightly sloppy tap still releases; a short drag still turns a Ring)', () => {
+  it('a tap that moves exactly the distance bound still releases (the bound is the forgiving side)', () => {
+    const session = makeSession()
+    // Down one unit off the Spout, up exactly TAP_MAX_DISTANCE away,
+    // within the duration bound: sloppy, but a tap.
+    session.pointerDown({ ...nearSpout(1), timestampMs: 0 })
+    const up = nearSpout(1 + TAP_MAX_DISTANCE)
+    session.pointerUp({ ...up, timestampMs: 100 })
+    expect(session.takeEvents()).toEqual([{ type: 'released' }])
+    expect(session.snapshot.phase).toBe('running')
+  })
+
+  it('a pointer that moves just past the distance bound is a drag, not a tap: nothing releases', () => {
+    const session = makeSession()
+    session.pointerDown({ ...nearSpout(1), timestampMs: 0 })
+    const up = nearSpout(1 + TAP_MAX_DISTANCE + 1)
+    session.pointerUp({ ...up, timestampMs: 100 })
+    expect(session.takeEvents()).toEqual([])
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.ball.state).toBe('held')
+  })
+
+  it('a short drag (just past the distance bound) still turns a Ring', () => {
+    const session = makeSession()
+    // Down in the Outer Ring's band, sweep an arc of just over the distance
+    // bound: the Ring follows one-to-one (arc length ≈ chord at this size).
+    const radius = 185
+    const sweep = (TAP_MAX_DISTANCE + 1) / radius
+    session.pointerDown({ x: CX + radius, y: CY, timestampMs: 0 })
+    session.pointerMove({ x: CX + radius * Math.cos(sweep), y: CY + radius * Math.sin(sweep), timestampMs: 16 })
+    session.pointerUp({ x: CX + radius * Math.cos(sweep), y: CY + radius * Math.sin(sweep), timestampMs: 32 })
+    expect(session.snapshot.rings.outer.angle).toBeCloseTo(sweep, 6)
+    // The misfired gesture near the Rings never touches the Ball.
+    expect(session.snapshot.ball.state).toBe('held')
+  })
+
+  it('a tap-sized movement (exactly the bound) in a Ring band is still a tap: no release, no wobble', () => {
+    const session = makeSession()
+    // Aligned Maze: if this movement were misread as a Spout tap it would
+    // release; it lands nowhere near the Spout's hit area, so nothing fires.
+    const radius = 185
+    const sweep = TAP_MAX_DISTANCE / radius
+    session.pointerDown({ x: CX - radius, y: CY, timestampMs: 0 })
+    session.pointerMove({ x: CX - radius * Math.cos(sweep), y: CY + radius * Math.sin(sweep), timestampMs: 16 })
+    session.pointerUp({ x: CX - radius * Math.cos(sweep), y: CY + radius * Math.sin(sweep), timestampMs: 32 })
+    expect(session.takeEvents()).toEqual([])
+    expect(session.snapshot.ball.state).toBe('held')
+    // One-to-one: the small sweep still turned the Ring by its own arc.
+    expect(session.snapshot.rings.outer.angle).toBeCloseTo(-sweep, 6)
+  })
+})
+
+describe('tap versus drag: the duration boundary', () => {
+  it('a tap lasting exactly the duration bound still releases', () => {
+    const session = makeSession()
+    session.pointerDown({ ...nearSpout(2), timestampMs: 0 })
+    session.pointerUp({ ...nearSpout(2), timestampMs: TAP_MAX_DURATION_MS })
+    expect(session.takeEvents()).toEqual([{ type: 'released' }])
+    expect(session.snapshot.phase).toBe('running')
+  })
+
+  it('a pointer held one millisecond past the duration bound is a drag: nothing releases', () => {
+    const session = makeSession()
+    session.pointerDown({ ...nearSpout(2), timestampMs: 0 })
+    session.pointerUp({ ...nearSpout(2), timestampMs: TAP_MAX_DURATION_MS + 1 })
+    expect(session.takeEvents()).toEqual([])
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.ball.state).toBe('held')
+  })
+})
+
+describe('the Spout\'s generous hit area', () => {
+  it('a tap at exactly the hit radius releases; one just beyond does nothing', () => {
+    const onTheEdge = makeSession()
+    onTheEdge.pointerDown({ ...nearSpout(SPOUT_HIT_RADIUS), timestampMs: 0 })
+    onTheEdge.pointerUp({ ...nearSpout(SPOUT_HIT_RADIUS), timestampMs: 80 })
+    expect(onTheEdge.takeEvents()).toEqual([{ type: 'released' }])
+
+    const justOutside = makeSession()
+    justOutside.pointerDown({ ...nearSpout(SPOUT_HIT_RADIUS + 1), timestampMs: 0 })
+    justOutside.pointerUp({ ...nearSpout(SPOUT_HIT_RADIUS + 1), timestampMs: 80 })
+    // Outside the generous target a tap does nothing to the Ball at all:
+    // no release, and no wobble either (spec: "a tap elsewhere does
+    // nothing to the Ball").
+    expect(justOutside.takeEvents()).toEqual([])
+    expect(justOutside.snapshot.phase).toBe('ready')
+    expect(justOutside.snapshot.ball.state).toBe('held')
+  })
+
+  it('the generous target is at least about 48 CSS pixels across on a phone-sized screen', () => {
+    // Conversion (documented beside SPOUT_HIT_RADIUS in the Session): the
+    // stage is 562.5 × 1000 stage units; the reference phone-sized screen
+    // is 360 × 640 CSS px (the narrowest common phone viewport), so the
+    // presentation's uniform scale there is 640 / 1000 = 0.64 CSS px per
+    // stage unit. The circular target's on-screen diameter is therefore
+    // 2 × SPOUT_HIT_RADIUS × 0.64 CSS px, which must cover Apple's 44 pt
+    // guidance and Material's 48 dp minimum.
+    const STAGE_HEIGHT = 1000
+    const referencePhoneHeightPx = 640
+    const cssPixelsPerStageUnit = referencePhoneHeightPx / STAGE_HEIGHT
+    const targetDiameterCssPx = 2 * SPOUT_HIT_RADIUS * cssPixelsPerStageUnit
+    expect(targetDiameterCssPx).toBeGreaterThanOrEqual(48)
+    // Pinned so a silent shrink cannot slip through: 40 stage units is the
+    // reviewed value (51.2 CSS px on the reference phone).
+    expect(SPOUT_HIT_RADIUS).toBe(40)
+  })
+})

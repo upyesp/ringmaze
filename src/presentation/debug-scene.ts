@@ -1,10 +1,18 @@
 import Phaser from 'phaser'
 import type { MazeModel, RingId } from '../content/maze'
+import type { RouteGateWall } from '../content/solver'
 import { polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { GameSession } from '../session/game-session'
-import type { SessionSnapshot } from '../session/snapshot'
-import { STAGE_WIDTH } from '../session/stage'
+import type { HintReveal, SessionSnapshot } from '../session/snapshot'
+import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
+
+/** The HUD's Hint button and first-use dialog, as drawn (read-only, for
+ * the smoke check's debug hook). */
+export interface RingMazeDebugUiState {
+  hintButton: { label: string; disabled: boolean; visible: boolean }
+  hintDialog: { visible: boolean; confirmLabel: string; cancelLabel: string }
+}
 
 const TAU = Math.PI * 2
 
@@ -18,6 +26,10 @@ const COLOR_POCKET = 0xfbbf24
 const COLOR_TRAP = 0xef4444
 const COLOR_BALL = 0xf8fafc
 const COLOR_HOME = 0x22c55e
+/** The Hint highlight (spec: "a Hint button that highlights the next Gate
+ * the Ball must pass through"): distinct from the walls, the accent and
+ * the Pocket amber so a Hint is never mistaken for the Maze itself. */
+const COLOR_HINT = 0xc084fc
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
@@ -34,9 +46,19 @@ const STAR_COLOR_EARNED = '#fbbf24'
  * stage units. Top-left corner: outside the rim, so it can never be
  * mistaken for play-area input; the hit rect is generous for a thumb. */
 const BACK_RECT = { x: 0, y: 0, width: 150, height: 64 }
+/** The HUD's Hint button with its remaining count (spec: "HUD — Hint
+ * button with remaining count"). In the HUD band between the back
+ * button and the Solve Time read-out, outside the rim. */
+const HINT_RECT = { x: 170, y: 16, width: 150, height: 64 }
 /** The results summary's Replay button (spec: "Results — Replay"),
  * centred under the summary text. */
 const REPLAY_RECT = { x: STAGE_WIDTH / 2 - 110, y: 726, width: 220, height: 64 }
+/** The first-use Hint dialog (spec: "asks for confirmation the first
+ * time it is used, explaining the cost"): a modal panel over the Maze
+ * with two buttons. Nothing behind it takes input while it is open. */
+const DIALOG_RECT = { x: STAGE_WIDTH / 2 - 210, y: 360, width: 420, height: 260 }
+const DIALOG_CONFIRM_RECT = { x: STAGE_WIDTH / 2 - 180, y: 540, width: 170, height: 64 }
+const DIALOG_CANCEL_RECT = { x: STAGE_WIDTH / 2 + 10, y: 540, width: 170, height: 64 }
 /**
  * Debug scene: draws the hand-made Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
@@ -55,6 +77,14 @@ export class DebugScene extends Phaser.Scene {
   #resultBestText: Phaser.GameObjects.Text | undefined
   #replayText: Phaser.GameObjects.Text | undefined
   #failText: Phaser.GameObjects.Text | undefined
+  #hintText: Phaser.GameObjects.Text | undefined
+  #dialogTitleText: Phaser.GameObjects.Text | undefined
+  #dialogBodyText: Phaser.GameObjects.Text | undefined
+  #dialogConfirmText: Phaser.GameObjects.Text | undefined
+  #dialogCancelText: Phaser.GameObjects.Text | undefined
+  /** True while the first-use Hint dialog is on screen: it owns every
+   * gesture until it is answered. */
+  #hintDialogOpen = false
   /** The scene time (ms) the Attempt was seen solving: the Stars
    * animation's start. Null while no solve is on screen. */
   #solvedAtMs: number | null = null
@@ -107,18 +137,63 @@ export class DebugScene extends Phaser.Scene {
         color: CSS_FAIL,
       })
       .setOrigin(0.5)
+    this.#hintText = this.add.text(HINT_RECT.x + 16, HINT_RECT.y + 14, '', textStyle)
+    this.#dialogTitleText = this.add
+      .text(STAGE_WIDTH / 2, DIALOG_RECT.y + 30, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '34px',
+        color: CSS_ACCENT,
+      })
+      .setOrigin(0.5, 0)
+    this.#dialogBodyText = this.add
+      .text(STAGE_WIDTH / 2, DIALOG_RECT.y + 90, '', {
+        ...textStyle,
+        align: 'center',
+        wordWrap: { width: DIALOG_RECT.width - 60 },
+      })
+      .setOrigin(0.5, 0)
+    this.#dialogConfirmText = this.add.text(
+      DIALOG_CONFIRM_RECT.x + 26,
+      DIALOG_CONFIRM_RECT.y + 14,
+      'Use Hint',
+      textStyle,
+    )
+    this.#dialogCancelText = this.add.text(
+      DIALOG_CANCEL_RECT.x + 30,
+      DIALOG_CANCEL_RECT.y + 14,
+      'Not now',
+      textStyle,
+    )
+    this.#setDialogVisible(false)
 
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer) => {
         const sample = this.#sample(pointer)
+        if (this.#hintDialogOpen) {
+          // The dialog owns every gesture while it is open: nothing
+          // behind it turns a Ring or releases the Ball.
+          const dialogButton = this.#dialogButtonAt(sample.x, sample.y)
+          if (dialogButton === 'confirm-hint') {
+            this.#hintDialogOpen = false
+            this.#setDialogVisible(false)
+            this.#session.confirmHintCost()
+            this.#session.useHint()
+          } else if (dialogButton === 'cancel-hint') {
+            this.#hintDialogOpen = false
+            this.#setDialogVisible(false)
+          }
+          return
+        }
         const button = this.#buttonAt(sample.x, sample.y)
         if (button !== null) {
-          // The HUD button owns this gesture: abandon (or replay) on the
-          // press and keep the Maze from reading the drag.
+          // The HUD button owns this gesture: it acts on the press and
+          // keeps the Maze from reading the drag.
           this.#buttonPointerActive = true
           if (button === 'back') {
             this.#session.abandon()
+          } else if (button === 'hint') {
+            this.#requestHint()
           } else {
             this.#session.restart()
           }
@@ -149,8 +224,8 @@ export class DebugScene extends Phaser.Scene {
     )
   }
 
-  /** 'back' or 'replay' when the point sits in a live button's hit rect. */
-  #buttonAt(x: number, y: number): 'back' | 'replay' | null {
+  /** 'back', 'replay' or 'hint' when the point sits in a live button's hit rect. */
+  #buttonAt(x: number, y: number): 'back' | 'replay' | 'hint' | null {
     const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
       x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
     if (inRect(BACK_RECT)) {
@@ -160,7 +235,57 @@ export class DebugScene extends Phaser.Scene {
     if (snapshot.phase === 'results' && snapshot.result === 'solved' && inRect(REPLAY_RECT)) {
       return 'replay'
     }
+    if (inRect(HINT_RECT)) {
+      return 'hint'
+    }
     return null
+  }
+
+  /** 'confirm-hint' or 'cancel-hint' when the point sits in the dialog's buttons. */
+  #dialogButtonAt(x: number, y: number): 'confirm-hint' | 'cancel-hint' | null {
+    const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
+      x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+    if (inRect(DIALOG_CONFIRM_RECT)) {
+      return 'confirm-hint'
+    }
+    if (inRect(DIALOG_CANCEL_RECT)) {
+      return 'cancel-hint'
+    }
+    return null
+  }
+
+  /**
+   * A press on the HUD Hint button: three per Attempt, disabled at zero.
+   * The first use on a device asks for the cost confirmation first (spec:
+   * "asks for confirmation the first time it is used, explaining the
+   * cost"); the Session's snapshot says whether the device is still owed
+   * that question, and confirming spends the Hint in the same gesture.
+   */
+  #requestHint(): void {
+    const snapshot = this.#session.snapshot
+    if (snapshot.phase === 'results' || snapshot.hintsRemaining <= 0) {
+      return
+    }
+    if (snapshot.hintConfirmationNeeded) {
+      this.#hintDialogOpen = true
+      this.#setDialogVisible(true)
+      return
+    }
+    this.#session.useHint()
+  }
+
+  /** The dialog's texts and the dim panel behind them. */
+  #setDialogVisible(visible: boolean): void {
+    this.#dialogTitleText?.setVisible(visible)
+    this.#dialogBodyText?.setVisible(visible)
+    this.#dialogConfirmText?.setVisible(visible)
+    this.#dialogCancelText?.setVisible(visible)
+    if (visible) {
+      this.#dialogTitleText?.setText('Use a Hint?')
+      this.#dialogBodyText?.setText(
+        'A Hint reveals the next Gate to pass — the Gate, its Ring and the way to turn.\n\nEach Hint costs one Star (three Hints per Attempt, never below one Star).',
+      )
+    }
   }
 
   override update(time: number, deltaMs: number): void {
@@ -171,6 +296,12 @@ export class DebugScene extends Phaser.Scene {
       this.#solvedAtMs ??= time
     } else {
       this.#solvedAtMs = null
+    }
+    // An Attempt that ended under an open dialog takes the dialog with
+    // it: there is no Hint left to confirm.
+    if (snapshot.phase === 'results' && this.#hintDialogOpen) {
+      this.#hintDialogOpen = false
+      this.#setDialogVisible(false)
     }
     this.#draw(snapshot, time)
   }
@@ -202,6 +333,7 @@ export class DebugScene extends Phaser.Scene {
     this.#drawSpout(snapshot, timeMs)
     this.#drawBall(snapshot)
     this.#drawHud(snapshot, timeMs)
+    this.#drawHintReveal(snapshot)
   }
 
   /**
@@ -213,6 +345,8 @@ export class DebugScene extends Phaser.Scene {
    */
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
     this.#drawButton(this.#backText, BACK_RECT)
+    this.#drawHintButton(snapshot)
+    this.#drawHintDialog()
     this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
     // The live star-pace: what the Attempt would earn right now. Hidden
     // once a failed Attempt has ended (nothing left to earn).
@@ -269,6 +403,160 @@ export class DebugScene extends Phaser.Scene {
     g.lineStyle(2, COLOR_ACCENT, 0.7)
     g.strokeRect(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
     label?.setAlpha(1)
+  }
+
+  /**
+   * The HUD Hint button: the remaining count is the label (spec: "a
+   * Hint counter on the HUD"), grey with no frame at zero — disabled.
+   * Hidden with the rest of the Attempt's controls on the results.
+   */
+  #drawHintButton(snapshot: SessionSnapshot): void {
+    const visible = snapshot.phase !== 'results'
+    this.#hintText?.setVisible(visible)
+    if (!visible) {
+      return
+    }
+    const disabled = snapshot.hintsRemaining <= 0
+    this.#hintText?.setText(`Hint ${snapshot.hintsRemaining}`)
+    this.#hintText?.setAlpha(disabled ? 0.4 : 1)
+    if (!disabled) {
+      this.#drawButton(this.#hintText, HINT_RECT)
+    }
+  }
+
+  /** The first-use Hint dialog: a dim backdrop, a panel, two buttons. */
+  #drawHintDialog(): void {
+    const g = this.#graphics
+    if (g === undefined || !this.#hintDialogOpen) {
+      return
+    }
+    g.fillStyle(0x000000, 0.55)
+    g.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT)
+    g.fillStyle(0x0b1317, 1)
+    g.fillRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
+    g.lineStyle(2, COLOR_ACCENT, 0.9)
+    g.strokeRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
+    this.#drawButton(this.#dialogConfirmText, DIALOG_CONFIRM_RECT)
+    this.#drawButton(this.#dialogCancelText, DIALOG_CANCEL_RECT)
+  }
+
+  /**
+   * The active Hint's reveal (spec: "the Gate highlighted on its Ring,
+   * following it as the Ring turns, plus the direction to turn"): a
+   * thick arc over the Gate's span at its wall's radius — the Gate's
+   * ring-relative angle plus the Ring's snapshot angle, so it follows
+   * the Ring's rotation — a direction arrow beside it, and for a carry
+   * step the Paddle highlighted with its sweep direction. Drawn from
+   * the snapshot alone; no rules here.
+   */
+  #drawHintReveal(snapshot: SessionSnapshot): void {
+    const g = this.#graphics
+    const hint = snapshot.hint
+    if (g === undefined || hint === null) {
+      return
+    }
+    const maze = snapshot.maze
+    const ringAngle = snapshot.rings[hint.ring].angle
+    if (hint.role === 'carry') {
+      // The Paddle's push: highlight the Paddle, show the sweep.
+      const paddle = maze[hint.ring].paddles[0]
+      if (paddle === undefined) {
+        return
+      }
+      const angle = paddle.angle + ringAngle
+      g.lineStyle(9, COLOR_HINT, 0.95)
+      const inner = polarPoint(maze.centre, paddle.innerRadius, angle)
+      const outer = polarPoint(maze.centre, paddle.outerRadius, angle)
+      g.beginPath()
+      g.moveTo(inner.x, inner.y)
+      g.lineTo(outer.x, outer.y)
+      g.strokePath()
+      this.#drawTurnArrow(maze.centre, paddle.outerRadius + 16, angle, hint.turnDirection)
+      return
+    }
+    const wall = this.#wallOf(maze, hint.wall)
+    const start = hint.gateAngle - hint.gateHalfAngle + ringAngle
+    const end = hint.gateAngle + hint.gateHalfAngle + ringAngle
+    g.lineStyle(9, COLOR_HINT, 0.95)
+    g.beginPath()
+    g.arc(maze.centre.x, maze.centre.y, wall.radius, start, end)
+    g.strokePath()
+    // Radial ticks at the Gate's ends, so its span reads clearly.
+    for (const edge of [start, end]) {
+      const inner = polarPoint(maze.centre, wall.radius - 9, edge)
+      const outer = polarPoint(maze.centre, wall.radius + 9, edge)
+      g.beginPath()
+      g.moveTo(inner.x, inner.y)
+      g.lineTo(outer.x, outer.y)
+      g.strokePath()
+    }
+    this.#drawTurnArrow(maze.centre, wall.radius + 26, hint.gateAngle + ringAngle, hint.turnDirection)
+  }
+
+  /** The wall a revealed Gate sits in (the reveal names it, the Maze sizes it). */
+  #wallOf(maze: MazeModel, wall: RouteGateWall): { radius: number } {
+    switch (wall) {
+      case 'entry':
+        return maze.outer.outerWall
+      case 'moat':
+        return maze.outer.innerWall
+      case 'transfer':
+        return maze.inner.outerWall
+      case 'home':
+        return maze.inner.innerWall
+    }
+  }
+
+  /** A tangent arrow at polar (radius, angle): the way the Ring should turn. */
+  #drawTurnArrow(
+    centre: { readonly x: number; readonly y: number },
+    radius: number,
+    angle: number,
+    direction: HintReveal['turnDirection'],
+  ): void {
+    const g = this.#graphics
+    if (g === undefined) {
+      return
+    }
+    const fromX = centre.x + radius * Math.cos(angle)
+    const fromY = centre.y + radius * Math.sin(angle)
+    // The tangent of increasing angle is (−sin, cos); +1 turns that way
+    // (clockwise on screen, the Ring's own convention).
+    const tangentX = -Math.sin(angle) * direction
+    const tangentY = Math.cos(angle) * direction
+    const length = 30
+    const toX = fromX + tangentX * length
+    const toY = fromY + tangentY * length
+    g.lineStyle(4, COLOR_HINT, 0.95)
+    g.beginPath()
+    g.moveTo(fromX, fromY)
+    g.lineTo(toX, toY)
+    g.strokePath()
+    const headAngle = Math.atan2(tangentY, tangentX)
+    for (const side of [-1, 1] as const) {
+      const a = headAngle + Math.PI + side * 0.45
+      g.beginPath()
+      g.moveTo(toX, toY)
+      g.lineTo(toX + 10 * Math.cos(a), toY + 10 * Math.sin(a))
+      g.strokePath()
+    }
+  }
+
+  /** The HUD's Hint UI as drawn, for the smoke check's debug hook. */
+  uiDebugState(): RingMazeDebugUiState {
+    const snapshot = this.#session.snapshot
+    return {
+      hintButton: {
+        label: this.#hintText?.text ?? '',
+        disabled: snapshot.hintsRemaining <= 0,
+        visible: snapshot.phase !== 'results',
+      },
+      hintDialog: {
+        visible: this.#hintDialogOpen,
+        confirmLabel: this.#dialogConfirmText?.text ?? '',
+        cancelLabel: this.#dialogCancelText?.text ?? '',
+      },
+    }
   }
 
   /** Pockets are fixed: two radial lips at absolute angles, outside any Ring. */

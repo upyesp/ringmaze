@@ -19,7 +19,11 @@ const rotate = document.querySelector<HTMLElement>('#rotate')
 if (!rotate) {
   throw new Error('#rotate mount point missing from index.html')
 }
+const coach = document.querySelector<HTMLElement>('#coach')
+if (!coach) {
+  throw new Error('#coach mount point missing from index.html')
+}
 // Phones held landscape see the rotate prompt instead of the game (#15);
 // it is app-shell chrome, independent of the game and gallery beneath it.
 mountRotatePrompt(rotate)
-createGame(mount, gallery)
+createGame(mount, gallery, coach)

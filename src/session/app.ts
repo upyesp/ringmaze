@@ -88,6 +88,9 @@ export class RingMazeApp {
     const played = this.#mazes[index]!
     this.#session = new GameSession(played.maze, {
       pars: played.curated.pars,
+      // The Timer, when the Maze's Tier has one: the curated entry's
+      // timerMs, derived once by timerFor (one source of truth).
+      timerMs: played.curated.timerMs,
       progress: this.#progress,
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
     })

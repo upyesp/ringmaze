@@ -55,6 +55,21 @@ describe('opening a Maze from the Gallery', () => {
     expect(fresh.session!.snapshot.bestStars).toBe(3)
   })
 
+  it('opens with the Maze own Timer: none in Warm-Up, full in Against the Clock', () => {
+    const { app: fresh } = app()
+    fresh.openMaze(0)
+    expect(fresh.session!.snapshot.timerRemainingMs).toBeNull()
+    // Against the Clock is loaded (index 13 of sixteen): opening it takes
+    // Stars along the way, as the unlock rule demands.
+    const unlocked = starsThrough(mazes, 13)
+    const { app: late } = app(unlocked)
+    expect(late.openMaze(13)).toBe(true)
+    const timerMs = mazes[13]!.curated.timerMs
+    expect(timerMs).not.toBeNull()
+    // Full until release (ticket #12), and it is the curated entry's Timer.
+    expect(late.session!.snapshot.timerRemainingMs).toBe(timerMs)
+  })
+
   it('refuses a locked Maze and stays in the Gallery', () => {
     const { app: fresh } = app()
     expect(fresh.openMaze(1)).toBe(false)

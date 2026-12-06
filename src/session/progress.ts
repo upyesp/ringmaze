@@ -1,0 +1,178 @@
+import type { Tier } from '../content/tiers'
+
+/**
+ * Device persistence for progress (spec: "Progression and persistence —
+ * Stored on the device under a versioned key"). The Session and the
+ * screens never touch a storage API: storage goes through this adapter,
+ * injected at construction, so tests use the in-memory adapter and the
+ * browser hands in a localStorage wrapper.
+ *
+ * The adapter is deliberately dumb — strings in, strings out — so every
+ * rule (the version, the shape, the merge) lives here, in the headless
+ * layer.
+ */
+export interface ProgressAdapter {
+  /** The stored string for a key, or null when nothing is stored. */
+  read(key: string): string | null
+  /** Store a string under a key. Failures are the adapter's to surface;
+   * the store treats a throw as "not persisted" and carries on. */
+  write(key: string, value: string): void
+}
+
+/**
+ * An in-memory {@link ProgressAdapter} for tests (spec: "tests use an
+ * in-memory adapter").
+ */
+export class InMemoryProgressAdapter implements ProgressAdapter {
+  readonly #map = new Map<string, string>()
+
+  read(key: string): string | null {
+    return this.#map.get(key) ?? null
+  }
+
+  write(key: string, value: string): void {
+    this.#map.set(key, value)
+  }
+}
+
+/**
+ * The versioned storage key. The version is part of the key so a future
+ * shape change moves keys instead of misreading old ones; the payload
+ * also carries the version, and anything that does not match is treated
+ * as unknown data and reset (never crash on stored data).
+ */
+export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v1'
+export const PROGRESS_STORAGE_VERSION = 1
+
+/**
+ * A Maze's storage key: its Tier and Seed (GLOSSARY: "the same Seed in
+ * the same Tier always makes the same Maze, so its Pars and players'
+ * best times stay comparable"). A generator version change that alters
+ * seeded output is a storage-version change: bump
+ * {@link PROGRESS_STORAGE_VERSION} (and the key) so old bests, earned on
+ * the old Maze, never masquerade as the new Maze's.
+ */
+export function mazeStorageKey(tier: Tier, seed: string): string {
+  return `${tier}:${seed}`
+}
+
+/** The persisted payload (version 1). */
+interface ProgressPayload {
+  readonly version: number
+  /** Best (maximum ever) Stars per Maze key. */
+  readonly bestStars: Record<string, number>
+  /** Best (minimum ever) Solve Time per Maze key, milliseconds. */
+  readonly bestSolveTimeMs: Record<string, number>
+}
+
+const emptyPayload = (): ProgressPayload => ({ version: PROGRESS_STORAGE_VERSION, bestStars: {}, bestSolveTimeMs: {} })
+
+/** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
+const isPlausibleStars = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value >= 1 && value <= 3
+
+/** Solve Times are positive finite milliseconds. */
+const isPlausibleSolveTimeMs = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * Parse stored data defensively (spec: "Unknown or corrupt data resets
+ * gracefully to defaults rather than crashing"). A payload that is not
+ * the expected shape — wrong version, wrong fields — resets wholly;
+ * individual entries with implausible values are dropped so one bad
+ * Maze's best cannot poison the rest.
+ */
+function parsePayload(raw: string | null): ProgressPayload {
+  if (raw === null || raw === '') {
+    return emptyPayload()
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return emptyPayload()
+  }
+  if (!isRecord(parsed) || parsed.version !== PROGRESS_STORAGE_VERSION) {
+    return emptyPayload()
+  }
+  const bestStars = isRecord(parsed.bestStars) ? parsed.bestStars : null
+  const bestSolveTimeMs = isRecord(parsed.bestSolveTimeMs) ? parsed.bestSolveTimeMs : null
+  if (bestStars === null || bestSolveTimeMs === null) {
+    return emptyPayload()
+  }
+  const stars: Record<string, number> = {}
+  for (const [key, value] of Object.entries(bestStars)) {
+    if (isPlausibleStars(value)) {
+      stars[key] = value
+    }
+  }
+  const times: Record<string, number> = {}
+  for (const [key, value] of Object.entries(bestSolveTimeMs)) {
+    if (isPlausibleSolveTimeMs(value)) {
+      times[key] = value
+    }
+  }
+  return { version: PROGRESS_STORAGE_VERSION, bestStars: stars, bestSolveTimeMs: times }
+}
+
+/**
+ * The progress of one device: best Stars (maximum ever) and best Solve
+ * Time (minimum ever) per Maze, persisted through the injected adapter
+ * under the versioned key. A worse replay never lowers a best; that rule
+ * lives here so every caller gets it (spec: "Bests — a worse replay
+ * never lowers them").
+ */
+export class ProgressStore {
+  readonly #adapter: ProgressAdapter
+  #bestStars: Record<string, number>
+  #bestSolveTimeMs: Record<string, number>
+
+  constructor(adapter: ProgressAdapter) {
+    this.#adapter = adapter
+    let payload = emptyPayload()
+    try {
+      payload = parsePayload(adapter.read(PROGRESS_STORAGE_KEY))
+    } catch {
+      // A throwing adapter reads as "nothing stored": defaults.
+      payload = emptyPayload()
+    }
+    this.#bestStars = { ...payload.bestStars }
+    this.#bestSolveTimeMs = { ...payload.bestSolveTimeMs }
+  }
+
+  /** The best Stars ever recorded for the Maze, or null for none. */
+  bestStars(mazeKey: string): number | null {
+    return this.#bestStars[mazeKey] ?? null
+  }
+
+  /** The best Solve Time ever recorded for the Maze (ms), or null for none. */
+  bestSolveTimeMs(mazeKey: string): number | null {
+    return this.#bestSolveTimeMs[mazeKey] ?? null
+  }
+
+  /**
+   * A solved Attempt: raise the Maze's best Stars, lower its best Solve
+   * Time, and persist. A persistence failure is swallowed — the in-memory
+   * bests stay correct for the running session.
+   */
+  recordSolve(mazeKey: string, stars: number, solveTimeMs: number): void {
+    const previousStars = this.#bestStars[mazeKey]
+    this.#bestStars[mazeKey] = previousStars === undefined ? stars : Math.max(previousStars, stars)
+    const previousTime = this.#bestSolveTimeMs[mazeKey]
+    this.#bestSolveTimeMs[mazeKey] = previousTime === undefined ? solveTimeMs : Math.min(previousTime, solveTimeMs)
+    const payload: ProgressPayload = {
+      version: PROGRESS_STORAGE_VERSION,
+      bestStars: this.#bestStars,
+      bestSolveTimeMs: this.#bestSolveTimeMs,
+    }
+    try {
+      this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))
+    } catch {
+      // Not persisted (quota, private mode, a failing test adapter):
+      // the session's bests stay right in memory.
+    }
+  }
+}

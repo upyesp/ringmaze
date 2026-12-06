@@ -74,6 +74,12 @@ export const recordFor = (session: GameSession, ms: number): SessionSnapshot[] =
 export const speedOf = (snapshot: SessionSnapshot): number =>
   Math.hypot(snapshot.ball.vx, snapshot.ball.vy)
 
+/** Tap the Spout (a pointer down/up in place, close to the Spout). */
+const tapSpout = (session: GameSession, timestampMs = 100): void => {
+  session.pointerDown({ x: maze.spout.x + 6, y: maze.spout.y - 4, timestampMs })
+  session.pointerUp({ x: maze.spout.x + 4, y: maze.spout.y - 6, timestampMs: timestampMs + 80 })
+}
+
 describe('the Ball', () => {
   it('starts held in the Spout', () => {
     const ball = makeSession().snapshot.ball
@@ -92,5 +98,49 @@ describe('the Ball', () => {
     expect(ball.state).toBe('held')
     expect(ball.x).toBeCloseTo(maze.spout.x, 3)
     expect(ball.y).toBeCloseTo(maze.spout.y, 3)
+  })
+})
+
+describe('release: only with an Entry Gate under the Spout', () => {
+  it('releases when the hand-made Maze starts aligned: the Ball falls into the Outer Ring', () => {
+    const session = makeSession()
+    tapSpout(session)
+    expect(session.takeEvents()).toEqual([{ type: 'released' }])
+    expect(session.snapshot.phase).toBe('running')
+    expect(session.snapshot.ball.state).toBe('free')
+  })
+
+  it('wobbles and stays when no Entry Gate is beneath the Spout', () => {
+    const session = makeSession()
+    // The rim's Entry Gate starts under the Spout; turn it away first.
+    turnRingTo(session, 'outer', Math.PI / 6)
+    tapSpout(session)
+    expect(session.takeEvents()).toEqual([{ type: 'wobbled' }])
+    expect(session.snapshot.phase).toBe('ready')
+    runFor(session, 400)
+    const ball = session.snapshot.ball
+    expect(ball.state).toBe('held')
+    expect(ball.x).toBeCloseTo(maze.spout.x, 0)
+    expect(ball.y).toBeCloseTo(maze.spout.y, 0)
+  })
+
+  it('does not release from a tap elsewhere in the play area', () => {
+    const session = makeSession()
+    session.pointerDown({ x: CX + 160, y: CY, timestampMs: 0 })
+    session.pointerUp({ x: CX + 160, y: CY, timestampMs: 80 })
+    expect(session.takeEvents()).toEqual([])
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.ball.state).toBe('held')
+  })
+
+  it('releases after realignment: the wobble never spent the Ball', () => {
+    const session = makeSession()
+    turnRingTo(session, 'outer', Math.PI / 6)
+    tapSpout(session)
+    session.takeEvents()
+    turnRingTo(session, 'outer', 0)
+    tapSpout(session)
+    expect(session.takeEvents()).toEqual([{ type: 'released' }])
+    expect(session.snapshot.phase).toBe('running')
   })
 })

@@ -121,6 +121,13 @@ export interface SessionSnapshot {
   /** The Stars awarded for a solved Attempt (1–3); null until then —
    * failures and unfinished Attempts earn none. */
   readonly stars: number | null
+  /** True while this Attempt is a solved one on the played set's last
+   * Maze — the completion celebration's state (spec: "A completion
+   * celebration after the thirtieth Maze"). The presentation renders
+   * its flourish from this; the one-shot `gameCompleted` event names the
+   * moment in the stream. False from a restart (the Attempt is no longer
+   * solved) and for every Maze that is not the set's last. */
+  readonly celebratesCompletion: boolean
   /** The best Stars ever recorded for this Maze (maximum ever); null
    * when nothing is recorded yet or no store was injected. A worse
    * replay never lowers it. */

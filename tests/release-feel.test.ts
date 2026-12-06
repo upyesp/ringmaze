@@ -196,3 +196,60 @@ describe('Spout readiness (an Entry Gate under it) in the snapshot', () => {
     expect(session.takeEvents()).toEqual([{ type: 'wobbled' }])
   })
 })
+
+describe('the Ring being dragged is highlighted for as long as the pointer is down', () => {
+  it('activeRing is set at pointer-down, before any movement, and clears at pointer-up', () => {
+    const session = makeSession()
+    session.pointerDown({ x: CX + 185, y: CY, timestampMs: 0 })
+    // Highlighted before the Ring has moved at all: the player sees which
+    // Ring will move "before it does" (spec story 17).
+    expect(session.snapshot.activeRing).toBe('outer')
+    session.pointerMove({ x: CX + 185 * Math.cos(0.4), y: CY + 185 * Math.sin(0.4), timestampMs: 16 })
+    expect(session.snapshot.activeRing).toBe('outer')
+    session.pointerUp({ x: CX + 185 * Math.cos(0.4), y: CY + 185 * Math.sin(0.4), timestampMs: 32 })
+    expect(session.snapshot.activeRing).toBeNull()
+  })
+
+  it('the same lifecycle holds for the Inner Ring', () => {
+    const session = makeSession()
+    session.pointerDown({ x: CX + 100 * Math.cos(1), y: CY + 100 * Math.sin(1), timestampMs: 0 })
+    expect(session.snapshot.activeRing).toBe('inner')
+    session.pointerUp({ x: CX + 100 * Math.cos(1), y: CY + 100 * Math.sin(1), timestampMs: 20 })
+    expect(session.snapshot.activeRing).toBeNull()
+  })
+})
+
+describe('either Ring turns at any time, including while the Ball runs', () => {
+  it('both Rings follow drags after release, while the Ball is free', () => {
+    const session = makeSession()
+    tapSpout(session)
+    expect(session.snapshot.phase).toBe('running')
+    turnRingTo(session, 'outer', Math.PI / 6)
+    expect(session.snapshot.rings.outer.angle).toBeCloseTo(Math.PI / 6, 6)
+    expect(session.snapshot.phase).toBe('running')
+    turnRingTo(session, 'inner', -Math.PI / 3)
+    expect(session.snapshot.rings.inner.angle).toBeCloseTo(-Math.PI / 3, 6)
+    expect(session.snapshot.ball.state).toBe('free')
+  })
+})
+
+describe('flick feel: the dead zone and rest', () => {
+  it('a slow, short drag lifts to an immediate stop: no flick is injected', () => {
+    const session = makeSession()
+    // 0.15 rad over 3 seconds: well inside the flick's dead zone.
+    const radius = 185
+    session.pointerDown({ x: CX + radius, y: CY, timestampMs: 0 })
+    for (let i = 1; i <= 6; i++) {
+      session.pointerMove({
+        x: CX + radius * Math.cos((0.15 * i) / 6),
+        y: CY + radius * Math.sin((0.15 * i) / 6),
+        timestampMs: 500 * i,
+      })
+    }
+    session.pointerUp({ x: CX + radius * Math.cos(0.15), y: CY + radius * Math.sin(0.15), timestampMs: 3200 })
+    const atLift = session.snapshot.rings.outer.angle
+    expect(atLift).toBeCloseTo(0.15, 6)
+    runFor(session, 1000)
+    expect(session.snapshot.rings.outer.angle).toBe(atLift)
+  })
+})

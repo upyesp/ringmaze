@@ -102,6 +102,14 @@ export interface MazeModel {
   readonly pockets: readonly PocketModel[]
   /** Radius of the fixed hub post at Home, which the Ball rests on. */
   readonly homeRadius: number
+  /**
+   * The version of the generator that produced this Maze (0 for the
+   * hand-made Maze). The same seed, Tier and version always produce the
+   * same Maze, and older versions' output never changes (ADR 0002).
+   */
+  readonly generatorVersion: number
+  /** Whether this Maze carries a Timer (a Tier-3 mechanic). */
+  readonly hasTimer: boolean
 }
 
 const gate = (angle: number, halfAngle: number): GateModel => ({ angle, halfAngle })
@@ -164,10 +172,15 @@ export function createHandmadeMaze(): MazeModel {
       { angle: -Math.PI / 2, halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
     ],
     homeRadius: 20,
+    // The hand-made Maze predates the generator (version 0) and carries
+    // no Timer (it is the physics spike's test Maze).
+    generatorVersion: 0,
+    hasTimer: false,
   })
 }
 
-function deepFreeze<T>(value: T): T {
+/** Recursively freeze content data: shared Maze references cannot be mutated. */
+export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
     for (const property of Object.values(value as Record<string, unknown>)) {
       deepFreeze(property)

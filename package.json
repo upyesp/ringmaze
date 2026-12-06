@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke": "playwright test"
+    "smoke": "playwright test",
+    "curation": "vite build -c vite.cli.config.ts && node dist-cli/curation.js"
   },
   "dependencies": {
     "matter-js": "0.20.0",

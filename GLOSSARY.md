@@ -41,11 +41,11 @@ One run of a **Maze**, from releasing the **Ball** from the **Spout** until it r
 _Avoid_: run, try, life, turn
 
 **Tier**:
-One of three groups of ten **Mazes** of increasing difficulty. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
+One of three groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps and Against the Clock. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
 _Avoid_: world, chapter, zone, difficulty level
 
 **Timer**:
-An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. Distinct from **Solve Time**, which is how long an **Attempt** took.
+An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.
 _Avoid_: clock, time limit, countdown
 
 ### Features of a Ring
@@ -89,7 +89,7 @@ _Avoid_: obstacle, enemy, danger
 ### Progress and scoring
 
 **Par**:
-The best **Solve Time** and **Rotation** the solver finds for a **Maze**. Beating them earns **Stars**.
+The best **Solve Time** and **Rotation** the **Solver** finds for a **Maze**. Beating them earns **Stars**.
 _Avoid_: target, benchmark, best
 
 **Solve Time**:
@@ -105,5 +105,27 @@ One of the one to three awarded for solving a **Maze**, according to how many of
 _Avoid_: point, rating, medal
 
 **Hint**:
-A paid reveal of the next **Gate** the **Ball** must pass through, taken from the solver's route.
+A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.
 _Avoid_: clue, help, assist, solution
+
+### Making a Maze
+
+**Seed**:
+The name a generated **Maze** is made from. The same **Seed** in the same **Tier** always makes the same **Maze**, so its **Pars** and players' best times stay comparable.
+_Avoid_: level id, key, level name, identifier
+
+**Solver**:
+The automatic player that finds a generated **Maze**'s **Route** and **Pars** by playing it through the same physics as the game.
+_Avoid_: AI, bot, autoplay, simulator
+
+**Route**:
+The sequence of Ring turns, and the release, by which the **Solver** brings the **Ball** from the **Spout** to **Home** with the least **Rotation** it can. It supplies a **Maze**'s **Pars** and its **Hints**.
+_Avoid_: solution, path, plan, walkthrough
+
+**Straight drop**:
+A route from the **Spout** to **Home** with no real turning after the release, however the **Rings** were aligned before it.
+_Avoid_: free drop, skip, shortcut
+
+**Curation**:
+Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the **Solver** finds a **Route** for its **Maze**, the **Route** is not a **Straight drop**, and its **Pars** lie in the **Tier**'s band.
+_Avoid_: review, approval, whitelist

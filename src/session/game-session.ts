@@ -389,6 +389,25 @@ export class GameSession {
   }
 
   /**
+   * Replay (the results summary's button): restart the same Maze from the
+   * Spout. Retries are unlimited; nothing about the finished Attempt is
+   * kept.
+   */
+  restart(): void {
+    this.#resetAttempt()
+  }
+
+  /**
+   * The HUD's back button: abandon the Attempt. The same Maze returns to
+   * Ready with everything reset; nothing about the abandoned Attempt is
+   * saved (spec: "The back button abandons the Attempt"). Returning to
+   * the Gallery itself is the gallery ticket's concern.
+   */
+  abandon(): void {
+    this.#resetAttempt()
+  }
+
+  /**
    * Hit areas: the touch's radial position decides the Ring. Inside the
    * Inner Ring's outer wall turns the Inner Ring; between that wall and
    * the rim turns the Outer Ring; outside the rim nothing (spec: "Input

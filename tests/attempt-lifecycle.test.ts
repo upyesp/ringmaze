@@ -5,6 +5,38 @@ import { runFor, sweepRing, tapSpout, TICK_MS, turnRingTo } from './helpers/driv
 
 const makeSession = (): GameSession => new GameSession(createHandmadeMaze())
 
+/** The Transfer alignment the spike's solve path uses (entry Pocket polar
+ *  minus the Transfer Gate's ring-relative π/3). */
+const DROP_ALIGNMENT = -Math.PI / 2 + 0.355 - Math.PI / 3
+
+/**
+ * Drive the spike's known solve path on the hand-made Maze: release into
+ * the rim Pocket, align the Transfer Gate, sweep the Inner Paddle to the
+ * hub Pocket, then drop through the innermost wall's Gate. Returns once
+ * the Attempt is solved.
+ */
+const solvedSession = (): GameSession => {
+  const session = makeSession()
+  tapSpout(session)
+  runFor(session, 600)
+  turnRingTo(session, 'inner', DROP_ALIGNMENT)
+  turnRingTo(session, 'outer', DROP_ALIGNMENT)
+  runFor(session, 3000)
+  expect(session.snapshot.ball.region).toBe('inner')
+  sweepRing(session, 'inner', -1.508)
+  runFor(session, 800)
+  turnRingTo(session, 'inner', -Math.PI / 2)
+  let solved = false
+  let elapsed = 0
+  while (elapsed < 4000 && !solved) {
+    session.tick(TICK_MS)
+    elapsed += TICK_MS
+    solved = session.snapshot.ball.state === 'home'
+  }
+  expect(solved, 'the Ball must reach Home').toBe(true)
+  return session
+}
+
 /**
  * A lifecycle variant of the hand-made Maze: the Outer Ring's Trap is
  * widened so it reaches the Ball resting in the rim Pocket (centre radius
@@ -148,5 +180,63 @@ describe('a Trap fail', () => {
     runFor(restarted, 600)
     runFor(fresh, 600)
     expect(JSON.stringify(restarted.snapshot)).toBe(JSON.stringify(fresh.snapshot))
+  })
+})
+
+describe('reaching Home', () => {
+  it('solves the Attempt: phase Results, result solved, clocks frozen', () => {
+    const session = solvedSession()
+    const snapshot = session.snapshot
+    expect(snapshot.phase).toBe('results')
+    expect(snapshot.result).toBe('solved')
+    expect(snapshot.ball.state).toBe('home')
+    expect(snapshot.solveTimeMs).toBeGreaterThan(0)
+    expect(snapshot.rotation).toBeGreaterThan(0)
+    const frozen = { solveTimeMs: snapshot.solveTimeMs, rotation: snapshot.rotation }
+    runFor(session, 1000)
+    expect(session.snapshot.solveTimeMs).toBe(frozen.solveTimeMs)
+    expect(session.snapshot.rotation).toBe(frozen.rotation)
+    // A solved Attempt never auto-restarts: the results summary waits.
+    expect(session.snapshot.phase).toBe('results')
+    expect(session.snapshot.result).toBe('solved')
+  })
+})
+
+describe('abandoning and replaying', () => {
+  it('the back button abandons a running Attempt and returns to the same Maze in Ready', () => {
+    const fresh = new GameSession(createHandmadeMaze())
+    const session = makeSession()
+    tapSpout(session)
+    runFor(session, 500)
+    turnRingTo(session, 'outer', 0.4)
+    expect(session.snapshot.phase).toBe('running')
+    session.abandon()
+    const snapshot = session.snapshot
+    expect(snapshot.phase).toBe('ready')
+    expect(snapshot.ball.state).toBe('held')
+    expect(snapshot.ball.region).toBe('spout')
+    expect(snapshot.solveTimeMs).toBe(0)
+    expect(snapshot.rotation).toBe(0)
+    expect(snapshot.hintsRemaining).toBe(3)
+    // Nothing is saved and nothing carries over: the snapshot is the
+    // fresh session's, byte for byte.
+    expect(JSON.stringify(snapshot)).toBe(JSON.stringify(fresh.snapshot))
+  })
+
+  it('abandon works from Results too: a solved Attempt leaves nothing behind', () => {
+    const fresh = new GameSession(createHandmadeMaze())
+    const session = solvedSession()
+    expect(session.snapshot.phase).toBe('results')
+    session.abandon()
+    expect(JSON.stringify(session.snapshot)).toBe(JSON.stringify(fresh.snapshot))
+  })
+
+  it('Replay restarts a solved Attempt on the same Maze from the Spout', () => {
+    const fresh = new GameSession(createHandmadeMaze())
+    const session = solvedSession()
+    session.restart()
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.result).toBeNull()
+    expect(JSON.stringify(session.snapshot)).toBe(JSON.stringify(fresh.snapshot))
   })
 })

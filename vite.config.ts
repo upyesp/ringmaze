@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const r = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url))
@@ -44,5 +44,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // The Playwright smoke check lives in e2e/ and runs via `pnpm smoke`.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })

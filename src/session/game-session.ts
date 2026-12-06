@@ -19,6 +19,24 @@ export const TAP_MAX_DISTANCE = 12
  * Exported for boundary tests; 350 ms sits under the ~500 ms long-press of
  * mobile platforms, so holds read as presses, never as taps. */
 export const TAP_MAX_DURATION_MS = 350
+/** What a completed pointer gesture was, by the Session's own rule
+ * (spec: "a tap to be distinguished from a drag by how far it moves and
+ * how long it lasts"). Exported: the first-run coach classifies the
+ * player's gestures with this same function, so the coach can never
+ * call a gesture done that the game would not recognise. */
+export type GestureKind = 'tap' | 'drag'
+/**
+ * Classify a completed gesture (pointer-down through pointer-up, in
+ * stage coordinates) as tap or drag: anything that moves further than
+ * {@link TAP_MAX_DISTANCE} or lasts longer than {@link TAP_MAX_DURATION_MS}
+ * is a drag. Pointer-up exactly on either boundary is still a tap —
+ * "a slightly sloppy tap still works".
+ */
+export function classifyGesture(down: PointerSample, up: PointerSample): GestureKind {
+  const moved = Math.hypot(up.x - down.x, up.y - down.y)
+  const duration = up.timestampMs - down.timestampMs
+  return moved > TAP_MAX_DISTANCE || duration > TAP_MAX_DURATION_MS ? 'drag' : 'tap'
+}
 /** Radius, in stage units, of the generous tap target around the Spout.
  * Exported: the spec sizes the target in stage units so it behaves
  * identically on every screen, and tests pin the conversion.
@@ -236,9 +254,7 @@ export class GameSession {
     if (down === null) {
       return
     }
-    const moved = Math.hypot(pointer.x - down.x, pointer.y - down.y)
-    const duration = pointer.timestampMs - down.timestampMs
-    if (moved > TAP_MAX_DISTANCE || duration > TAP_MAX_DURATION_MS) {
+    if (classifyGesture(down, pointer) === 'drag') {
       return
     }
     this.#tap(pointer.x, pointer.y)

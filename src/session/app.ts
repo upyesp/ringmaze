@@ -1,4 +1,5 @@
 import type { PlayedMaze } from '../content/played-mazes'
+import { CoachController } from './coach'
 import { galleryCards, isUnlocked, lifetimeStars, type GalleryCard, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
 import { mazeStorageKey, type ProgressStore } from './progress'
@@ -23,6 +24,10 @@ export class RingMazeApp {
   readonly #progress: ProgressStore
   #session: GameSession | null = null
   #openIndex: number | null = null
+  /** The first-run coach for the open Attempt, when it is the first Maze
+   * and the device has not completed it yet (ticket #15). Null at the
+   * Gallery, on every other Maze, and once the flag is recorded. */
+  #coach: CoachController | null = null
   /** Fired after every navigation so the presentation can sync its screens. */
   onChange: (() => void) | null = null
 
@@ -49,6 +54,11 @@ export class RingMazeApp {
   /** The open Maze's position in the played set, or null at the Gallery. */
   get openIndex(): number | null {
     return this.#openIndex
+  }
+
+  /** The open Attempt's coach, when the first-run prompts are due, or null. */
+  get coach(): CoachController | null {
+    return this.#coach
   }
 
   /** The gallery's cards (unlock state and bests included), in order. */
@@ -102,8 +112,33 @@ export class RingMazeApp {
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
     })
     this.#openIndex = index
+    this.#openCoachFor(played)
     this.#emitChange()
     return true
+  }
+
+  /**
+   * The first-run coach (ticket #15): only on the first Maze, and only
+   * on a device that has not completed it — the persisted coach-seen
+   * flag is the single gate, so the coach never returns, including
+   * after a reload. The controller is the Attempt's: a fresh opening of
+   * the first Maze (before completion) starts the prompts over, and
+   * completing the second gesture records the flag, which is what ends
+   * the coach for good.
+   */
+  #openCoachFor(played: PlayedMaze): void {
+    if (this.#openIndex !== 0 || this.#progress.coachSeen()) {
+      this.#coach = null
+      return
+    }
+    this.#coach = new CoachController(played.maze.spout, {
+      onStepChange: (step) => {
+        if (step === 'done') {
+          this.#progress.recordCoachSeen()
+        }
+        this.#emitChange()
+      },
+    })
   }
 
   /**
@@ -129,6 +164,9 @@ export class RingMazeApp {
     }
     this.#session = null
     this.#openIndex = null
+    // The coach is the Attempt's: abandoned with it (an uncompleted
+    // coach simply shows again next time the first Maze opens).
+    this.#coach = null
     this.#emitChange()
   }
 

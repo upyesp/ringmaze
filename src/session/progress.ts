@@ -72,6 +72,10 @@ interface ProgressPayload {
   readonly bestSolveTimeMs: Record<string, number>
   /** Whether the device has acknowledged the first-Hint cost dialog. */
   readonly hintConfirmed: boolean
+  /** Whether the device has completed the first-run coach (ticket #15).
+   * Optional-and-defaulted (false) so payloads from before the flag
+   * existed still read: the coach simply shows once, which is its rule. */
+  readonly coachSeen: boolean
 }
 
 const emptyPayload = (): ProgressPayload => ({
@@ -79,6 +83,7 @@ const emptyPayload = (): ProgressPayload => ({
   bestStars: {},
   bestSolveTimeMs: {},
   hintConfirmed: false,
+  coachSeen: false,
 })
 
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
@@ -129,9 +134,16 @@ function parsePayload(raw: string | null): ProgressPayload {
       times[key] = value
     }
   }
-  // A payload from before the flag existed reads as unconfirmed: the
-  // dialog simply asks once more, which is the rule it exists for.
-  return { version: PROGRESS_STORAGE_VERSION, bestStars: stars, bestSolveTimeMs: times, hintConfirmed: parsed.hintConfirmed === true }
+  // A payload from before a flag existed reads as unset: the coach
+  // simply shows once more and the dialog asks once more, which are the
+  // rules they exist for.
+  return {
+    version: PROGRESS_STORAGE_VERSION,
+    bestStars: stars,
+    bestSolveTimeMs: times,
+    hintConfirmed: parsed.hintConfirmed === true,
+    coachSeen: parsed.coachSeen === true,
+  }
 }
 
 /**
@@ -147,6 +159,8 @@ export class ProgressStore {
   #bestSolveTimeMs: Record<string, number>
   /** The device's once-ever acknowledgement of the Hint cost. */
   #hintConfirmed: boolean
+  /** The device's once-ever completion of the first-run coach. */
+  #coachSeen: boolean
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
@@ -160,6 +174,7 @@ export class ProgressStore {
     this.#bestStars = { ...payload.bestStars }
     this.#bestSolveTimeMs = { ...payload.bestSolveTimeMs }
     this.#hintConfirmed = payload.hintConfirmed
+    this.#coachSeen = payload.coachSeen
   }
 
   /** The best Stars ever recorded for the Maze, or null for none. */
@@ -191,6 +206,25 @@ export class ProgressStore {
     this.#persist()
   }
 
+  /** Whether the first-run coach has been completed on this device
+   * (ticket #15): the coach shows until both gestures have been
+   * performed once, then never again — including after a reload.
+   * Progress, not a preference: resetting progress clears it (spec:
+   * "Reset progress clears Mazes' results and the coach flag") — the
+   * settings ticket (#13) must include coachSeen in whatever its reset
+   * API clears alongside the Bests. */
+  coachSeen(): boolean {
+    return this.#coachSeen
+  }
+
+  /** Record the coach's completion and persist it. A persistence
+   * failure is swallowed — the in-memory flag stays set, so the coach
+   * stays done for the running session. */
+  recordCoachSeen(): void {
+    this.#coachSeen = true
+    this.#persist()
+  }
+
   /**
    * A solved Attempt: raise the Maze's best Stars, lower its best Solve
    * Time, and persist. A persistence failure is swallowed — the in-memory
@@ -211,6 +245,7 @@ export class ProgressStore {
       bestStars: this.#bestStars,
       bestSolveTimeMs: this.#bestSolveTimeMs,
       hintConfirmed: this.#hintConfirmed,
+      coachSeen: this.#coachSeen,
     }
     try {
       this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))

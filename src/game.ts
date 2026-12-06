@@ -9,7 +9,7 @@ import { createBrowserThemeDom } from './presentation/browser-theme'
 import { createWebAudioBackend } from './presentation/browser-audio'
 import { ThemeController } from './presentation/theme'
 import { SoundEngine } from './presentation/sound-engine'
-import { DebugScene, type RingMazeDebugUiState } from './presentation/debug-scene'
+import { GameScene, type RingMazeDebugUiState } from './presentation/game-scene'
 
 export type { RingMazeDebugUiState }
 import { PreferencesStore } from './session/preferences'
@@ -102,7 +102,7 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     }
   }
   document.addEventListener('pointerdown', unlockOnGesture, true)
-  const scene = new DebugScene(app, theme, audio)
+  const scene = new GameScene(app, theme, audio)
   window.__ringmazeDebug = {
     getSnapshot: () => app.session?.snapshot ?? null,
     getPhase: () => app.phase,

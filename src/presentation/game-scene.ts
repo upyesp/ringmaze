@@ -84,14 +84,14 @@ const DIALOG_RECT = { x: STAGE_WIDTH / 2 - 210, y: 360, width: 420, height: 260 
 const DIALOG_CONFIRM_RECT = { x: STAGE_WIDTH / 2 - 180, y: 540, width: 170, height: 64 }
 const DIALOG_CANCEL_RECT = { x: STAGE_WIDTH / 2 + 10, y: 540, width: 170, height: 64 }
 /**
- * Debug scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
+ * The game scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
  * Session's snapshot. It holds no rules: it forwards pointer events to the
  * Session in stage coordinates and redraws from the snapshot every frame;
  * the gallery's screens and the results' navigation are the app's — this
  * scene only calls it (back → Gallery, Next → the following Maze).
  */
-export class DebugScene extends Phaser.Scene {
+export class GameScene extends Phaser.Scene {
   readonly #app: RingMazeApp
   #graphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
@@ -143,7 +143,7 @@ export class DebugScene extends Phaser.Scene {
   readonly #gateGlow = new GateGlow()
 
   constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine) {
-    super('debug')
+    super('game')
     this.#app = app
     this.#controller = controller
     this.#sound = sound

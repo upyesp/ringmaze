@@ -45,7 +45,7 @@ One of three groups of ten **Mazes** of increasing difficulty, named Warm-Up, Tr
 _Avoid_: world, chapter, zone, difficulty level
 
 **Timer**:
-An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. Distinct from **Solve Time**, which is how long an **Attempt** took.
+An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.
 _Avoid_: clock, time limit, countdown
 
 ### Features of a Ring
@@ -122,6 +122,10 @@ _Avoid_: AI, bot, autoplay, simulator
 The sequence of Ring turns, and the release, by which the **Solver** brings the **Ball** from the **Spout** to **Home** with the least **Rotation** it can. It supplies a **Maze**'s **Pars** and its **Hints**.
 _Avoid_: solution, path, plan, walkthrough
 
+**Straight drop**:
+A route from the **Spout** to **Home** with no real turning after the release, however the **Rings** were aligned before it.
+_Avoid_: free drop, skip, shortcut
+
 **Curation**:
-Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the **Solver** finds a **Route** for its **Maze**.
+Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the **Solver** finds a **Route** for its **Maze**, the **Route** is not a **Straight drop**, and its **Pars** lie in the **Tier**'s band.
 _Avoid_: review, approval, whitelist

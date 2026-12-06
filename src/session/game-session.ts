@@ -82,6 +82,12 @@ export class GameSession {
   #ballState: BallState = 'held'
   #region: BallRegion = 'spout'
   #accumulatorMs = 0
+  /** True from the release until the Attempt ends: the clocks run. */
+  #attemptLive = false
+  /** Solve Time: accumulated fixed-tick milliseconds while the Attempt is live. */
+  #solveTimeMs = 0
+  /** Rotation: accumulated absolute Ring-angle change while the Attempt is live. */
+  #rotation = 0
 
   constructor(maze: MazeModel) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -122,7 +128,11 @@ export class GameSession {
     const polar = this.#polarAngle(pointer.x, pointer.y)
     drag.turn += wrapToPi(polar - drag.previousPolar)
     drag.previousPolar = polar
+    const previousAngle = this.#angles[drag.ring]
     this.#angles[drag.ring] = drag.startRingAngle + drag.turn
+    if (this.#attemptLive) {
+      this.#rotation += Math.abs(this.#angles[drag.ring] - previousAngle)
+    }
     drag.samples.push({ timestampMs: pointer.timestampMs, angle: this.#angles[drag.ring] })
     this.#flick[drag.ring] = 0
     this.#invalidate()
@@ -167,6 +177,7 @@ export class GameSession {
       this.#ballState = 'free'
       this.#region = 'outer'
       this.#phase = 'running'
+      this.#attemptLive = true
       this.#events.push({ type: 'released' })
     } else {
       this.#world.wobbleBall()
@@ -193,6 +204,10 @@ export class GameSession {
 
   #substep(substepMs: number): void {
     const seconds = substepMs / 1000
+    if (this.#attemptLive) {
+      // Both clocks run on fixed ticks only: never on wall-clock time.
+      this.#solveTimeMs += substepMs
+    }
     for (const ring of ['inner', 'outer'] as const) {
       const velocity = this.#flick[ring]
       if (velocity === 0) {
@@ -200,7 +215,11 @@ export class GameSession {
       }
       const damped = velocity * Math.exp(-FLICK_DAMPING * seconds)
       this.#flick[ring] = Math.abs(damped) < 0.05 ? 0 : damped
-      this.#angles[ring] += this.#flick[ring] * seconds
+      const delta = this.#flick[ring] * seconds
+      this.#angles[ring] += delta
+      if (this.#attemptLive) {
+        this.#rotation += Math.abs(delta)
+      }
     }
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
@@ -241,11 +260,13 @@ export class GameSession {
       this.#ballState = 'trapped'
       this.#phase = 'results'
       this.#result = 'failed'
+      this.#attemptLive = false
       this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
       this.#result = 'solved'
+      this.#attemptLive = false
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
     }
     this.#invalidate()
@@ -297,6 +318,8 @@ export class GameSession {
       activeRing: this.#drag?.ring ?? null,
       spoutReady: this.#entryGateAligned(),
       result: this.#result,
+      solveTimeMs: this.#solveTimeMs,
+      rotation: this.#rotation,
       ball: Object.freeze({
         ...this.#world.ball,
         radius: this.#world.ballRadius,

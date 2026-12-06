@@ -116,6 +116,10 @@ _Avoid_: turns, spins, movement
 One of the one to three awarded for solving a **Maze**, according to how many of its **Pars** the **Attempt** beat. The cumulative score is the total of **Stars** earned.
 _Avoid_: point, rating, medal
 
+**Best**:
+A **Maze**'s best **Stars** (the maximum ever earned) and best **Solve Time** (the minimum ever), kept on the device under a versioned key. A worse replay never lowers a **Best**.
+_Avoid_: record, high score, personal best
+
 **Hint**:
 A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.
 _Avoid_: clue, help, assist, solution

@@ -1,6 +1,9 @@
 import type { MazeModel, RingId } from '../content/maze'
+import type { Pars } from '../content/pars'
 import { wrapToPi } from './geometry'
 import { HOME_SENSOR_RADIUS, PhysicsWorld } from './physics-world'
+import { ProgressStore } from './progress'
+import { starsFor } from './scoring'
 import type { SessionEvent } from './events'
 import type { BallRegion, BallState, SessionSnapshot } from './snapshot'
 
@@ -35,6 +38,24 @@ export const TRAP_RESTART_DELAY_MS = 1000
  * Exported: spending them is ticket #10; the counter and its reset on
  * every restart are lifecycle state. */
 export const HINTS_PER_ATTEMPT = 3
+
+/**
+ * Construction options for a scored Maze. All are optional: a Session
+ * built without pars is unscored (the dev fixture), and one without a
+ * store keeps no bests.
+ */
+export interface GameSessionOptions {
+  /** The Maze's margined pars (content data — the same object the
+   * curated list carries). Null or omitted: the Attempt earns nothing. */
+  pars?: Pars | null
+  /** Device persistence, injected (spec: "Storage is accessed through an
+   * adapter injected into the Session"); tests use the in-memory
+   * adapter's store. */
+  progress?: ProgressStore | null
+  /** The Maze's storage key (tier:seed); bests are recorded only when a
+   * store, a key and pars are all present. */
+  mazeKey?: string | null
+}
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
 /** Two physics substeps per tick keep fast turns from tunnelling walls. */
@@ -79,6 +100,9 @@ export interface PointerSample {
  */
 export class GameSession {
   readonly #maze: MazeModel
+  readonly #pars: Pars | null
+  readonly #progress: ProgressStore | null
+  readonly #mazeKey: string | null
   #world: PhysicsWorld
   readonly #angles: { inner: number; outer: number } = { inner: 0, outer: 0 }
   readonly #flick: { inner: number; outer: number } = { inner: 0, outer: 0 }
@@ -99,13 +123,22 @@ export class GameSession {
   #rotation = 0
   /** Hints left in this Attempt; every restart restores the full count. */
   #hintsRemaining = HINTS_PER_ATTEMPT
+  /** Hints spent in this Attempt so far — the scoring cost. */
+  get #hintsUsed(): number {
+    return HINTS_PER_ATTEMPT - this.#hintsRemaining
+  }
   /** Simulated milliseconds since the Attempt failed, for the restart delay. */
   #failElapsedMs = 0
+  /** The Stars awarded at the solve; null until then. */
+  #stars: number | null = null
 
-  constructor(maze: MazeModel) {
+  constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
     // as immutable and shares it into every snapshot.
     this.#maze = maze
+    this.#pars = options.pars ?? null
+    this.#progress = options.progress ?? null
+    this.#mazeKey = options.mazeKey ?? null
     this.#world = new PhysicsWorld(maze)
   }
 
@@ -241,6 +274,7 @@ export class GameSession {
     this.#failElapsedMs = 0
     this.#phase = 'ready'
     this.#result = null
+    this.#stars = null
     this.#ballState = 'held'
     this.#region = 'spout'
     this.#angles.inner = 0
@@ -318,6 +352,14 @@ export class GameSession {
       this.#phase = 'results'
       this.#result = 'solved'
       this.#attemptLive = false
+      // The award, and the bests it may raise: the clocks are frozen as
+      // of this instant, so the pace at this moment IS the award.
+      if (this.#pars !== null) {
+        this.#stars = starsFor(this.#pars, this.#solveTimeMs, this.#rotation, this.#hintsUsed)
+        if (this.#progress !== null && this.#mazeKey !== null && this.#stars !== null) {
+          this.#progress.recordSolve(this.#mazeKey, this.#stars, this.#solveTimeMs)
+        }
+      }
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
     }
     this.#invalidate()
@@ -372,6 +414,11 @@ export class GameSession {
       solveTimeMs: this.#solveTimeMs,
       rotation: this.#rotation,
       hintsRemaining: this.#hintsRemaining,
+      pars: this.#pars,
+      starPace: this.#starPace(),
+      stars: this.#stars,
+      bestStars: this.#progress?.bestStars(this.#mazeKey ?? '') ?? null,
+      bestSolveTimeMs: this.#progress?.bestSolveTimeMs(this.#mazeKey ?? '') ?? null,
       ball: Object.freeze({
         ...this.#world.ball,
         radius: this.#world.ballRadius,
@@ -386,6 +433,22 @@ export class GameSession {
   takeEvents(): readonly SessionEvent[] {
     const drained = Object.freeze(this.#events.splice(0, this.#events.length))
     return drained
+  }
+
+  /**
+   * Spend one of the Attempt's Hints (spec: "three Hints per Attempt";
+   * usable before the release too — the pre-release step is the Entry
+   * Gate to align). Each spent Hint costs one Star, to a minimum of one;
+   * the counter resets on every restart. The reveal itself — which Gate,
+   * which direction, the HintShown event — is ticket #10, which builds
+   * the real flow on this seam.
+   */
+  useHint(): void {
+    if (this.#phase === 'results' || this.#hintsRemaining <= 0) {
+      return
+    }
+    this.#hintsRemaining -= 1
+    this.#invalidate()
   }
 
   /**
@@ -464,6 +527,26 @@ export class GameSession {
 
   #ballRegion(): BallRegion {
     return this.#ballState === 'held' ? 'spout' : this.#ballState === 'home' ? 'home' : this.#region
+  }
+
+  /**
+   * The live star-pace (spec: "Live star-pace — the Stars the Attempt
+   * would earn if it ended now, after Hints"): the Stars rule applied to
+   * the clocks as they stand, so it equals the final Stars whenever the
+   * Attempt ends at that moment. Null for an unscored Maze and once a
+   * failed Attempt has ended: there is nothing left to earn.
+   */
+  #starPace(): number | null {
+    if (this.#pars === null) {
+      return null
+    }
+    if (this.#result === 'failed') {
+      return null
+    }
+    if (this.#result === 'solved') {
+      return this.#stars
+    }
+    return starsFor(this.#pars, this.#solveTimeMs, this.#rotation, this.#hintsUsed)
   }
 
   #invalidate(): void {

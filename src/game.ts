@@ -1,7 +1,9 @@
 import Phaser from 'phaser'
-import { createHandmadeMaze } from './content/maze'
+import { firstPlayedMaze } from './content/played-mazes'
+import { createBrowserProgressAdapter } from './presentation/browser-progress'
 import { DebugScene } from './presentation/debug-scene'
 import { GameSession } from './session/game-session'
+import { mazeStorageKey, ProgressStore } from './session/progress'
 import type { SessionSnapshot } from './session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from './session/stage'
 
@@ -21,7 +23,17 @@ declare global {
 }
 
 export function createGame(parent: HTMLElement): Phaser.Game {
-  const session = new GameSession(createHandmadeMaze())
+  // Real content plays (ticket #8): the first curated Maze, with its
+  // checked-in pars, and device progress through the browser adapter.
+  // The gallery ticket brings Maze choice; the hand-made Maze stays the
+  // physics spike's dev fixture, out of the played set.
+  const played = firstPlayedMaze()
+  const progress = new ProgressStore(createBrowserProgressAdapter())
+  const session = new GameSession(played.maze, {
+    pars: played.curated.pars,
+    progress,
+    mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
+  })
   window.__ringmazeDebug = { getSnapshot: () => session.snapshot }
 
   return new Phaser.Game({

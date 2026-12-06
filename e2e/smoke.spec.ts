@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { createHandmadeMaze } from '../src/content/maze'
+import type { SessionSnapshot } from '../src/session/snapshot'
+import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
 
 const APP_TITLE = 'Ring Maze'
+const maze = createHandmadeMaze()
 
 test('the built Ring Maze app loads cleanly', async ({ page }) => {
   const consoleErrors: string[] = []
@@ -39,6 +43,103 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   for (const name of cacheNames) {
     expect(name.startsWith('ringmaze-'), `legacy cache "${name}" must be evicted`).toBe(false)
   }
+
+  expect(consoleErrors).toEqual([])
+})
+
+/** The read-only debug snapshot exposed by the running game. */
+const debugSnapshot = async (page: Page): Promise<SessionSnapshot> => {
+  const snapshot = await page.evaluate(
+    (): SessionSnapshot | undefined => window.__ringmazeDebug?.getSnapshot(),
+  )
+  expect(snapshot, 'the debug snapshot hook must be exposed').toBeDefined()
+  return snapshot as SessionSnapshot
+}
+
+/** Map a stage point to client coordinates on the canvas. */
+const clientPoint = (
+  box: { x: number; y: number; width: number },
+  stage: { x: number; y: number },
+): { x: number; y: number } => {
+  const scale = box.width / STAGE_WIDTH
+  return { x: box.x + stage.x * scale, y: box.y + stage.y * scale }
+}
+
+const stagePoint = (radius: number, angle: number): { x: number; y: number } => ({
+  x: maze.centre.x + radius * Math.cos(angle),
+  y: maze.centre.y + radius * Math.sin(angle),
+})
+
+test('dragging turns the Ring one-to-one (read from the debug snapshot)', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.goto('/')
+  const canvas = page.locator('#game canvas')
+  await expect(canvas).toBeVisible()
+
+  // Uniform scaling, centred and letterboxed: the canvas fills the full
+  // height of its box, keeps the exact 9:16 aspect (never stretched), and
+  // the remainder of the box's width is letterboxed evenly around it.
+  const box = await canvas.boundingBox()
+  expect(box).not.toBeNull()
+  const canvasBox = box as { x: number; y: number; width: number; height: number }
+  const parentBox = await canvas.evaluate((el) => {
+    const parent = el.parentElement
+    if (!parent) throw new Error('canvas has no parent')
+    const rect = parent.getBoundingClientRect()
+    return { x: rect.x, width: rect.width, height: rect.height }
+  })
+  expect(canvasBox.height).toBeCloseTo(parentBox.height, 0)
+  expect(canvasBox.width / canvasBox.height).toBeCloseTo(STAGE_WIDTH / STAGE_HEIGHT, 2)
+  // On this landscape viewport the stage is height-bound, so the letterbox
+  // bars are left and right; they must be equal (centred) to within a pixel
+  // or two (Phaser rounds the centring margins).
+  expect(canvasBox.width).toBeLessThan(parentBox.width)
+  const leftBar = canvasBox.x - parentBox.x
+  const rightBar = parentBox.width - leftBar - canvasBox.width
+  expect(Math.abs(leftBar - rightBar)).toBeLessThan(4)
+
+  const before = await debugSnapshot(page)
+  expect(before.rings.outer.angle).toBe(0)
+  expect(before.rings.inner.angle).toBe(0)
+
+  // A synthetic drag in the band between the Inner Ring and the rim:
+  // from polar angle -π/4 to +π/2 around the Maze centre.
+  const band = (maze.inner.outerWall.radius + maze.outer.outerWall.radius) / 2
+  const theta0 = -Math.PI / 4
+  const theta1 = Math.PI / 2
+  const from = clientPoint(canvasBox, stagePoint(band, theta0))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  const to = clientPoint(canvasBox, stagePoint(band, theta1))
+  await page.mouse.move(to.x, to.y, { steps: 12 })
+  await page.mouse.up()
+
+  const after = await debugSnapshot(page)
+  // One-to-one: the Ring swept exactly the pointer's polar angle.
+  expect(after.rings.outer.angle).toBeCloseTo(theta1 - theta0, 1)
+  // The drag stayed in the band, so the Inner Ring never moved.
+  expect(after.rings.inner.angle).toBe(0)
+  expect(after.activeRing).toBeNull()
+
+  // The same input path turns the Inner Ring from inside its outer wall.
+  const inside = (maze.inner.innerWall.radius + maze.inner.outerWall.radius) / 2
+  const innerTheta0 = 0
+  const innerTheta1 = Math.PI / 3
+  const innerFrom = clientPoint(canvasBox, stagePoint(inside, innerTheta0))
+  await page.mouse.move(innerFrom.x, innerFrom.y)
+  await page.mouse.down()
+  const innerTo = clientPoint(canvasBox, stagePoint(inside, innerTheta1))
+  await page.mouse.move(innerTo.x, innerTo.y, { steps: 12 })
+  await page.mouse.up()
+
+  const final = await debugSnapshot(page)
+  expect(final.rings.inner.angle).toBeCloseTo(innerTheta1 - innerTheta0, 1)
+  expect(final.rings.outer.angle).toBeCloseTo(theta1 - theta0, 1)
 
   expect(consoleErrors).toEqual([])
 })

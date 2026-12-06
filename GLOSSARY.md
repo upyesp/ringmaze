@@ -140,6 +140,16 @@ _Avoid_: open, enable, release
 A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.
 _Avoid_: clue, help, assist, solution
 
+### Playing on a device
+
+**Coach**:
+The one-time overlay on the first **Maze** that teaches the two gestures — drag to turn, then tap the **Spout** to drop — and completes each step only when the player really performs that gesture. Once finished it never appears again on that device, until resetting progress brings it back.
+_Avoid_: tutorial, onboarding, tooltip
+
+**Rotate prompt**:
+The full-screen overlay shown instead of the game while a phone is held landscape, asking to be turned portrait. Wider screens never see it; they letterbox.
+_Avoid_: orientation lock, landscape warning, rotate screen
+
 ### Making a Maze
 
 **Seed**:

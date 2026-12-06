@@ -43,6 +43,15 @@ main {
   height: 100%;
   width: 100%;
   min-height: 0;
+  /* Safe-area insets (ticket #15, spec: "the stage respects notches"):
+     the stage box — and so the canvas and the HUD drawn inside it —
+     keeps clear of the notch on every side. The insets live HERE, on
+     the container above Phaser's parent: Phaser letterboxes against its
+     parent's border box, so padding below this point would shift the
+     stage off-centre instead of shrinking it. The gallery, coach and
+     rotate prompt carry their own insets; they are position:fixed. */
+  padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
 }
 
 h1 {
@@ -57,7 +66,9 @@ h1 {
 }
 
 /* The stage box: Phaser scales the 9:16 logical stage uniformly into
-   whatever room is left below the heading and letterboxes the rest. */
+   whatever room is left below the heading and letterboxes the rest.
+   The notch safe area is respected by main's insets above, which shrink
+   this box on notched devices (ticket #15). */
 #game {
   flex: 1;
   width: 100%;
@@ -67,6 +78,13 @@ h1 {
 #game canvas {
   display: block;
   max-width: 100%;
+  /* The play surface owns every gesture (ticket #15): touch-action none
+     kills double-tap zoom and scroll gestures on the canvas, and
+     selection stays off (the body's user-select alone is not enough —
+     it does not inherit into every engine's hit testing). */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* The gallery: the app's DOM home screen, laid over the canvas (spec:
@@ -82,7 +100,8 @@ h1 {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 
 /* The app hides the screen by toggling hidden; this restores it against
@@ -228,4 +247,100 @@ h1 {
 .maze-lock {
   color: var(--muted);
   font-size: 13px;
+}
+
+/* The rotate-to-portrait prompt (ticket #15): shown INSTEAD of the game
+   on a phone held landscape — opaque, above every other surface, and
+   swallowing touches so nothing behind it is reachable. Its content
+   keeps clear of the notch like every other screen. */
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#rotate[hidden] {
+  display: none;
+}
+
+.rotate-icon {
+  font-size: 64px;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.rotate-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.rotate-detail {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The first-run coach (ticket #15): two prompts over the play surface,
+   at the bottom where the controls live. pointer-events none — every
+   touch reaches the play surface, because the coach's steps complete
+   through the player's REAL gestures. Its content keeps clear of the
+   home indicator via the safe-area inset. */
+#coach {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#coach[hidden] {
+  display: none;
+}
+
+.coach-prompt {
+  background: #101d23;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 20px;
+}
+
+/* The coach's bob is non-essential animation: it exists only while the
+   player has NOT asked for reduced motion (spec: "reduced-motion
+   preferences respected"). The JS half (motion.ts, data-reduced-motion)
+   is the named seam for the settings ticket's canvas-side work. */
+@media (prefers-reduced-motion: no-preference) {
+  .coach-prompt {
+    animation: coach-bob 1.6s ease-in-out infinite;
+  }
+
+  @keyframes coach-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
 }

@@ -67,12 +67,15 @@ describe('recording a solve', () => {
     store.recordSolve(key, 3, 4210)
     expect(store.bestStars(key)).toBe(3)
     expect(store.bestSolveTimeMs(key)).toBe(4210)
-    // The payload on the adapter is the versioned shape.
+    // The payload on the adapter is the versioned shape. coachSeen is
+    // the one-time coach flag (ticket #15), defaulted false like
+    // hintConfirmed so pre-flag payloads still read.
     expect(storedPayload(adapter)).toEqual({
       version: 1,
       bestStars: { 'warm-up:quiet-harbour': 3 },
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
       hintConfirmed: false,
+      coachSeen: false,
     })
   })
 
@@ -196,5 +199,58 @@ describe('the first-Hint confirmation', () => {
     const store = new ProgressStore(throwingAdapter('write'))
     store.recordHintConfirmation()
     expect(store.hintConfirmationNeeded()).toBe(false)
+  })
+})
+
+describe('the coach-seen flag (ticket #15)', () => {
+  it('is unset on a fresh device, until the coach completes', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    expect(store.coachSeen()).toBe(false)
+    store.recordCoachSeen()
+    expect(store.coachSeen()).toBe(true)
+    expect(storedPayload(adapter)).toMatchObject({ version: 1, coachSeen: true })
+  })
+
+  it('survives a reload: the coach never returns after it is recorded', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    store.recordCoachSeen()
+    expect(new ProgressStore(adapter).coachSeen()).toBe(true)
+  })
+
+  it('is independent of the Hint confirmation and the Bests', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    store.recordHintConfirmation()
+    store.recordCoachSeen()
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 4000)
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.coachSeen()).toBe(true)
+    expect(reloaded.hintConfirmationNeeded()).toBe(false)
+    expect(reloaded.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(2)
+  })
+
+  it('reads as unset from a payload that predates the flag', () => {
+    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const store = new ProgressStore(
+      seededAdapter(JSON.stringify({ version: 1, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
+    )
+    expect(store.coachSeen()).toBe(false)
+    // The Bests ride along untouched.
+    expect(store.bestStars(key)).toBe(2)
+  })
+
+  it('reads as unset when stored data is unknown or corrupt', () => {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 1 })]) {
+      const store = new ProgressStore(seededAdapter(raw))
+      expect(store.coachSeen(), String(raw)).toBe(false)
+    }
+  })
+
+  it('keeps its in-memory flag when a write fails, without crashing', () => {
+    const store = new ProgressStore(throwingAdapter('write'))
+    store.recordCoachSeen()
+    expect(store.coachSeen()).toBe(true)
   })
 })

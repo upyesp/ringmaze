@@ -22,6 +22,17 @@
       <p class="tagline">A maze of concentric rings.</p>
     </section>
     <div id="game"></div>
+    <!-- The coach: a one-time overlay on the first Maze (ticket #15).
+         pointer-events pass through to the play surface; its steps
+         complete through the player's real gestures. -->
+    <div id="coach" hidden></div>
+    <!-- The rotate prompt: shown instead of the game on phones held
+         landscape (ticket #15); mounted by rotate-screen.ts. -->
+    <div id="rotate" hidden aria-live="polite">
+      <span class="rotate-icon" aria-hidden="true">↻</span>
+      <p class="rotate-title">Rotate your phone</p>
+      <p class="rotate-detail">Ring Maze is played portrait.</p>
+    </div>
   </main>
   <script type="module" src="/src/main.ts"></script>
 </body>

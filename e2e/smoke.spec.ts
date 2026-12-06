@@ -83,6 +83,58 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   }
 
   expect(consoleErrors).toEqual([])
+
+  // Phones held landscape (ticket #15): a phone-sized landscape viewport
+  // shows the rotate prompt instead of the game; portrait shows the
+  // game; desktop-sized landscape letterboxes with no prompt. The
+  // representative sizes are the same ones the headless classifier
+  // tests pin (tests/viewport.test.ts); here the real overlay answers.
+  const rotate = page.locator('#rotate')
+  await expect(rotate).toBeHidden() // Desktop-sized landscape: the letterboxed game, no prompt.
+  await page.setViewportSize({ width: 667, height: 375 }) // iPhone SE landscape.
+  await expect(rotate).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 667 }) // iPhone SE portrait.
+  await expect(rotate).toBeHidden()
+  await expect(page.locator('#game canvas')).toBeVisible()
+
+  // Gestures stay in the game (ticket #15), pinned on the computed
+  // styles at this phone-sized viewport: the play surface takes no
+  // touch actions (no double-tap zoom, no scroll gestures), text
+  // selection is off, and the page cannot overscroll into
+  // pull-to-refresh.
+  const canvasStyle = await page.locator('#game canvas').evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { touchAction: cs.touchAction, userSelect: cs.userSelect }
+  })
+  expect(canvasStyle.touchAction).toBe('none')
+  expect(canvasStyle.userSelect).toBe('none')
+  const pageStyle = await page.evaluate(() => {
+    const body = getComputedStyle(document.body)
+    const html = getComputedStyle(document.documentElement)
+    return { htmlOverscrollY: html.overscrollBehaviorY, bodyOverscrollY: body.overscrollBehaviorY, bodyUserSelect: body.userSelect }
+  })
+  expect(pageStyle.htmlOverscrollY).toBe('none')
+  expect(pageStyle.bodyOverscrollY).toBe('none')
+  expect(pageStyle.bodyUserSelect).toBe('none')
+
+  // Safe-area insets are applied (ticket #15): every surface's padding
+  // resolves through max(fallback, env(safe-area-inset-*)) to a real,
+  // positive value — on a notched device the env() term is what wins.
+  const safePaddings = (selector: string): Promise<number[]> =>
+    page.locator(selector).evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return [
+        parseFloat(cs.paddingTop),
+        parseFloat(cs.paddingRight),
+        parseFloat(cs.paddingBottom),
+        parseFloat(cs.paddingLeft),
+      ]
+    })
+  for (const selector of ['main', '#gallery', '#coach', '#rotate']) {
+    for (const padding of await safePaddings(selector)) {
+      expect(padding, `${selector} safe-area padding`).toBeGreaterThan(0)
+    }
+  }
 })
 
 /** The read-only debug snapshot exposed by the running game. */
@@ -210,6 +262,22 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   expect(before.rings.outer.angle).toBe(0)
   expect(before.rings.inner.angle).toBe(0)
 
+  // The first-run coach (ticket #15): a fresh device sees it on the
+  // first Maze, showing the drag prompt. Its bob is non-essential
+  // animation: still under the reduced-motion preference, moving
+  // without it (the coach's DOM half carries the CSS media query; this
+  // pins the real computed animation both ways).
+  const coach = page.locator('#coach')
+  await expect(coach).toBeVisible()
+  await expect(coach).toHaveAttribute('data-step', 'drag')
+  await expect(coach.locator('.coach-prompt')).toHaveText('Drag to turn')
+  const coachAnimation = () =>
+    coach.locator('.coach-prompt').evaluate((el) => getComputedStyle(el).animationName)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await coachAnimation()).toBe('none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await coachAnimation()).toBe('coach-bob')
+
   // A synthetic drag in the band between the Inner Ring and the rim:
   // from polar angle -π/4 to +π/2 around the Maze centre.
   const band = (maze.inner.outerWall.radius + maze.outer.outerWall.radius) / 2
@@ -231,6 +299,12 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   expect(after.rings.inner.angle).toBe(0)
   expect(after.activeRing).toBeNull()
 
+  // The drag was real, and the coach saw it: it advanced to the
+  // release-tap prompt (ticket #15).
+  await expect(coach).toBeVisible()
+  await expect(coach).toHaveAttribute('data-step', 'tap')
+  await expect(coach.locator('.coach-prompt')).toHaveText('Tap the Spout to drop')
+
   // The same input path turns the Inner Ring from inside its outer wall.
   const inside = (maze.inner.innerWall.radius + maze.inner.outerWall.radius) / 2
   const innerTheta0 = 0
@@ -246,6 +320,10 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   const final = await debugSnapshot(page)
   expect(final.rings.inner.angle).toBeCloseTo(innerTheta1 - innerTheta0, 1)
   expect(final.rings.outer.angle).toBeCloseTo(theta1 - theta0, 1)
+
+  // A further drag does not skip the tap prompt: only a release tap
+  // completes the coach (ticket #15).
+  await expect(coach).toHaveAttribute('data-step', 'tap')
 
   expect(consoleErrors).toEqual([])
 })
@@ -309,6 +387,17 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   const after = await debugSnapshot(page)
   expect(after.phase).toBe('running')
   expect(after.ball.region).toBe('outer')
+
+  // The release tap was real too: the coach is done for good (ticket
+  // #15) — hidden now, its completion persisted under the versioned
+  // progress key.
+  const coach = page.locator('#coach')
+  await expect(coach).toBeHidden()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v1') ?? '{}').coachSeen),
+    )
+    .toBe(true)
   // The lifecycle, read live: the release started the Attempt clock, and
   // with no Ring turned since, Rotation is still zero (spec: Rotation
   // counts turning after the release only).
@@ -324,6 +413,13 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   // countdown exists anywhere end to end (content → Session → HUD).
   expect(after.timerRemainingMs).toBeNull()
   expect(consoleErrors).toEqual([])
+
+  // The coach never returns, including after a reload (ticket #15): the
+  // same device reopens the first Maze through the gallery and no
+  // prompt appears.
+  await page.reload()
+  await openMazeFromGallery(page)
+  await expect(page.locator('#coach')).toBeHidden()
 })
 
 test('the Hint button spends through the first-use cost confirmation', async ({ page }) => {

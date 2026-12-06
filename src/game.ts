@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { RingMazeApp } from './session/app'
 import { playedMazes } from './content/played-mazes'
+import { mountCoach } from './presentation/coach-screen'
 import { mountGallery } from './presentation/gallery-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
 import { DebugScene, type RingMazeDebugUiState } from './presentation/debug-scene'
@@ -32,13 +33,17 @@ declare global {
   }
 }
 
-export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phaser.Game {
+export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachRoot: HTMLElement): Phaser.Game {
   // The gallery is the home screen (ticket #9): the app owns Maze choice
   // and progression; device progress flows through the browser adapter.
   const app = new RingMazeApp(playedMazes(), new ProgressStore(createBrowserProgressAdapter()))
   const gallery = mountGallery(galleryRoot, app)
+  const coach = mountCoach(coachRoot, app)
   const sync = (): void => {
     galleryRoot.hidden = app.phase !== 'gallery'
+    // The coach prompts ride the same change signal (ticket #15): a step
+    // change (or the flag landing) re-renders the overlay.
+    coach.refresh()
     // Returning home re-reads bests and unlocks: new Stars may have landed.
     gallery.refresh()
   }

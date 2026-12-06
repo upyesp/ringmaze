@@ -169,3 +169,30 @@ describe('the misaligned tap: a wobble animation, and the Ball stays', () => {
     expect(session.snapshot.ball.state).toBe('free')
   })
 })
+
+describe('Spout readiness (an Entry Gate under it) in the snapshot', () => {
+  it('starts ready: the hand-made Maze opens with an Entry Gate under the Spout', () => {
+    const session = makeSession()
+    expect(session.snapshot.spoutReady).toBe(true)
+    expect(Object.isFrozen(session.snapshot)).toBe(true)
+  })
+
+  it('follows the Outer Ring: away is not ready, back is ready again', () => {
+    const session = makeSession()
+    turnRingTo(session, 'outer', Math.PI / 6)
+    expect(session.snapshot.spoutReady).toBe(false)
+    turnRingTo(session, 'outer', 0)
+    expect(session.snapshot.spoutReady).toBe(true)
+    // The Inner Ring is irrelevant to entry readiness.
+    turnRingTo(session, 'inner', 2)
+    expect(session.snapshot.spoutReady).toBe(true)
+  })
+
+  it('is false in the misaligned-tap scenario the wobble test drives', () => {
+    const session = makeSession()
+    turnRingTo(session, 'outer', Math.PI / 6)
+    tapSpout(session)
+    expect(session.snapshot.spoutReady).toBe(false)
+    expect(session.takeEvents()).toEqual([{ type: 'wobbled' }])
+  })
+})

@@ -295,6 +295,7 @@ export class GameSession {
         outer: Object.freeze({ angle: this.#angles.outer }),
       }),
       activeRing: this.#drag?.ring ?? null,
+      spoutReady: this.#entryGateAligned(),
       result: this.#result,
       ball: Object.freeze({
         ...this.#world.ball,

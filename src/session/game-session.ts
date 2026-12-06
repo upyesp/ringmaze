@@ -55,6 +55,12 @@ export interface GameSessionOptions {
   /** The Maze's storage key (tier:seed); bests are recorded only when a
    * store, a key and pars are all present. */
   mazeKey?: string | null
+  /** The Maze's Timer duration in milliseconds (content data: the
+   * curated entry's `timerMs`, which the pipeline derives with
+   * `timerFor` from the same pars this Session scores against — one
+   * source of truth; the Session never recomputes it). Null or omitted:
+   * the Maze has no Timer and the countdown never runs. */
+  timerMs?: number | null
 }
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
@@ -131,6 +137,13 @@ export class GameSession {
   #failElapsedMs = 0
   /** The Stars awarded at the solve; null until then. */
   #stars: number | null = null
+  /** The Maze's Timer duration, injected (content data — the curated
+   * entry's `timerMs`, derived once by `timerFor` from the same pars the
+   * Session scores against). Null when the Maze has no Timer. */
+  readonly #timerDurationMs: number | null
+  /** Timer remaining in this Attempt; full until the release, ticking
+   * down with the Solve Time clock, reset on every restart. */
+  #timerRemainingMs: number | null
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -139,6 +152,8 @@ export class GameSession {
     this.#pars = options.pars ?? null
     this.#progress = options.progress ?? null
     this.#mazeKey = options.mazeKey ?? null
+    this.#timerDurationMs = options.timerMs ?? null
+    this.#timerRemainingMs = this.#timerDurationMs
     this.#world = new PhysicsWorld(maze)
   }
 
@@ -291,7 +306,12 @@ export class GameSession {
     const seconds = substepMs / 1000
     if (this.#attemptLive) {
       // Both clocks run on fixed ticks only: never on wall-clock time.
+      // The Timer shares the Solve Time clock's ticks, so the same input
+      // sequence expires at the same substep every run.
       this.#solveTimeMs += substepMs
+      if (this.#timerRemainingMs !== null) {
+        this.#timerRemainingMs -= substepMs
+      }
     }
     for (const ring of ['inner', 'outer'] as const) {
       const velocity = this.#flick[ring]
@@ -414,6 +434,7 @@ export class GameSession {
       solveTimeMs: this.#solveTimeMs,
       rotation: this.#rotation,
       hintsRemaining: this.#hintsRemaining,
+      timerRemainingMs: this.#timerRemainingMs,
       pars: this.#pars,
       starPace: this.#starPace(),
       stars: this.#stars,

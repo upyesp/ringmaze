@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import { playedMazes } from '../src/content/played-mazes'
+import { RingMazeApp } from '../src/session/app'
+import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
+import { progressionFixture } from './helpers/progression'
+
+const mazes = playedMazes()
+
+const app = (record: { key: string; stars: number }[] = [], list: typeof mazes = mazes): { app: RingMazeApp; progress: ProgressStore; adapter: InMemoryProgressAdapter } => {
+  const adapter = new InMemoryProgressAdapter()
+  const progress = new ProgressStore(adapter)
+  for (const { key, stars } of record) {
+    progress.recordSolve(key, stars, 1000)
+  }
+  return { app: new RingMazeApp(list, progress), progress, adapter }
+}
+
+describe('the app at boot', () => {
+  it('is in the Gallery phase with no Attempt open', () => {
+    const { app: fresh } = app()
+    expect(fresh.phase).toBe('gallery')
+    expect(fresh.session).toBeNull()
+    expect(fresh.openIndex).toBeNull()
+  })
+
+  it('exposes the gallery cards and lifetime total from its store', () => {
+    const { app: fresh, progress } = app()
+    fresh.openMaze(0)
+    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 2, 900)
+    expect(fresh.cards()).toHaveLength(mazes.length)
+    expect(fresh.cards()[0]).toMatchObject({ unlocked: true, bestStars: 2 })
+    expect(fresh.lifetime()).toEqual({ earned: 2, total: mazes.length * 3 })
+  })
+})
+
+describe('opening a Maze from the Gallery', () => {
+  it('opens the first Maze scored: pars, storage key and progress wired', () => {
+    const { app: fresh } = app()
+    expect(fresh.openMaze(0)).toBe(true)
+    expect(fresh.phase).toBe('ready')
+    expect(fresh.openIndex).toBe(0)
+    const session = fresh.session
+    expect(session).not.toBeNull()
+    const snapshot = session!.snapshot
+    expect(snapshot.maze).toBe(mazes[0]!.maze)
+    expect(snapshot.pars).toBe(mazes[0]!.curated.pars)
+    expect(snapshot.bestStars).toBeNull()
+  })
+
+  it('opens with the stored bests already in its snapshot', () => {
+    const { app: fresh, progress } = app()
+    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 3, 800)
+    fresh.openMaze(0)
+    // The same adapter the Attempt records into, read back live.
+    expect(fresh.session!.snapshot.bestStars).toBe(3)
+  })
+
+  it('refuses a locked Maze and stays in the Gallery', () => {
+    const { app: fresh } = app()
+    expect(fresh.openMaze(1)).toBe(false)
+    expect(fresh.phase).toBe('gallery')
+    expect(fresh.session).toBeNull()
+  })
+
+  it('refuses indexes outside the played set', () => {
+    const { app: fresh } = app()
+    expect(fresh.openMaze(-1)).toBe(false)
+    expect(fresh.openMaze(mazes.length)).toBe(false)
+  })
+
+  it('opens a Maze whose previous Maze has a Star, after a reload too', () => {
+    const { app: fresh } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 1 }])
+    expect(fresh.openMaze(1)).toBe(true)
+    expect(fresh.session!.snapshot.maze).toBe(mazes[1]!.maze)
+  })
+})
+
+describe('returning to the Gallery', () => {
+  it('closes the Attempt: the app is back at the home screen', () => {
+    const { app: fresh } = app()
+    fresh.openMaze(0)
+    fresh.toGallery()
+    expect(fresh.phase).toBe('gallery')
+    expect(fresh.session).toBeNull()
+    expect(fresh.openIndex).toBeNull()
+  })
+
+  it('saves nothing about an abandoned Attempt', () => {
+    const { app: fresh, adapter } = app()
+    fresh.openMaze(0)
+    fresh.toGallery()
+    expect(adapter.read('ringmaze.progress.v1')).toBeNull()
+  })
+
+  it('notifies the presentation of the navigation', () => {
+    const { app: fresh } = app()
+    let changes = 0
+    fresh.onChange = (): void => {
+      changes += 1
+    }
+    fresh.openMaze(0)
+    fresh.toGallery()
+    expect(changes).toBe(2)
+  })
+})
+
+/** Stars for the first `count` Mazes of a list, as solves leave them. */
+const starsThrough = (list: typeof mazes, count: number): { key: string; stars: number }[] =>
+  list.slice(0, count).map((played) => ({ key: mazeStorageKey(played.curated.tier, played.curated.seed), stars: 1 }))
+
+describe('the Next button of the results screen', () => {
+  it('points at the following Maze', () => {
+    const { app: fresh } = app()
+    fresh.openMaze(0)
+    expect(fresh.nextIndex()).toBe(1)
+  })
+
+  it('is offered past the end of the loaded set', () => {
+    const { app: fresh } = app()
+    fresh.openMaze(mazes.length - 1)
+    expect(fresh.nextIndex()).toBeNull()
+  })
+
+  it('refuses while the following Maze is locked', () => {
+    const { app: fresh } = app()
+    fresh.openMaze(0)
+    expect(fresh.next()).toBe(false)
+    // The Attempt stays open on the same Maze.
+    expect(fresh.openIndex).toBe(0)
+    expect(fresh.session!.snapshot.maze).toBe(mazes[0]!.maze)
+  })
+
+  it('opens the following Maze once the current one has a Star', () => {
+    const { app: fresh, progress } = app()
+    fresh.openMaze(0)
+    // The same store write a solved Attempt makes at Home.
+    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 1, 5000)
+    expect(fresh.next()).toBe(true)
+    expect(fresh.openIndex).toBe(1)
+    expect(fresh.session!.snapshot.maze).toBe(mazes[1]!.maze)
+    expect(fresh.phase).toBe('ready')
+  })
+
+  it('crosses a Tier boundary: the Next of Warm-Up 10 opens Traps 1', () => {
+    const fixture = progressionFixture()
+    // Mazes 1-9 unlocked by their predecessors' Stars, then 9 solved.
+    const { app: fresh, progress } = app(starsThrough(fixture, 9), fixture)
+    fresh.openMaze(9)
+    progress.recordSolve(mazeStorageKey('warm-up', 'warm-up-synthetic-9'), 1, 5000)
+    expect(fresh.next()).toBe(true)
+    expect(fresh.openIndex).toBe(10)
+    expect(fresh.session!.snapshot.maze.hasTimer).toBe(false)
+    expect(fresh.session!.snapshot.pars).toBe(fixture[10]!.curated.pars)
+  })
+
+  it('refuses past the last loaded Maze', () => {
+    const fixture = progressionFixture()
+    const { app: fresh } = app(starsThrough(fixture, 11), fixture)
+    fresh.openMaze(11)
+    expect(fresh.nextIndex()).toBeNull()
+    expect(fresh.next()).toBe(false)
+    // The last Maze stays open.
+    expect(fresh.openIndex).toBe(11)
+  })
+})

@@ -1,30 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Tier } from '../src/content/tiers'
 import { playedMazes } from '../src/content/played-mazes'
 import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
 import { formatLifetime, galleryCards, isUnlocked, lifetimeStars } from '../src/session/gallery'
-
-/**
- * A synthetic progression (10 Warm-Up, then 2 Traps) for the rules that
- * must hold across a Tier boundary regardless of how many Mazes are
- * loaded. Maze models repeat — the unlock rule reads only curated keys —
- * but the Seeds are distinct so each Maze keys its own bests.
- */
-const progressionFixture = (): { curated: PlayedMaze['curated']; maze: PlayedMaze['maze'] }[] => {
-  const base = playedMazes()[0]!
-  const traps = playedMazes().find((played) => played.curated.tier === 'traps')!
-  const entries: { tier: Tier; count: number }[] = [
-    { tier: 'warm-up', count: 10 },
-    { tier: 'traps', count: 2 },
-  ]
-  return entries.flatMap(({ tier, count }, tierIndex) =>
-    Array.from({ length: count }, (_, n) => ({
-      curated: { ...(tierIndex === 0 ? base.curated : traps.curated), tier, number: n + 1, seed: `${tier}-synthetic-${n}` },
-      maze: tierIndex === 0 ? base.maze : traps.maze,
-    })),
-  )
-}
-type PlayedMaze = ReturnType<typeof playedMazes>[number]
+import { progressionFixture } from './helpers/progression'
 
 /** The real played set, regenerated from its seeds (deterministic content). */
 const mazes = playedMazes()

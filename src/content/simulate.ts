@@ -84,7 +84,13 @@ export interface RoutePlan {
   readonly home: { dir: 1 | -1 }
 }
 
-/** How a candidate route failed validation, for diagnostics. */
+/**
+ * How a candidate route failed validation, for diagnostics. 'transfer'
+ * means the drop did not deliver the Ball to the Inner Ring for good:
+ * it never arrived, or a hard bounce sent it back out through the
+ * Transfer Gate — where the Moat's return Gate hands it to the Outer
+ * Ring and a Trap may take it.
+ */
 export type ReplayFailure = 'release' | 'pocket' | 'drop' | 'transfer' | 'carry' | 'home'
 
 export interface ReplayPhases {
@@ -331,8 +337,34 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
     return done(gateUnderHub())
   }
 
-  // Let the Ball come to rest in the Inner Ring.
-  waitUntil(driver, WAITS.settle, () => isHome() || speedOf(driver) < CALM_SPEED)
+  /**
+   * Lost: the Ball met a Trap, is back in the Outer Ring, or has settled
+   * in the Moat to wait for the return Gate. A Ball clipping the
+   * Transfer Gate's edge, or at the top of a bounce, flickers into the
+   * Moat for a moment on its way in; only a quarter of a second at rest
+   * there counts, so a flicker never ends a wait early.
+   */
+  let moatRestSamples = 0
+  const lost = (): boolean => {
+    const ball = snap().ball
+    if (isTrapped() || ball.region === 'outer') {
+      return true
+    }
+    moatRestSamples = ball.region === 'moat' && speedOf(driver) < CALM_SPEED ? moatRestSamples + 1 : 0
+    return moatRestSamples >= 15
+  }
+
+  // Let the Ball come to rest in the Inner Ring — unless it is lost on
+  // the way. A hard bounce can send it back out through the Transfer
+  // Gate; the Moat's return Gate then hands it to the Outer Ring, where
+  // a Trap may take it. Either way this drop did not deliver.
+  waitUntil(driver, WAITS.settle, () => isHome() || lost() || speedOf(driver) < CALM_SPEED)
+  if (isHome()) {
+    return done(gateUnderHub())
+  }
+  if (lost()) {
+    return fail('transfer')
+  }
 
   // Carry: the Paddle sweeps the Ball into the chute. A Ball that seated
   // itself needs no carry, whichever direction the plan proposed.
@@ -348,12 +380,21 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
       maze,
       'inner',
       plan.carry.rotation + lap,
-      (home) => home || seated(),
+      (home) => home || lost() || seated(),
       WAITS.carry,
     )
-    waitUntil(driver, WAITS.chuteRest, () => isHome() || (seated() && speedOf(driver) < CALM_SPEED))
     if (isHome()) {
       return done(gateUnderHub())
+    }
+    if (lost()) {
+      return fail('transfer')
+    }
+    waitUntil(driver, WAITS.chuteRest, () => isHome() || lost() || (seated() && speedOf(driver) < CALM_SPEED))
+    if (isHome()) {
+      return done(gateUnderHub())
+    }
+    if (lost()) {
+      return fail('transfer')
     }
     if (!seated()) {
       return fail('carry')
@@ -361,9 +402,12 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
   }
 
   // Let the Ball come to rest in the chute (it slides to a lip).
-  waitUntil(driver, WAITS.chuteRest, () => isHome() || speedOf(driver) < CALM_SPEED)
+  waitUntil(driver, WAITS.chuteRest, () => isHome() || lost() || speedOf(driver) < CALM_SPEED)
   if (isHome()) {
     return done(gateUnderHub())
+  }
+  if (lost()) {
+    return fail('transfer')
   }
   if (!seated()) {
     return fail('home')
@@ -375,8 +419,11 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
   if (homeGate === null) {
     return fail('home')
   }
-  phases.home = turnBy(driver, maze, 'inner', homeGate.rotation, (home) => home, 20_000)
-  const homed = waitUntil(driver, WAITS.home, () => snap().ball.state === 'home')
+  phases.home = turnBy(driver, maze, 'inner', homeGate.rotation, (home) => home || lost(), 20_000)
+  const homed = waitUntil(driver, WAITS.home, () => isHome() || lost())
+  if (lost()) {
+    return fail('transfer')
+  }
   return homed ? finish(driver, releaseTick, phases, homeGate.gateIndex) : fail('home')
 }
 

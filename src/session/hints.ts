@@ -1,4 +1,5 @@
 import { HUB_POCKET_ANGLE, POCKET_ANGLE_DROP_ZONE } from '../content/generator'
+import { SEAT_TOLERANCE } from '../content/simulate'
 import type { GateModel, MazeModel, WallModel } from '../content/maze'
 import type { Route, RouteGateWall, RouteStep } from '../content/solver'
 import { wrapToPi } from './geometry'
@@ -43,8 +44,6 @@ export interface HintProgress {
   readonly seated: boolean
 }
 
-/** Seat tolerance, stage units of hub wall — matching the route driver's seat test. */
-const SEAT_TOLERANCE = 6
 /** A Ball perched on a lip's tip is not seated; the driver's margin. */
 const SEAT_MARGIN = 0.02
 /** The chute's size when the Maze carries no hub Pocket (the driver's fallback). */

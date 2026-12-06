@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHandmadeMaze } from '../src/content/maze'
 import { PLAYED_MAZES } from '../src/content/played-mazes'
+import type { RingMazeDebugUiState } from '../src/game'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
 
@@ -92,6 +93,13 @@ const debugSnapshot = async (page: Page): Promise<SessionSnapshot> => {
   expect(snapshot, 'the debug snapshot hook must be exposed').toBeDefined()
   expect(snapshot, 'an Attempt must be open (the Gallery shows null)').not.toBeNull()
   return snapshot as SessionSnapshot
+}
+
+/** The HUD's Hint button and dialog, as drawn (the scene's debug state). */
+const debugUiState = async (page: Page): Promise<RingMazeDebugUiState> => {
+  const state = await page.evaluate((): RingMazeDebugUiState | undefined => window.__ringmazeDebug?.getUiState())
+  expect(state, 'the debug UI-state hook must be exposed').toBeDefined()
+  return state as RingMazeDebugUiState
 }
 
 /**
@@ -318,6 +326,72 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   expect(consoleErrors).toEqual([])
 })
 
+test('the Hint button spends through the first-use cost confirmation', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.goto('/')
+  const canvas = page.locator('#game canvas')
+  await expect(canvas).toBeVisible()
+  // The gallery is the home screen: open the first Maze the way a
+  // player does, then the Attempt's HUD is on screen.
+  await openMazeFromGallery(page)
+  const box = (await canvas.boundingBox()) as { x: number; y: number; width: number }
+  const clickStage = async (stage: { x: number; y: number }): Promise<void> => {
+    const point = clientPoint(box, stage)
+    await page.mouse.click(point.x, point.y)
+  }
+
+  // A fresh device: three Hints, none spent, confirmation still owed.
+  await expect.poll(async () => (await debugUiState(page)).hintButton.label, { timeout: 5000 }).toBe('Hint 3')
+  expect((await debugUiState(page)).hintButton.disabled).toBe(false)
+  const fresh = await debugSnapshot(page)
+  expect(fresh.hint).toBeNull()
+  expect(fresh.hintConfirmationNeeded).toBe(true)
+  expect(fresh.hintsRemaining).toBe(3)
+
+  // First press: the cost dialog opens and nothing is spent yet.
+  await clickStage(HINT_BUTTON_POINT)
+  await expect.poll(async () => (await debugUiState(page)).hintDialog.visible).toBe(true)
+  expect((await debugUiState(page)).hintDialog.confirmLabel).toBe('Use Hint')
+  expect((await debugSnapshot(page)).hintsRemaining).toBe(3)
+
+  // Confirming acknowledges the −1 Star cost and spends the Hint: the
+  // reveal shows the route's Entry step, aimed from where the Gate is.
+  await clickStage(DIALOG_CONFIRM_POINT)
+  await expect.poll(async () => (await debugSnapshot(page)).hintsRemaining, { timeout: 3000 }).toBe(2)
+  expect((await debugUiState(page)).hintDialog.visible).toBe(false)
+  const spent = await debugSnapshot(page)
+  expect(spent.hintConfirmationNeeded).toBe(false)
+  expect(spent.hint?.ring).toBe('outer')
+  expect(spent.hint?.wall).toBe('entry')
+  expect(spent.hint?.rotationToTarget).not.toBe(0)
+  // The generated Maze does not open with an Entry Gate under the Spout,
+  // so the reveal points somewhere other than straight up.
+  expect(Math.abs(spent.hint!.rotationToTarget)).toBeGreaterThan(0.01)
+
+  // Second press: asked once per device — no dialog, straight spend.
+  await clickStage(HINT_BUTTON_POINT)
+  await expect.poll(async () => (await debugSnapshot(page)).hintsRemaining, { timeout: 3000 }).toBe(1)
+  expect((await debugUiState(page)).hintDialog.visible).toBe(false)
+
+  // Spend the last one; the button shows the empty count and disables.
+  await clickStage(HINT_BUTTON_POINT)
+  await expect.poll(async () => (await debugUiState(page)).hintButton.label, { timeout: 3000 }).toBe('Hint 0')
+  expect((await debugUiState(page)).hintButton.disabled).toBe(true)
+
+  // A press at zero changes nothing.
+  await clickStage(HINT_BUTTON_POINT)
+  await page.waitForTimeout(250)
+  expect((await debugSnapshot(page)).hintsRemaining).toBe(0)
+  expect((await debugUiState(page)).hintDialog.visible).toBe(false)
+
+  expect(consoleErrors).toEqual([])
+})
+
 test('solved state and unlocks persist across reloads', async ({ page }) => {
   const first = PLAYED_MAZES[0]!
   const firstKey = `${first.tier}:${first.seed}`
@@ -351,3 +425,7 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
     .toBe('ready')
   expect(await page.evaluate(() => window.__ringmazeDebug?.getOpenIndex())).toBe(1)
 })
+
+/** The stage rectangles the Hint UI is drawn in (the scene's layout). */
+const HINT_BUTTON_POINT = { x: 170 + 75, y: 16 + 32 }
+const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }

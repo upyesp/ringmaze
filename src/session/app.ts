@@ -91,6 +91,9 @@ export class RingMazeApp {
       // The Timer, when the Maze's Tier has one: the curated entry's
       // timerMs, derived once by timerFor (one source of truth).
       timerMs: played.curated.timerMs,
+      // The Maze's checked-in Route rides with the seed (ADR 0002): the
+      // solver's verified steps are content, so Hints never re-solve.
+      route: played.route,
       progress: this.#progress,
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
     })

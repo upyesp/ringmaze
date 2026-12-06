@@ -56,16 +56,30 @@ export function mazeStorageKey(tier: Tier, seed: string): string {
   return `${tier}:${seed}`
 }
 
-/** The persisted payload (version 1). */
+/**
+ * The persisted payload (version 1). The version is part of the key, so
+ * a shape change that old code could not read would move keys; the one
+ * field added after the first v1 payload shipped — the first-Hint
+ * confirmation — is optional and defaulted (unconfirmed), so v1 code
+ * that predates it still reads these payloads, and these readers accept
+ * payloads without the field.
+ */
 interface ProgressPayload {
   readonly version: number
   /** Best (maximum ever) Stars per Maze key. */
   readonly bestStars: Record<string, number>
   /** Best (minimum ever) Solve Time per Maze key, milliseconds. */
   readonly bestSolveTimeMs: Record<string, number>
+  /** Whether the device has acknowledged the first-Hint cost dialog. */
+  readonly hintConfirmed: boolean
 }
 
-const emptyPayload = (): ProgressPayload => ({ version: PROGRESS_STORAGE_VERSION, bestStars: {}, bestSolveTimeMs: {} })
+const emptyPayload = (): ProgressPayload => ({
+  version: PROGRESS_STORAGE_VERSION,
+  bestStars: {},
+  bestSolveTimeMs: {},
+  hintConfirmed: false,
+})
 
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
 const isPlausibleStars = (value: unknown): value is number =>
@@ -115,7 +129,9 @@ function parsePayload(raw: string | null): ProgressPayload {
       times[key] = value
     }
   }
-  return { version: PROGRESS_STORAGE_VERSION, bestStars: stars, bestSolveTimeMs: times }
+  // A payload from before the flag existed reads as unconfirmed: the
+  // dialog simply asks once more, which is the rule it exists for.
+  return { version: PROGRESS_STORAGE_VERSION, bestStars: stars, bestSolveTimeMs: times, hintConfirmed: parsed.hintConfirmed === true }
 }
 
 /**
@@ -129,6 +145,8 @@ export class ProgressStore {
   readonly #adapter: ProgressAdapter
   #bestStars: Record<string, number>
   #bestSolveTimeMs: Record<string, number>
+  /** The device's once-ever acknowledgement of the Hint cost. */
+  #hintConfirmed: boolean
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
@@ -141,6 +159,7 @@ export class ProgressStore {
     }
     this.#bestStars = { ...payload.bestStars }
     this.#bestSolveTimeMs = { ...payload.bestSolveTimeMs }
+    this.#hintConfirmed = payload.hintConfirmed
   }
 
   /** The best Stars ever recorded for the Maze, or null for none. */
@@ -154,6 +173,25 @@ export class ProgressStore {
   }
 
   /**
+   * Whether the device still owes the first-Hint confirmation (spec:
+   * "a Hint button... asks for confirmation the first time it is used,
+   * explaining the cost"). A preference, not progress: resetting
+   * progress clears Mazes' results and the coach flag, and keeps this,
+   * like theme and sound — a player who chose "don't ask again" is not
+   * re-asked because their Stars were wiped.
+   */
+  hintConfirmationNeeded(): boolean {
+    return !this.#hintConfirmed
+  }
+
+  /** Record the device's acknowledgement and persist it. A persistence
+   * failure is swallowed — the in-memory flag stays set. */
+  recordHintConfirmation(): void {
+    this.#hintConfirmed = true
+    this.#persist()
+  }
+
+  /**
    * A solved Attempt: raise the Maze's best Stars, lower its best Solve
    * Time, and persist. A persistence failure is swallowed — the in-memory
    * bests stay correct for the running session.
@@ -163,16 +201,22 @@ export class ProgressStore {
     this.#bestStars[mazeKey] = previousStars === undefined ? stars : Math.max(previousStars, stars)
     const previousTime = this.#bestSolveTimeMs[mazeKey]
     this.#bestSolveTimeMs[mazeKey] = previousTime === undefined ? solveTimeMs : Math.min(previousTime, solveTimeMs)
+    this.#persist()
+  }
+
+  /** Serialise the whole payload through the adapter; failures are swallowed. */
+  #persist(): void {
     const payload: ProgressPayload = {
       version: PROGRESS_STORAGE_VERSION,
       bestStars: this.#bestStars,
       bestSolveTimeMs: this.#bestSolveTimeMs,
+      hintConfirmed: this.#hintConfirmed,
     }
     try {
       this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))
     } catch {
       // Not persisted (quota, private mode, a failing test adapter):
-      // the session's bests stay right in memory.
+      // the session's state stays right in memory.
     }
   }
 }

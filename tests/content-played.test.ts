@@ -72,4 +72,21 @@ describe('the played set of Mazes', () => {
       expect(verdict?.pars.solveTimeParMs).toBe(entry.pars.solveTimeParMs)
     }
   })
+
+  it("carries each played Maze's checked-in Route exactly as a fresh solve produces it", { timeout: SOLVING_MS }, () => {
+    // The Route is content (ADR 0002: the solver's route supplies the
+    // Maze's Pars and its Hints); this pin keeps the checked-in steps
+    // bit-for-bit what the solver verifies, so a Hint can never point at
+    // a step the solver did not play. The solver is deterministic, so
+    // the same seed reproduces the same floats.
+    for (const played of playedMazes()) {
+      const solved = verifySeed(played.curated.seed, played.curated.tier as Tier)
+      expect(solved, `${played.curated.tier} ${played.curated.seed} must still solve`).not.toBeNull()
+      expect(JSON.stringify(played.route)).toBe(JSON.stringify(solved?.route))
+      // A route ends at Home: its last step aligns a home Gate.
+      const last = played.route.steps[played.route.steps.length - 1]
+      expect(last?.wall).toBe('home')
+      expect(last?.role).toBe('align')
+    }
+  })
 })

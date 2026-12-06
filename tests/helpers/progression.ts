@@ -21,6 +21,9 @@ export const progressionFixture = (): PlayedLike[] => {
     Array.from({ length: count }, (_, n) => ({
       curated: { ...source.curated, tier, number: n + 1, seed: `${tier}-synthetic-${n}` },
       maze: source.maze,
+      // The progression rules read only curated keys; the Maze's own
+      // checked-in Route rides along unused.
+      route: source.route,
     })),
   )
 }

@@ -3,7 +3,9 @@ import { RingMazeApp } from './session/app'
 import { playedMazes } from './content/played-mazes'
 import { mountGallery } from './presentation/gallery-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
-import { DebugScene } from './presentation/debug-scene'
+import { DebugScene, type RingMazeDebugUiState } from './presentation/debug-scene'
+
+export type { RingMazeDebugUiState }
 import { ProgressStore } from './session/progress'
 import type { SessionSnapshot } from './session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from './session/stage'
@@ -20,6 +22,8 @@ export interface RingMazeDebugHook {
   getPhase(): SessionSnapshot['phase']
   /** The open Maze's position in the played set, or null at the Gallery. */
   getOpenIndex(): number | null
+  /** The HUD's Hint button and first-use dialog, as drawn (read-only). */
+  getUiState(): RingMazeDebugUiState
 }
 
 declare global {
@@ -40,10 +44,12 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phase
   }
   app.onChange = sync
   sync()
+  const scene = new DebugScene(app)
   window.__ringmazeDebug = {
     getSnapshot: () => app.session?.snapshot ?? null,
     getPhase: () => app.phase,
     getOpenIndex: () => app.openIndex,
+    getUiState: () => scene.uiDebugState(),
   }
 
   return new Phaser.Game({
@@ -57,6 +63,6 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phase
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [new DebugScene(app)],
+    scene: [scene],
   })
 }

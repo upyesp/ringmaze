@@ -70,6 +70,50 @@ const stagePoint = (radius: number, angle: number): { x: number; y: number } => 
   y: maze.centre.y + radius * Math.sin(angle),
 })
 
+/** Shortest signed angular difference, in [-π, π). */
+const wrapToPi = (angle: number): number => {
+  const wrapped = angle % (2 * Math.PI)
+  const adjusted = wrapped > Math.PI ? wrapped - 2 * Math.PI : wrapped < -Math.PI ? wrapped + 2 * Math.PI : wrapped
+  return adjusted
+}
+
+/**
+ * The generated Maze does not open with an Entry Gate under the Spout:
+ * read the rim Gates from the debug snapshot and turn the Outer Ring by
+ * exactly the sweep that brings the nearest one there (a one-to-one
+ * drag through the real pointer path). A human player does the same
+ * thing by eye.
+ */
+const alignSpout = async (page: Page): Promise<void> => {
+  const snapshot = await debugSnapshot(page)
+  const spoutPolar = Math.atan2(maze.spout.y - maze.centre.y, maze.spout.x - maze.centre.x)
+  const current = snapshot.rings.outer.angle
+  let best: { sweep: number } | null = null
+  for (const gate of snapshot.maze.outer.outerWall.gates) {
+    const sweep = wrapToPi(spoutPolar - (gate.angle + current))
+    if (best === null || Math.abs(sweep) < Math.abs(best.sweep)) {
+      best = { sweep }
+    }
+  }
+  expect(best, 'the Maze must have an Entry Gate').not.toBeNull()
+  const sweep = best!.sweep
+  const canvas = page.locator('#game canvas')
+  const box = (await canvas.boundingBox()) as { x: number; y: number; width: number }
+  const band = (maze.inner.outerWall.radius + maze.outer.outerWall.radius) / 2
+  const theta0 = 0
+  const from = clientPoint(box, stagePoint(band, theta0))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  const to = clientPoint(box, stagePoint(band, theta0 + sweep))
+  await page.mouse.move(to.x, to.y, { steps: 12 })
+  // A pause before lifting: a stopped drag is not a flick.
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await expect
+    .poll(async () => (await debugSnapshot(page)).spoutReady, { timeout: 3000 })
+    .toBe(true)
+}
+
 test('dragging turns the Ring one-to-one (read from the debug snapshot)', async ({ page }) => {
   const consoleErrors: string[] = []
   page.on('console', (msg) => {
@@ -168,13 +212,19 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   // at release; planning time is free).
   expect(before.solveTimeMs).toBe(0)
   expect(before.rotation).toBe(0)
-  // The hand-made Maze opens aligned: the Spout advertises readiness in
-  // the snapshot (it pulses in the scene), and a tap will release.
-  expect(before.spoutReady).toBe(true)
+  // Real content plays: the generated Maze carries its margined pars and
+  // a fresh device has recorded nothing yet.
+  expect(before.pars).not.toBeNull()
+  expect(before.bestStars).toBeNull()
+  expect(before.bestSolveTimeMs).toBeNull()
+  // The live star-pace before the release: nothing spent, both Pars
+  // unmet — the Attempt would earn three.
+  expect(before.starPace).toBe(3)
 
-  // The hand-made Maze starts with an Entry Gate under the Spout, so a tap
-  // releases the Ball. This exercises the real pointer path: Phaser ->
-  // stage coordinates -> Session -> Matter.js -> snapshot.
+  // Bring an Entry Gate under the Spout (the generated Maze does not open
+  // aligned), then tap to release. This exercises the real pointer path:
+  // Phaser -> stage coordinates -> Session -> Matter.js -> snapshot.
+  await alignSpout(page)
   const spout = clientPoint(canvasBox, { x: maze.spout.x, y: maze.spout.y })
   await page.mouse.click(spout.x, spout.y)
 
@@ -204,5 +254,11 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   // counts turning after the release only).
   expect(after.solveTimeMs).toBeGreaterThan(0)
   expect(after.rotation).toBe(0)
+  // The live star-pace, read live: a real number in the award range while
+  // the Attempt runs (both pars are still comfortably ahead of a settling
+  // Ball).
+  expect(after.starPace).toBeGreaterThanOrEqual(1)
+  expect(after.starPace).toBeLessThanOrEqual(3)
+  expect(after.stars).toBeNull()
   expect(consoleErrors).toEqual([])
 })

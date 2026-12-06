@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import type { MazeModel, RingId } from '../content/maze'
 import { polarPoint } from '../session/geometry'
-import { SPOUT_HIT_RADIUS } from '../session/game-session'
+import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { GameSession } from '../session/game-session'
 import type { SessionSnapshot } from '../session/snapshot'
 import { STAGE_WIDTH } from '../session/stage'
@@ -26,6 +26,9 @@ const SPOUT_PULSE_AMPLITUDE = 3
 const CSS_HUD = '#9fb3ba'
 const CSS_ACCENT = '#2dd4bf'
 const CSS_FAIL = '#ef4444'
+/** The results Stars' reveal: one Star appears every so many ms. */
+const STAR_REVEAL_MS = 350
+const STAR_COLOR_EARNED = '#fbbf24'
 
 /** The HUD's back button (spec: "HUD — Solve Time, back button"), in
  * stage units. Top-left corner: outside the rim, so it can never be
@@ -34,7 +37,6 @@ const BACK_RECT = { x: 0, y: 0, width: 150, height: 64 }
 /** The results summary's Replay button (spec: "Results — Replay"),
  * centred under the summary text. */
 const REPLAY_RECT = { x: STAGE_WIDTH / 2 - 110, y: 726, width: 220, height: 64 }
-
 /**
  * Debug scene: draws the hand-made Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
@@ -45,11 +47,17 @@ export class DebugScene extends Phaser.Scene {
   readonly #session: GameSession
   #graphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
+  #starPaceText: Phaser.GameObjects.Text | undefined
   #backText: Phaser.GameObjects.Text | undefined
+  #resultStarsText: Phaser.GameObjects.Text | undefined
   #resultTitleText: Phaser.GameObjects.Text | undefined
   #resultDetailText: Phaser.GameObjects.Text | undefined
+  #resultBestText: Phaser.GameObjects.Text | undefined
   #replayText: Phaser.GameObjects.Text | undefined
   #failText: Phaser.GameObjects.Text | undefined
+  /** The scene time (ms) the Attempt was seen solving: the Stars
+   * animation's start. Null while no solve is on screen. */
+  #solvedAtMs: number | null = null
   /** True between a pointer-down on a HUD button and its pointer-up: the
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
@@ -65,7 +73,17 @@ export class DebugScene extends Phaser.Scene {
     this.#solveTimeText = this.add
       .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: CSS_ACCENT })
       .setOrigin(1, 0)
+    this.#starPaceText = this.add
+      .text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: STAR_COLOR_EARNED })
+      .setOrigin(1, 0)
     this.#backText = this.add.text(BACK_RECT.x + 16, BACK_RECT.y + 14, '← Back', textStyle)
+    this.#resultStarsText = this.add
+      .text(STAGE_WIDTH / 2, 548, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '56px',
+        color: STAR_COLOR_EARNED,
+      })
+      .setOrigin(0.5)
     this.#resultTitleText = this.add
       .text(STAGE_WIDTH / 2, 620, '', {
         fontFamily: 'system-ui, sans-serif',
@@ -75,6 +93,9 @@ export class DebugScene extends Phaser.Scene {
       .setOrigin(0.5)
     this.#resultDetailText = this.add
       .text(STAGE_WIDTH / 2, 676, '', textStyle)
+      .setOrigin(0.5)
+    this.#resultBestText = this.add
+      .text(STAGE_WIDTH / 2, 706, '', { ...textStyle, color: CSS_ACCENT })
       .setOrigin(0.5)
     this.#replayText = this.add
       .text(REPLAY_RECT.x + REPLAY_RECT.width / 2, REPLAY_RECT.y + 14, 'Replay', textStyle)
@@ -144,7 +165,14 @@ export class DebugScene extends Phaser.Scene {
 
   override update(time: number, deltaMs: number): void {
     this.#session.tick(deltaMs)
-    this.#draw(this.#session.snapshot, time)
+    const snapshot = this.#session.snapshot
+    // The Stars animation starts the moment a solve appears on screen.
+    if (snapshot.phase === 'results' && snapshot.result === 'solved') {
+      this.#solvedAtMs ??= time
+    } else {
+      this.#solvedAtMs = null
+    }
+    this.#draw(snapshot, time)
   }
 
   /** Phaser input coordinates are already stage coordinates (game size). */
@@ -177,28 +205,52 @@ export class DebugScene extends Phaser.Scene {
   }
 
   /**
-   * Minimal HUD and results (spec: "HUD — Solve Time... back button",
-   * "Results — Solve Time, Rotation, Replay"): read from the snapshot, no
-   * rules here. The fail animation is the red pulse; the restart itself
-   * is the Session's, one simulated second after the Trap.
+   * Minimal HUD and results (spec: "HUD — Solve Time, live star-pace,
+   * back button", "Results — animated Stars, Solve Time and Rotation
+   * against Pars, Hints used, best markers, Replay"), read from the
+   * snapshot, no rules here. The fail animation is the red pulse; the
+   * restart itself is the Session's, one simulated second after the Trap.
    */
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
     this.#drawButton(this.#backText, BACK_RECT)
     this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    // The live star-pace: what the Attempt would earn right now. Hidden
+    // once a failed Attempt has ended (nothing left to earn).
+    const paceVisible = snapshot.starPace !== null && !(snapshot.phase === 'results' && snapshot.result === 'failed')
+    this.#starPaceText?.setVisible(paceVisible)
+    if (paceVisible) {
+      this.#starPaceText?.setText(`★ pace ${snapshot.starPace}`)
+    }
 
     const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
     const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
+    this.#resultStarsText?.setVisible(solved)
     this.#resultTitleText?.setVisible(solved)
     this.#resultDetailText?.setVisible(solved)
+    this.#resultBestText?.setVisible(solved)
     this.#replayText?.setVisible(solved)
     this.#failText?.setVisible(failed)
     if (solved) {
       this.#drawButton(this.#replayText, REPLAY_RECT)
+      // The Stars, revealed one by one (a replay of the reveal resets the
+      // animation clock, so a fresh solve always animates from zero).
+      const stars = snapshot.stars ?? 0
+      const shown = this.#solvedAtMs === null ? 0 : Math.min(stars, Math.floor((timeMs - this.#solvedAtMs) / STAR_REVEAL_MS) + 1)
+      this.#resultStarsText?.setText(
+        '★'.repeat(shown) + '☆'.repeat(Math.max(0, 3 - shown)),
+      )
       this.#resultTitleText?.setText('Solved!')
       const degrees = Math.round((snapshot.rotation * 180) / Math.PI)
+      const pars = snapshot.pars
+      const parDegrees = pars === null ? '?' : Math.round((pars.rotationPar * 180) / Math.PI)
+      const parSeconds = pars === null ? '?' : (pars.solveTimeParMs / 1000).toFixed(1)
+      const hintsUsed = HINTS_PER_ATTEMPT - snapshot.hintsRemaining
       this.#resultDetailText?.setText(
-        `Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s — Rotation ${degrees}°`,
+        `Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} / ${parSeconds} s — Rotation ${degrees}° / ${parDegrees}° — Hints ${hintsUsed}`,
       )
+      // Best markers, from the snapshot's never-regressing bests.
+      const bestTime = snapshot.bestSolveTimeMs === null ? '—' : `${(snapshot.bestSolveTimeMs / 1000).toFixed(1)} s`
+      this.#resultBestText?.setText(`Best ★ ${snapshot.bestStars ?? '—'} · ${bestTime}`)
     }
     if (failed) {
       // The fail animation: a red pulse for the second the Session gives

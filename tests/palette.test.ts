@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Tier } from '../src/content/tiers'
 import {
   PALETTES,
+  cssVariables,
   hexToInt,
   resolveTheme,
   themePalette,
@@ -18,6 +19,7 @@ const NAMED_COLOURS = [
   'muted',
   'accent',
   'fail',
+  'onFail',
   'star',
   'hint',
   'wall',
@@ -61,6 +63,7 @@ const bodyTextPairs = (p: ThemePalette): [string, string, string][] => [
   ['accent text on background', p.accent, p.bg],
   ['accent text on cards', p.accent, p.surface],
   ['fail text on background', p.fail, p.bg],
+  ['confirm text on the fail fill', p.onFail, p.fail],
   ['star text on background', p.star, p.bg],
   ['star text on cards', p.star, p.surface],
   ...TIERS.map(
@@ -178,6 +181,16 @@ describe('WCAG AA text contrast (spec: "text contrast meets WCAG AA in every the
         expect(ratio, `${palette.name}.${stroke} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
       }
     }
+  })
+})
+
+describe('the CSS variables', () => {
+  it('carry the on-fail text colour, so the confirm button needs no literal', () => {
+    // The settings' reset confirmation fills with the fail colour; its
+    // label reads in onFail (ADR 0011: every theme value is a palette
+    // entry, never a literal in the stylesheet).
+    expect(cssVariables(PALETTES.light)['--on-fail']).toBe(PALETTES.light.onFail)
+    expect(cssVariables(PALETTES.dark)['--on-fail']).toBe(PALETTES.dark.onFail)
   })
 })
 

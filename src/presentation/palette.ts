@@ -35,6 +35,8 @@ export interface ThemePalette {
   readonly accent: string
   /** Failure: the fail banner, the Timer countdown. */
   readonly fail: string
+  /** Text on the failure fill (the settings' reset confirmation reads in it). */
+  readonly onFail: string
   /** Stars. */
   readonly star: string
   /** The Hint reveal's highlight (distinct from walls, accent and stars). */
@@ -68,6 +70,7 @@ const DARK: ThemePalette = {
   muted: '#8fa3a8',
   accent: '#2dd4bf',
   fail: '#ef4444',
+  onFail: '#0b1317',
   star: '#fbbf24',
   hint: '#c084fc',
   wall: '#526d78',
@@ -96,6 +99,7 @@ const LIGHT: ThemePalette = {
   muted: '#55666e',
   accent: '#0f766e',
   fail: '#b91c1c',
+  onFail: '#ffffff',
   star: '#854d0e',
   hint: '#9333ea',
   wall: '#5b6f77',
@@ -155,6 +159,7 @@ export function cssVariables(palette: ThemePalette): Record<string, string> {
     '--muted': palette.muted,
     '--accent': palette.accent,
     '--fail': palette.fail,
+    '--on-fail': palette.onFail,
     '--star': palette.star,
     '--hint': palette.hint,
     // The gallery previews draw the Maze from the same named colours the

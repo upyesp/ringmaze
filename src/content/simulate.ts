@@ -150,6 +150,19 @@ const ballPolar = (driver: Driver, maze: MazeModel): number =>
     driver.session.snapshot.ball.x - maze.centre.x,
   )
 
+/** The Ball's distance from the Maze centre, stage units. */
+const ballRadius = (driver: Driver, maze: MazeModel): number =>
+  Math.hypot(
+    driver.session.snapshot.ball.x - maze.centre.x,
+    driver.session.snapshot.ball.y - maze.centre.y,
+  )
+
+/** True when the Ball sits inside the hub Pocket's slot. */
+const ballInHubSlot = (driver: Driver, maze: MazeModel): boolean =>
+  driver.session.snapshot.ball.region === 'inner' &&
+  ballRadius(driver, maze) <= 95 &&
+  Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.45
+
 /**
  * Replay a plan headlessly. Solved replays report the simulated duration
  * (release to Home) and the executed post-release rotation — the raw
@@ -223,22 +236,16 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
   // directions are searched by the solver; the drag stops when the
   // Paddle reaches the Pocket, as a careful player's does).
   if (plan.carry !== null) {
-    const paddle = maze.inner.paddles[0]
     const executed = turnBy(
       driver,
       maze,
       'inner',
       plan.carry.rotation,
-      (home) =>
-        home ||
-        (paddle !== undefined &&
-          Math.abs(
-            wrapToPi(paddle.angle + snap().rings.inner.angle - HUB_POCKET_ANGLE),
-          ) <= 0.1),
+      (home) => home || ballInHubSlot(driver, maze),
       WAITS.carry,
     )
     phases.carry = executed
-    const held = waitUntil(driver, 1200, () => {
+    const held = waitUntil(driver, 2000, () => {
       const ball = snap().ball
       if (ball.state === 'home') {
         return true
@@ -246,6 +253,7 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
       return (
         ball.region === 'inner' &&
         Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.5 &&
+        ballRadius(driver, maze) <= 95 &&
         speedOf(driver) < 25
       )
     })
@@ -257,12 +265,26 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
     }
   }
 
-  // Home: bring the home Gate under the held Ball.
+  // Home: bring the home Gate under the held Ball. When the Ball sits
+  // in the hub Pocket's slot it rests against a lip, not necessarily at
+  // the Pocket's centre, so the Gate is aimed at the Ball's actual
+  // angle; otherwise the planned alignment stands.
+  const aimAtBall =
+    snap().ball.region === 'inner' &&
+    ballRadius(driver, maze) <= 95 &&
+    Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.6
+  const homeGate = maze.inner.innerWall.gates[plan.home.gateIndex]
+  if (homeGate === undefined) {
+    return fail('home')
+  }
+  const target = aimAtBall
+    ? ballPolar(driver, maze) - homeGate.angle
+    : HUB_POCKET_ANGLE - homeGate.angle
   const executed = turnBy(
     driver,
     maze,
     'inner',
-    plan.home.rotation,
+    shortestAngle(snap().rings.inner.angle, target),
     (home) => home,
     20_000,
   )
@@ -281,3 +303,6 @@ const finish = (driver: Driver, releaseTick: number, phases: { drop: number; car
   phases: { drop: phases.drop, carry: phases.carry, home: phases.home },
   failure: null,
 })
+
+/** The shortest signed rotation from `from` to `to`. */
+const shortestAngle = (from: number, to: number): number => wrapToPi(to - from)

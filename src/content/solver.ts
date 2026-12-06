@@ -118,10 +118,14 @@ function firstArrival(
   return best
 }
 
-/** Signed sweep bringing the paddle to the hub Pocket in one direction. */
+/** Signed sweep bringing the paddle to the hub Pocket in one direction.
+ * The Ball always rests against the Paddle's counter-clockwise face (it
+ * rolls downhill into it), so a clockwise push works directly, while a
+ * counter-clockwise push must first lap the whole Ring to catch the Ball
+ * from behind. */
 function carrySweep(paddleAbs: number, dir: 1 | -1): number {
   const raw = wrapToPi(HUB_POCKET_ANGLE - paddleAbs)
-  return dir === 1 ? (raw >= 0 ? raw : raw + TAU) : raw <= 0 ? raw : raw - TAU
+  return dir === 1 ? raw + TAU : raw <= 0 ? raw : raw - TAU
 }
 
 /** Cheapest home alignment from an Inner Ring angle. */
@@ -149,13 +153,21 @@ function homeAlignment(
 /** How many candidates may be validated before giving up on a Maze. */
 const MAX_VALIDATIONS = 48
 
+/** Optional diagnostics for a solve (used by the curation command). */
+export interface SolveOptions {
+  /** Maximum validated candidates before giving up. */
+  readonly maxValidations?: number
+  /** Called once per validated candidate with its rank and outcome. */
+  readonly trace?: (attempt: { readonly postRotation: number; readonly failure: string | null }) => void
+}
+
 /**
  * Search Gate alignments for the Rotation-minimal route and validate it
  * headlessly. Returns null when no candidate route reaches Home — the
  * seed's Maze is then discarded by the pipeline (spec: "a seed whose
  * route cannot be simulated to Home is discarded").
  */
-export function solveMaze(maze: MazeModel): Solution | null {
+export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution | null {
   const rim = maze.outer.outerWall.gates
   const moat = maze.outer.innerWall.gates
   const transfer = maze.inner.outerWall.gates
@@ -218,12 +230,14 @@ export function solveMaze(maze: MazeModel): Solution | null {
   // when a route is returned.
   candidates.sort((a, b) => a.postRotation - b.postRotation)
   let validations = 0
+  const maxValidations = options.maxValidations ?? MAX_VALIDATIONS
   for (const candidate of candidates) {
-    if (validations >= MAX_VALIDATIONS) {
+    if (validations >= maxValidations) {
       break
     }
     validations += 1
     const replay = replayRoute(maze, candidate.plan)
+    options.trace?.({ postRotation: candidate.postRotation, failure: replay.failure })
     if (!replay.solved) {
       continue
     }

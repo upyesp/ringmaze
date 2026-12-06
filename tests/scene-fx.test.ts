@@ -6,8 +6,12 @@ import {
   GateGlow,
   TRAIL_MAX_POINTS,
   BallTrail,
+  gateNearBall,
   type GateRef,
 } from '../src/presentation/scene-fx'
+import type { MazeModel } from '../src/content/maze'
+import type { BallSnapshot, SessionSnapshot } from '../src/session/snapshot'
+import { playedMazes } from '../src/content/played-mazes'
 
 /** Stage units per second, clearly rolling. */
 const ROLLING = 500
@@ -15,6 +19,81 @@ const ROLLING = 500
 const AT_REST = 5
 
 const ref = (ring: RingId, wall: RouteGateWall, gateIndex = 0): GateRef => ({ ring, wall, gateIndex })
+
+/** A minimal hand-built Maze: one Gate per wall, at known angles. */
+const maze: MazeModel = {
+  centre: { x: 280, y: 340 },
+  outer: {
+    outerWall: { radius: 220, gates: [{ angle: -Math.PI / 2, halfAngle: 0.09 }] },
+    innerWall: { radius: 150, gates: [{ angle: Math.PI / 2, halfAngle: 0.08 }] },
+    paddles: [],
+    traps: [],
+  },
+  inner: {
+    outerWall: { radius: 130, gates: [{ angle: -Math.PI / 2, halfAngle: 0.1 }] },
+    innerWall: { radius: 70, gates: [{ angle: 0, halfAngle: 0.35 }] },
+    paddles: [],
+    traps: [],
+  },
+  spout: { x: 280, y: 96 },
+  pockets: [],
+  homeRadius: 20,
+  generatorVersion: 0,
+  hasTimer: false,
+}
+
+const ballAt = (radius: number, worldAngle: number): BallSnapshot => ({
+  x: maze.centre.x + radius * Math.cos(worldAngle),
+  y: maze.centre.y + radius * Math.sin(worldAngle),
+  vx: 0,
+  vy: 0,
+  radius: 7,
+  state: 'free',
+  region: 'outer',
+})
+
+const ringsAt = (outer = 0, inner = 0): SessionSnapshot['rings'] => ({
+  outer: { angle: outer },
+  inner: { angle: inner },
+})
+
+describe('locating the passed gate from the ball', () => {
+  it('finds the rim gate the ball drops through', () => {
+    expect(gateNearBall(maze, ringsAt(), ballAt(220, -Math.PI / 2))).toEqual(ref('outer', 'entry'))
+  })
+
+  it('reads the gate through the rotation of its ring', () => {
+    expect(gateNearBall(maze, ringsAt(0.5), ballAt(220, -Math.PI / 2 + 0.5))).toEqual(
+      ref('outer', 'entry'),
+    )
+  })
+
+  it('finds the moat gate on the drop', () => {
+    expect(gateNearBall(maze, ringsAt(), ballAt(150, Math.PI / 2))).toEqual(ref('outer', 'moat'))
+  })
+
+  it('finds no gate mid-channel, far from any wall', () => {
+    expect(gateNearBall(maze, ringsAt(), ballAt(185, 0))).toBe(null)
+  })
+
+  it('settles for the nearest gate when the ball is between gates', () => {
+    // Just past the home wall's radius at 9 o'clock; its only gate sits
+    // at 3 o'clock. The sensor may fire a step past the gate's edge.
+    expect(gateNearBall(maze, ringsAt(0, 0), ballAt(70, Math.PI))).toEqual(ref('inner', 'home'))
+  })
+
+  it('locates the entry gate of a real curated maze', () => {
+    const real = playedMazes()[0]!.maze
+    const gate = real.outer.outerWall.gates[0]!
+    expect(
+      gateNearBall(
+        real,
+        ringsAt(),
+        ballAt(real.outer.outerWall.radius, gate.angle),
+      ),
+    ).toEqual(ref('outer', 'entry', 0))
+  })
+})
 
 describe('the gate glow', () => {
   it('glows the gate that was passed', () => {
@@ -94,10 +173,11 @@ describe('the ball trail', () => {
     trail.record(0, 0, ROLLING, 1_000)
     trail.record(5, 0, ROLLING, 1_100)
     trail.update(1_100)
-    const [tail, head] = trail.points as [ { strength: number }, { strength: number } ]
-    expect(head!.strength).toBe(1)
-    expect(tail!.strength).toBeGreaterThan(0)
-    expect(tail!.strength).toBeLessThan(head!.strength)
+    const tail = trail.points[0]!
+    const head = trail.points[1]!
+    expect(head.strength).toBe(1)
+    expect(tail.strength).toBeGreaterThan(0)
+    expect(tail.strength).toBeLessThan(head.strength)
   })
 
   it('drops spent points, so it drains after the ball stops', () => {

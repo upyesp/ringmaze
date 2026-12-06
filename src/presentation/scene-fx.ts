@@ -1,7 +1,7 @@
-import type { MazeModel, RingId } from '../content/maze'
+import type { GateModel, MazeModel, RingId, WallModel } from '../content/maze'
 import type { RouteGateWall } from '../content/solver'
 import { wrapToPi } from '../session/geometry'
-import type { BallSnapshot, RingSnapshot } from '../session/snapshot'
+import type { BallSnapshot, SessionSnapshot } from '../session/snapshot'
 
 /**
  * The play scene's motion flourishes (spec story: "bright, colourful,
@@ -31,6 +31,60 @@ export const GLOW_DECAY_MS = 400
 /** How many Gates may glow at once (the Ball passes Gates in sequence,
  * so this is headroom, not a queue). */
 export const GLOW_MAX_GLOWS = 4
+/** How far beyond the Ball's radius a wall may sit and still be the one
+ * it crossed: the sensor fires at the wall's centreline, and a frame
+ * later the Ball is a few units past it. */
+export const GATE_MATCH_SLACK = 6
+
+/** Which wall of the Maze model a route-style wall name resolves to. */
+const WALLS: readonly { ring: RingId; wall: RouteGateWall; of: (maze: MazeModel) => WallModel }[] = [
+  { ring: 'outer', wall: 'entry', of: (maze) => maze.outer.outerWall },
+  { ring: 'outer', wall: 'moat', of: (maze) => maze.outer.innerWall },
+  { ring: 'inner', wall: 'transfer', of: (maze) => maze.inner.outerWall },
+  { ring: 'inner', wall: 'home', of: (maze) => maze.inner.innerWall },
+]
+
+/**
+ * The Gate the Ball has just passed, read from where the Ball is: the
+ * wall whose radius it sits on (within the Ball's radius plus slack) and
+ * the Gate of that wall at the Ball's polar angle — the Gate events carry
+ * no payload, so the presentation locates the pass itself. Null when the
+ * Ball is far from every wall (no glow is owed).
+ */
+export function gateNearBall(
+  maze: MazeModel,
+  rings: SessionSnapshot['rings'],
+  ball: BallSnapshot,
+): GateRef | null {
+  const dx = ball.x - maze.centre.x
+  const dy = ball.y - maze.centre.y
+  const radial = Math.hypot(dx, dy)
+  const polar = Math.atan2(dy, dx)
+  let best: { ring: RingId; wall: RouteGateWall; gates: readonly GateModel[]; ringAngle: number; miss: number } | null = null
+  for (const entry of WALLS) {
+    const model = entry.of(maze)
+    const miss = Math.abs(radial - model.radius)
+    if (best === null || miss < best.miss) {
+      best = { ring: entry.ring, wall: entry.wall, gates: model.gates, ringAngle: rings[entry.ring].angle, miss }
+    }
+  }
+  if (best === null || best.miss > ball.radius + GATE_MATCH_SLACK || best.gates.length === 0) {
+    return null
+  }
+  let gateIndex = 0
+  let nearestSpan = Number.POSITIVE_INFINITY
+  for (const [i, gate] of best.gates.entries()) {
+    // The Gate's span at the moment of the pass: ring-relative plus the
+    // Ring's angle now (the same placement the draw and the Hint use).
+    const world = gate.angle + best.ringAngle
+    const off = Math.max(0, Math.abs(wrapToPi(polar - world)) - gate.halfAngle)
+    if (off < nearestSpan) {
+      nearestSpan = off
+      gateIndex = i
+    }
+  }
+  return { ring: best.ring, wall: best.wall, gateIndex }
+}
 
 /** Which Gate glowed: the Ring, the wall it sits in, and its index there. */
 export interface GateRef {

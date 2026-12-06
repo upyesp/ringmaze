@@ -1,6 +1,6 @@
 import * as Matter from 'matter-js'
 import type { MazeModel, RingId } from '../content/maze'
-import { polarPoint, wrapToPi } from './geometry'
+import { TAU, polarPoint, wrapToPi } from './geometry'
 
 /**
  * The Matter.js world behind the Game Session. It owns the Ball body, the
@@ -61,7 +61,6 @@ export interface BallReading {
   readonly vy: number
 }
 
-const TAU = Math.PI * 2
 
 export class PhysicsWorld {
   readonly #maze: MazeModel

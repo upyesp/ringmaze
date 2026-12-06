@@ -1,5 +1,5 @@
 import type { MazeModel, RingId } from './maze'
-import { wrapToPi } from '../session/geometry'
+import { TAU, wrapToPi } from '../session/geometry'
 import { BOTTOM_ANGLE, HUB_POCKET_ANGLE, POCKET_ANGLE_DROP_ZONE } from './generator'
 import { derivePars, type Pars } from './pars'
 import {
@@ -96,7 +96,6 @@ interface Candidate {
   readonly postRotation: number
 }
 
-const TAU = Math.PI * 2
 
 /** The shortest signed rotation from `from` to `to`. */
 const shortest = (from: number, to: number): number => wrapToPi(to - from)

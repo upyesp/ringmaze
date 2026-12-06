@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import type { MazeModel, RingId, WallModel } from '../content/maze'
 import type { Tier } from '../content/tiers'
-import { polarPoint } from '../session/geometry'
+import { TAU, polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { RingMazeApp } from '../session/app'
 import type { GameSession } from '../session/game-session'
@@ -41,8 +41,6 @@ export interface RingMazeDebugUiState {
     readonly contextState: AudioContextState
   }
 }
-
-const TAU = Math.PI * 2
 
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
@@ -604,7 +602,7 @@ export class DebugScene extends Phaser.Scene {
       // before the same Maze restarts from the Spout. Reduced motion
       // keeps the banner steady — the red text itself is the feedback,
       // its oscillation is the non-essential part (ADR 0011).
-      const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
+      const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * TAU)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }
   }
@@ -641,7 +639,7 @@ export class DebugScene extends Phaser.Scene {
         ? 0.85
         : grow < 1
           ? 0.3 + 0.7 * grow
-          : 0.75 + 0.25 * Math.sin((timeMs / 500) * Math.PI * 2)
+          : 0.75 + 0.25 * Math.sin((timeMs / 500) * TAU)
     const centre = { x: CELEBRATION_TITLE_POINT.x, y: CELEBRATION_TITLE_POINT.y + 10 }
     const star = hexToInt(this.#palette.star)
     for (let i = 0; i < CELEBRATION_BURST_STARS; i++) {
@@ -1028,7 +1026,7 @@ export class DebugScene extends Phaser.Scene {
     const accent = hexToInt(this.#accent(this.#openTier()))
     const pulsing = snapshot.phase === 'ready' && snapshot.spoutReady
     const breathing = pulsing && !this.#controller.reducedMotion
-      ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * Math.PI * 2)
+      ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * TAU)
       : 0
     const radius = 12 + (pulsing ? SPOUT_PULSE_AMPLITUDE * (breathing + 1) * 0.5 : 0)
     g.lineStyle(4, accent, 1)

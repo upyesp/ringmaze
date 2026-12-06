@@ -62,6 +62,13 @@ export interface SessionSnapshot {
   /** Hints remaining in this Attempt (three at the start; spending them
    * arrives with the Hints ticket). Every restart restores the count. */
   readonly hintsRemaining: number
+  /** The Timer remaining in this Attempt, in milliseconds; null when the
+   * Maze has no Timer (its Maze data's hasTimer is false). Full until the
+   * release — time before release is uncounted — then decremented on the
+   * same fixed ticks as the Solve Time clock; frozen once the Attempt
+   * ends and reset to the full duration on every restart (spec:
+   * "Attempt rules"; GLOSSARY: Timer). */
+  readonly timerRemainingMs: number | null
   /** The Maze's margined pars (content data, identical for the live
    * star-pace, the results screen and the Timer). Null for an unscored
    * Maze — the dev fixture — which never earns Stars. */

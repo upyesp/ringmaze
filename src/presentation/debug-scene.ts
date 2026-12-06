@@ -47,6 +47,7 @@ export class DebugScene extends Phaser.Scene {
   readonly #session: GameSession
   #graphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
+  #timerText: Phaser.GameObjects.Text | undefined
   #starPaceText: Phaser.GameObjects.Text | undefined
   #backText: Phaser.GameObjects.Text | undefined
   #resultStarsText: Phaser.GameObjects.Text | undefined
@@ -72,6 +73,9 @@ export class DebugScene extends Phaser.Scene {
     const textStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: CSS_HUD }
     this.#solveTimeText = this.add
       .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: CSS_ACCENT })
+      .setOrigin(1, 0)
+    this.#timerText = this.add
+      .text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: CSS_FAIL })
       .setOrigin(1, 0)
     this.#starPaceText = this.add
       .text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: STAR_COLOR_EARNED })
@@ -214,6 +218,18 @@ export class DebugScene extends Phaser.Scene {
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
     this.#drawButton(this.#backText, BACK_RECT)
     this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    // The Timer countdown, only for Mazes whose Maze data hasTimer
+    // (snapshot.timerRemainingMs is null otherwise, so the text stays
+    // hidden for Warm-Up and Traps). It shows the full duration before
+    // the release — time before release is uncounted — then counts down
+    // with the Attempt's fixed ticks; the scene reads the snapshot, the
+    // Session owns the clock (spec: "HUD — Timer countdown when the Maze
+    // has one").
+    const timerRemainingMs = snapshot.timerRemainingMs
+    this.#timerText?.setVisible(timerRemainingMs !== null)
+    if (timerRemainingMs !== null) {
+      this.#timerText?.setText(`Timer ${(Math.max(0, timerRemainingMs) / 1000).toFixed(1)} s`)
+    }
     // The live star-pace: what the Attempt would earn right now. Hidden
     // once a failed Attempt has ended (nothing left to earn).
     const paceVisible = snapshot.starPace !== null && !(snapshot.phase === 'results' && snapshot.result === 'failed')

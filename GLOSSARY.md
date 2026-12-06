@@ -63,11 +63,23 @@ The alignment of a **Gate** in the **Outer Ring**'s inner wall with a **Gate** i
 _Avoid_: drop-through, inner gate, crossover
 
 **Pocket**:
-A place inside a **Ring** where the **Ball** can rest under gravity.
+A fixed holder, belonging to no **Ring**, where the **Ball** can rest under gravity. In the physics spike it is a pair of radial lips near the top of a **Ring**; because it does not turn, a **Gate** can rotate underneath a held **Ball**.
 _Avoid_: slot, rest, ledge, cup
 
+**Moat**:
+The annular gap between the **Rings**' facing walls. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring**.
+_Avoid_: gap, trench, gutter
+
+**Paddle**:
+A radial wall fixed to a **Ring** that sweeps its channel as the **Ring** turns and carries the **Ball** with it.
+_Avoid_: stick, arm, blade
+
+**Enclosure**:
+The fixed wall beyond the rim that keeps the **Ball** inside the **Maze** when it slips into an **Entry Gate**'s alcove.
+_Avoid_: fence, outer wall, boundary
+
 **Trap**:
-A **Hazard**: an opening in a **Ring**'s floor that swallows the **Ball**.
+A **Hazard**: an annular sector on a **Ring**'s floor that swallows the **Ball** and fails the **Attempt**.
 _Avoid_: hole, pit, spike
 
 **Hazard**:

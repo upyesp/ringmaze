@@ -1,5 +1,5 @@
 import type { RingMazeApp } from '../session/app'
-import type { GalleryCard } from '../session/gallery'
+import { tierSections, type GalleryCard } from '../session/gallery'
 import { mazePreviewSvg } from './maze-preview'
 
 /**
@@ -17,14 +17,17 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
-function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
+function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = card.unlocked ? 'maze-card' : 'maze-card locked'
   button.disabled = !card.unlocked
   button.dataset.index = String(card.index)
   button.dataset.seed = card.curated.seed
-  button.setAttribute('aria-label', `${card.curated.seed}${card.unlocked ? '' : ' (locked)'}`)
+  // The card's name is the Maze's position (GLOSSARY: Tier — "Mazes are
+  // numbered 1 to 10 in each Tier"); the seed stays in data-seed for the
+  // debug hooks. A locked Maze's label says so.
+  button.setAttribute('aria-label', `${label}${card.unlocked ? '' : ' (locked)'}`)
   if (card.unlocked) {
     button.addEventListener('click', () => {
       app.openMaze(card.index)
@@ -38,7 +41,7 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
 
   const name = document.createElement('span')
   name.className = 'maze-name'
-  name.textContent = card.curated.seed
+  name.textContent = label
   button.appendChild(name)
 
   const stars = document.createElement('span')
@@ -82,19 +85,37 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp): GalleryScreen
   header.appendChild(total)
   root.appendChild(header)
 
-  const list = document.createElement('ul')
-  list.className = 'maze-list'
+  const list = document.createElement('div')
+  list.className = 'tier-sections'
   root.appendChild(list)
 
   const refresh = (): void => {
     const lifetime = app.lifetime()
     total.textContent = `★ ${lifetime.earned} / ${lifetime.total}`
     total.setAttribute('aria-label', `Lifetime stars: ${lifetime.earned} of ${lifetime.total}`)
+    // Tier sections in order (spec: "Gallery — Tier sections in order,
+    // each with its name"), each listing its own cards. A card's label
+    // is its number within its Tier: "Warm-Up 3".
     list.replaceChildren(
-      ...app.cards().map((card) => {
-        const item = document.createElement('li')
-        item.appendChild(buildCard(app, card))
-        return item
+      ...tierSections(app.cards()).map((section) => {
+        const sectionEl = document.createElement('section')
+        sectionEl.className = 'tier-section'
+        sectionEl.dataset.tier = section.tier
+        const heading = document.createElement('h2')
+        heading.className = 'tier-name'
+        heading.textContent = section.label
+        sectionEl.appendChild(heading)
+        const cards = document.createElement('ul')
+        cards.className = 'maze-list'
+        cards.replaceChildren(
+          ...section.cards.map((card) => {
+            const item = document.createElement('li')
+            item.appendChild(buildCard(app, card, `${section.label} ${card.curated.number}`))
+            return item
+          }),
+        )
+        sectionEl.appendChild(cards)
+        return sectionEl
       }),
     )
   }

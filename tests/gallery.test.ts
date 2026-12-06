@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
 import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
-import { formatLifetime, galleryCards, isUnlocked, lifetimeStars } from '../src/session/gallery'
+import { formatLifetime, galleryCards, isUnlocked, lifetimeStars, tierSections } from '../src/session/gallery'
+import { TIERS } from '../src/content/tiers'
 import { progressionFixture } from './helpers/progression'
 
 /** The real played set, regenerated from its seeds (deterministic content). */
@@ -102,20 +103,46 @@ describe('the lifetime total', () => {
     expect(lifetimeStars(progress, mazes)).toEqual({ earned: 3, total: mazes.length * 3 })
   })
 
-  it('reads "0 / 48" on a fresh device with sixteen Mazes loaded', () => {
-    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe(`0 / ${mazes.length * 3}`)
+  it('reads "0 / 90" on a fresh device with the thirty Mazes loaded', () => {
+    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe('0 / 90')
   })
 
-  it('reads "n / 90" when thirty Mazes are loaded', () => {
-    const base = mazes[0]!
-    const thirty = Array.from({ length: 30 }, (_, i) => ({
-      curated: { ...base.curated, seed: `synthetic-${i}` },
-      maze: base.maze,
-    }))
+  it('reads "n / 90" with some Stars earned across the thirty Mazes', () => {
     const progress = store([
-      { key: 'warm-up:synthetic-0', stars: 3 },
-      { key: 'warm-up:synthetic-1', stars: 2 },
+      { key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 3 },
+      { key: mazeStorageKey('warm-up', 'bramble'), stars: 2 },
     ])
-    expect(formatLifetime(lifetimeStars(progress, thirty))).toBe('5 / 90')
+    expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('5 / 90')
+  })
+})
+
+describe('the Tier sections', () => {
+  it('group the cards into three sections in Tier order, named as content names them', () => {
+    const sections = tierSections(galleryCards(store(), mazes))
+    expect(sections).toHaveLength(TIERS.length)
+    expect(sections.map((section) => section.tier)).toEqual(TIERS)
+    expect(sections.map((section) => section.label)).toEqual(['Warm-Up', 'Traps', 'Against the Clock'])
+  })
+
+  it('hold exactly ten cards each, numbered 1 to 10 within the Tier', () => {
+    const sections = tierSections(galleryCards(store(), mazes))
+    for (const section of sections) {
+      expect(section.cards, section.tier).toHaveLength(10)
+      expect(section.cards.map((card) => card.curated.number), section.tier).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+      for (const card of section.cards) {
+        expect(card.curated.tier, `${section.tier} card's Tier`).toBe(section.tier)
+      }
+    }
+    // The sections together are the whole progression, in order.
+    expect(sections.flatMap((section) => section.cards.map((card) => card.index))).toEqual(
+      mazes.map((_, index) => index),
+    )
+  })
+
+  it("keep their Tier's cards when fewer Mazes are loaded; a section may be empty", () => {
+    const sections = tierSections(galleryCards(store(), progressionFixture()))
+    expect(sections).toHaveLength(TIERS.length)
+    expect(sections.map((section) => section.cards.length)).toEqual([10, 2, 0])
+    expect(sections[2]?.cards).toEqual([])
   })
 })

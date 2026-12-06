@@ -5,8 +5,6 @@ import { mazePreviewSvg } from '../src/presentation/maze-preview'
 
 const mazes = playedMazes()
 const warmUp = mazes[0]!
-const trapsMaze = mazes.find((played) => played.curated.tier === 'traps')!
-const clockMaze = mazes.find((played) => played.curated.tier === 'against-the-clock')!
 
 /** The four walls' total Gate count: each Gate makes one arc gap. */
 const gateCount = (maze: MazeModel): number =>
@@ -41,12 +39,17 @@ describe('the Maze preview', () => {
     expect(countOf(svg, '<line class="pocket-lip"')).toBe(warmUp.maze.pockets.length * 2)
   })
 
-  it('draws Traps exactly where the Maze has them', () => {
-    expect(countOf(mazePreviewSvg(warmUp.maze), '<path class="trap"')).toBe(0)
-    expect(countOf(mazePreviewSvg(trapsMaze.maze), '<path class="trap"')).toBe(
-      trapsMaze.maze.outer.traps.length + trapsMaze.maze.inner.traps.length,
-    )
-    expect(countOf(mazePreviewSvg(clockMaze.maze), '<path class="trap"')).toBeGreaterThan(0)
+  it('draws Traps exactly where the Maze has them, across the whole played set', () => {
+    for (const played of mazes) {
+      const traps = played.maze.outer.traps.length + played.maze.inner.traps.length
+      const drawn = countOf(mazePreviewSvg(played.maze), '<path class="trap"')
+      if (played.curated.tier === 'warm-up') {
+        expect(drawn, `${played.curated.tier} ${played.curated.seed}`).toBe(0)
+      } else {
+        expect(drawn, `${played.curated.tier} ${played.curated.seed}`).toBe(traps)
+        expect(traps, `${played.curated.tier} ${played.curated.seed} has Traps to draw`).toBeGreaterThan(0)
+      }
+    }
   })
 
   it('draws Home at the centre and the Spout above the rim', () => {
@@ -55,9 +58,15 @@ describe('the Maze preview', () => {
     expect(svg).toContain('<circle class="spout"')
   })
 
-  it('carries the Timer badge exactly for Timed Mazes', () => {
-    expect(mazePreviewSvg(warmUp.maze)).not.toContain('class="timer-badge"')
-    expect(mazePreviewSvg(clockMaze.maze)).toContain('class="timer-badge"')
+  it('carries the Timer badge exactly for Timed Mazes, across the whole played set', () => {
+    for (const played of mazes) {
+      const badge = countOf(mazePreviewSvg(played.maze), 'class="timer-badge"')
+      if (played.curated.tier === 'against-the-clock') {
+        expect(badge, `${played.curated.tier} ${played.curated.seed}`).toBe(1)
+      } else {
+        expect(badge, `${played.curated.tier} ${played.curated.seed}`).toBe(0)
+      }
+    }
   })
 
   it('renders the same Maze identically every time', () => {

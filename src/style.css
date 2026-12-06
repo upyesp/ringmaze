@@ -124,6 +124,31 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Tier sections in order (spec: "Gallery — Tier sections in order, each
+   with its name"): one section per Tier, a named heading over its ten
+   cards' list. */
+.tier-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tier-name {
+  margin: 0;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .maze-list {
   list-style: none;
   display: grid;

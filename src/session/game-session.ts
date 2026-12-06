@@ -87,6 +87,12 @@ export interface GameSessionOptions {
    * source of truth; the Session never recomputes it). Null or omitted:
    * the Maze has no Timer and the countdown never runs. */
   timerMs?: number | null
+  /** Whether this Maze is the played set's last, so solving it completes
+   * the game (spec: "A completion celebration after the thirtieth Maze").
+   * The app — which knows the played set — passes it; the Session turns a
+   * solved Attempt on such a Maze into the `gameCompleted` event and the
+   * snapshot's `celebratesCompletion` state. Omitted: never celebrated. */
+  completesGame?: boolean
 }
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
@@ -174,6 +180,10 @@ export class GameSession {
   /** Timer remaining in this Attempt; full until the release, ticking
    * down with the Solve Time clock, reset on every restart. */
   #timerRemainingMs: number | null
+  /** Whether this Maze is the played set's last: a solved Attempt on it
+   * completes the game (the `gameCompleted` event and the snapshot's
+   * `celebratesCompletion`). Injected by the app, which knows the set. */
+  readonly #completesGame: boolean
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -185,6 +195,7 @@ export class GameSession {
     this.#mazeKey = options.mazeKey ?? null
     this.#timerDurationMs = options.timerMs ?? null
     this.#timerRemainingMs = this.#timerDurationMs
+    this.#completesGame = options.completesGame ?? false
     this.#world = new PhysicsWorld(maze)
   }
 
@@ -430,6 +441,13 @@ export class GameSession {
         }
       }
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
+      // A solved Attempt on the played set's last Maze completes the
+      // game (spec: "A completion celebration after the thirtieth
+      // Maze"): the one-shot moment in the stream, right after the
+      // solve, and the results-long state the snapshot carries below.
+      if (this.#completesGame) {
+        this.#events.push({ type: 'gameCompleted' })
+      }
     }
     this.#invalidate()
   }
@@ -507,6 +525,7 @@ export class GameSession {
       pars: this.#pars,
       starPace: this.#starPace(),
       stars: this.#stars,
+      celebratesCompletion: this.#completesGame && this.#phase === 'results' && this.#result === 'solved',
       bestStars: this.#progress?.bestStars(this.#mazeKey ?? '') ?? null,
       bestSolveTimeMs: this.#progress?.bestSolveTimeMs(this.#mazeKey ?? '') ?? null,
       ball: Object.freeze({

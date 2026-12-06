@@ -59,12 +59,14 @@ describe('opening a Maze from the Gallery', () => {
     const { app: fresh } = app()
     fresh.openMaze(0)
     expect(fresh.session!.snapshot.timerRemainingMs).toBeNull()
-    // Against the Clock is loaded (index 13 of sixteen): opening it takes
-    // Stars along the way, as the unlock rule demands.
-    const unlocked = starsThrough(mazes, 13)
+    // Against the Clock is loaded (its Tier block is last): opening it
+    // takes Stars along the way, as the unlock rule demands.
+    const atcStart = mazes.findIndex((played) => played.curated.tier === 'against-the-clock')
+    expect(atcStart).toBeGreaterThan(0)
+    const unlocked = starsThrough(mazes, atcStart)
     const { app: late } = app(unlocked)
-    expect(late.openMaze(13)).toBe(true)
-    const timerMs = mazes[13]!.curated.timerMs
+    expect(late.openMaze(atcStart)).toBe(true)
+    const timerMs = mazes[atcStart]!.curated.timerMs
     expect(timerMs).not.toBeNull()
     // Full until release (ticket #12), and it is the curated entry's Timer.
     expect(late.session!.snapshot.timerRemainingMs).toBe(timerMs)

@@ -72,6 +72,7 @@ describe('recording a solve', () => {
       version: 1,
       bestStars: { 'warm-up:quiet-harbour': 3 },
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
+      hintConfirmed: false,
     })
   })
 
@@ -160,5 +161,40 @@ describe('unknown or corrupt stored data', () => {
     store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 3000)
     expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(3)
     expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBe(3000)
+  })
+})
+
+describe('the first-Hint confirmation', () => {
+  it('is needed on a fresh device, until it is recorded', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    expect(store.hintConfirmationNeeded()).toBe(true)
+    store.recordHintConfirmation()
+    expect(store.hintConfirmationNeeded()).toBe(false)
+    expect(storedPayload(adapter)).toMatchObject({ version: 1, hintConfirmed: true })
+  })
+
+  it('survives a reload and a later solve', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    store.recordHintConfirmation()
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.hintConfirmationNeeded()).toBe(false)
+    // Recording a solve keeps the flag: it is a preference, not progress.
+    reloaded.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 4000)
+    expect(new ProgressStore(adapter).hintConfirmationNeeded()).toBe(false)
+  })
+
+  it('is needed again when stored data is unknown or corrupt', () => {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, hintConfirmed: true }), JSON.stringify({ version: 1 })]) {
+      const store = new ProgressStore(seededAdapter(raw))
+      expect(store.hintConfirmationNeeded(), String(raw)).toBe(true)
+    }
+  })
+
+  it('keeps its in-memory confirmation when a write fails, without crashing', () => {
+    const store = new ProgressStore(throwingAdapter('write'))
+    store.recordHintConfirmation()
+    expect(store.hintConfirmationNeeded()).toBe(false)
   })
 })

@@ -1,6 +1,8 @@
 import type { MazeModel, RingId } from '../content/maze'
 import type { Pars } from '../content/pars'
+import type { Route } from '../content/solver'
 import { wrapToPi } from './geometry'
+import { hintReveal, nextHintStepIndex, seatedInChute, stepPassed, type HintProgress } from './hints'
 import { HOME_SENSOR_RADIUS, PhysicsWorld } from './physics-world'
 import { ProgressStore } from './progress'
 import { starsFor } from './scoring'
@@ -48,6 +50,11 @@ export interface GameSessionOptions {
   /** The Maze's margined pars (content data — the same object the
    * curated list carries). Null or omitted: the Attempt earns nothing. */
   pars?: Pars | null
+  /** The Maze's checked-in solver Route (content data, ADR 0002: the
+   * route supplies the Maze's Hints). Null or omitted: Hints still spend
+   * and cost, but nothing can be revealed — every played Maze carries
+   * one. Never re-solved here: the solver takes seconds per Maze. */
+  route?: Route | null
   /** Device persistence, injected (spec: "Storage is accessed through an
    * adapter injected into the Session"); tests use the in-memory
    * adapter's store. */
@@ -101,6 +108,7 @@ export interface PointerSample {
 export class GameSession {
   readonly #maze: MazeModel
   readonly #pars: Pars | null
+  readonly #route: Route | null
   readonly #progress: ProgressStore | null
   readonly #mazeKey: string | null
   #world: PhysicsWorld
@@ -123,6 +131,9 @@ export class GameSession {
   #rotation = 0
   /** Hints left in this Attempt; every restart restores the full count. */
   #hintsRemaining = HINTS_PER_ATTEMPT
+  /** The index of the route step the showing Hint reveals; null while no
+   * Hint is showing (and always null without a Route to reveal from). */
+  #activeHintStep: number | null = null
   /** Hints spent in this Attempt so far — the scoring cost. */
   get #hintsUsed(): number {
     return HINTS_PER_ATTEMPT - this.#hintsRemaining
@@ -137,6 +148,7 @@ export class GameSession {
     // as immutable and shares it into every snapshot.
     this.#maze = maze
     this.#pars = options.pars ?? null
+    this.#route = options.route ?? null
     this.#progress = options.progress ?? null
     this.#mazeKey = options.mazeKey ?? null
     this.#world = new PhysicsWorld(maze)
@@ -271,6 +283,7 @@ export class GameSession {
     this.#solveTimeMs = 0
     this.#rotation = 0
     this.#hintsRemaining = HINTS_PER_ATTEMPT
+    this.#activeHintStep = null
     this.#failElapsedMs = 0
     this.#phase = 'ready'
     this.#result = null
@@ -309,6 +322,9 @@ export class GameSession {
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
     this.#observeBall(outcome)
+    // A Hint whose Gate (or, for a carry, whose seated Ball) the Ball has
+    // now passed stops showing — even without a region event behind it.
+    this.#clearPassedHint()
     // Invalidated even while the Ball is held: the Rings still move.
     this.#invalidate()
   }
@@ -346,12 +362,15 @@ export class GameSession {
       this.#phase = 'results'
       this.#result = 'failed'
       this.#attemptLive = false
+      // The Attempt has ended: no Hint stays on screen.
+      this.#activeHintStep = null
       this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
       this.#result = 'solved'
       this.#attemptLive = false
+      this.#activeHintStep = null
       // The award, and the bests it may raise: the clocks are frozen as
       // of this instant, so the pace at this moment IS the award.
       if (this.#pars !== null) {
@@ -414,6 +433,8 @@ export class GameSession {
       solveTimeMs: this.#solveTimeMs,
       rotation: this.#rotation,
       hintsRemaining: this.#hintsRemaining,
+      hint: this.#reveal(),
+      hintConfirmationNeeded: this.#progress?.hintConfirmationNeeded() ?? false,
       pars: this.#pars,
       starPace: this.#starPace(),
       stars: this.#stars,
@@ -439,16 +460,70 @@ export class GameSession {
    * Spend one of the Attempt's Hints (spec: "three Hints per Attempt";
    * usable before the release too — the pre-release step is the Entry
    * Gate to align). Each spent Hint costs one Star, to a minimum of one;
-   * the counter resets on every restart. The reveal itself — which Gate,
-   * which direction, the HintShown event — is ticket #10, which builds
-   * the real flow on this seam.
+   * the counter resets on every restart. Spending fires a hintShown
+   * event and shows the reveal: the route's next unpassed step for the
+   * Ball's observed progress (null without a Route — the dev fixture —
+   * though the Hint is still spent and still costs). The reveal stands
+   * until the Ball passes the revealed Gate (or the carry's Ball seats
+   * itself), or the Attempt ends, or the Maze restarts.
    */
   useHint(): void {
     if (this.#phase === 'results' || this.#hintsRemaining <= 0) {
       return
     }
     this.#hintsRemaining -= 1
+    this.#activeHintStep = this.#route === null ? null : nextHintStepIndex(this.#route, this.#hintProgress())
+    this.#events.push({ type: 'hintShown' })
     this.#invalidate()
+  }
+
+  /**
+   * The presentation's confirmation of the first-Hint cost dialog (spec:
+   * "asks for confirmation the first time it is used, explaining the
+   * cost"). Records the device's once-ever acknowledgement in the
+   * progress store; a no-op without one. Asking is the presentation's
+   * sequencing (see the snapshot's hintConfirmationNeeded); the store
+   * owns the remembering.
+   */
+  confirmHintCost(): void {
+    this.#progress?.recordHintConfirmation()
+    this.#invalidate()
+  }
+
+  /** What the Ball has been observed to do, in the Hint logic's terms. */
+  #hintProgress(): HintProgress {
+    const ball = this.#world.ball
+    return {
+      released: this.#ballState !== 'held',
+      region: this.#ballRegion(),
+      seated: seatedInChute(this.#maze, ball.x, ball.y, this.#world.ballRadius),
+    }
+  }
+
+  /** Stop showing the Hint once its step is passed (see hints.ts). */
+  #clearPassedHint(): void {
+    if (this.#activeHintStep === null || this.#route === null) {
+      return
+    }
+    const step = this.#route.steps[this.#activeHintStep]
+    if (step === undefined || stepPassed(step, this.#hintProgress())) {
+      this.#activeHintStep = null
+    }
+  }
+
+  /** The active Hint's reveal, built fresh so it tracks the Rings and Ball.
+   * A step the Ball has already passed never shows: the state variable is
+   * cleared on the next tick, but the reveal must be true at any instant. */
+  #reveal(): SessionSnapshot['hint'] {
+    if (this.#route === null || this.#activeHintStep === null) {
+      return null
+    }
+    const step = this.#route.steps[this.#activeHintStep]
+    if (step === undefined || stepPassed(step, this.#hintProgress())) {
+      return null
+    }
+    const ball = this.#world.ball
+    return hintReveal(this.#maze, step, this.#angles, this.#hintProgress(), ball.x, ball.y)
   }
 
   /**

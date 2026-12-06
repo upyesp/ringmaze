@@ -111,9 +111,9 @@ const gate = (angle: number, halfAngle: number): GateModel => ({ angle, halfAngl
  * physics tickets, and the test Maze for the physics spike. The two middle
  * walls share a Gate angle (π/3), so a Transfer Gate exists when both Rings
  * sit at their initial angles; the moat's outer wall also carries a return
- * Gate at π/2 (the bottom), which hands a misaligned drop back to the
- * Outer Ring. The Paddle sits at 2π/3 and the Trap at π/6, placed so the
- * spike's scripted turns never sweep one onto the Ball by accident.
+ * Gate (ring-relative 0), which hands a misaligned drop back to the Outer
+ * Ring once it reaches the moat's bottom. The Paddles sit at 2π/3 (Outer
+ * Ring) and 2.2 (Inner Ring).
  */
 export function createHandmadeMaze(): MazeModel {
   return deepFreeze({
@@ -121,34 +121,46 @@ export function createHandmadeMaze(): MazeModel {
     inner: {
       outerWall: {
         radius: 130,
-        gates: [gate(Math.PI / 3, 0.22), gate(Math.PI / 2, 0.22), gate(-Math.PI / 2, 0.24)],
+        // Exactly one Gate in the moat's inner wall: the Transfer Gate. A
+        // Ball sliding down the moat must never find another way into the
+        // Inner Ring, or a misaligned drop could sneak in.
+        gates: [gate(Math.PI / 3, 0.22)],
       },
       innerWall: {
         radius: 70,
         gates: [gate(0, 0.3)],
       },
-      paddles: [],
+      paddles: [{ angle: 2.2, innerRadius: 74, outerRadius: 126 }],
       traps: [],
     },
     outer: {
       innerWall: {
         radius: 150,
-        gates: [gate(Math.PI / 3, 0.24), gate(Math.PI / 2, 0.3), gate(-Math.PI, 0.22)],
+        // The Transfer Gate and the return Gate. Nothing else: the rest of
+        // the moat's outer wall is solid, so a misaligned Ball slides all
+        // the way to the moat's bottom and waits for the return Gate.
+        gates: [gate(Math.PI / 3, 0.24), gate(0, 0.3)],
       },
       outerWall: {
         radius: 220,
         gates: [gate(-Math.PI / 2, 0.26), gate(Math.PI / 6, 0.24), gate(Math.PI * (5 / 6), 0.24)],
       },
-      paddles: [{ angle: (2 * Math.PI) / 3, innerRadius: 150, outerRadius: 222 }],
-      traps: [{ angle: Math.PI / 6, halfAngle: 0.15, innerRadius: 156, outerRadius: 214 }],
+      paddles: [{ angle: (2 * Math.PI) / 3, innerRadius: 154, outerRadius: 240 }],
+      // A Trap in the Outer Ring's lower-left quadrant, clear of every
+      // resting place and carry path the spike uses. The Trap scenario
+      // itself runs against a dedicated Trap-only Maze (see the tests).
+      traps: [{ angle: 2.7, halfAngle: 0.2, innerRadius: 160, outerRadius: 210 }],
     },
     // 12 o'clock, 24 stage units above the rim.
     spout: { x: 281.25, y: 96 },
-    // Fixed holders: the rim Pocket under the Spout (catches the entry
-    // drop) and the hub Pocket at 12 o'clock around Home (catches the
-    // Transfer drop and releases it through the innermost wall's Gate).
+    // Fixed holders: the rim Pocket a third of a radian clockwise of 12
+    // o'clock — outside the near-top dead zone, where gravity is too flat
+    // to move a Ball, and exactly where the entry drop, launched with
+    // tangential momentum from the ramped Spout, lands — and the hub
+    // Pocket at 12 o'clock around Home (catches the Transfer drop and
+    // releases it through the innermost wall's Gate).
     pockets: [
-      { angle: -Math.PI / 2, halfAngle: 0.09, innerRadius: 164, outerRadius: 216 },
+      { angle: -Math.PI / 2 + 0.355, halfAngle: 0.09, innerRadius: 150, outerRadius: 220 },
       { angle: -Math.PI / 2, halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
     ],
     homeRadius: 20,

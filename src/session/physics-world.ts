@@ -10,21 +10,35 @@ import { polarPoint, wrapToPi } from './geometry'
  * and reports raw sensor hits; the Session turns those into rules.
  */
 
-/** The Ball's radius, in stage units. The moat is 18 wide at its narrowest. */
-export const BALL_RADIUS = 8
+/** The Ball's radius, in stage units. The moat is 16 wide between its wall
+ * faces; a radius of 7 leaves 2 units of clearance so the Ball slides
+ * through it instead of being wedged between both walls. */
+export const BALL_RADIUS = 7
 /** Home: the Ball reaching this distance from the centre solves the Maze. */
 export const HOME_SENSOR_RADIUS = 34
 
 const WALL_THICKNESS = 4
-/** Longest chord used to approximate a wall arc; pieces overlap slightly. */
-const PIECE_LENGTH = 12
+/** Longest chord approximating a wall arc. Short chords keep the facet
+ * wells they create far shallower than the tangential pull of gravity, so
+ * the Ball slides out of them and never pins near a Ring's top. */
+const PIECE_LENGTH = 4
 const LIP_THICKNESS = 5
 const PADDLE_THICKNESS = 6
 /** Largest rotation the Ring bodies take per substep (anti-tunnelling). */
-const MAX_RING_STEP_RAD = 0.09
+const MAX_RING_STEP_RAD = 0.03
 /** Substeps of wobble: the Ball sways in its cup and settles. */
 const WOBBLE_SUBSTEPS = 24
 const WOBBLE_KICK_VELOCITY = 2.2
+/**
+ * Effectively frictionless contact. The Ball must slide down a Ring's wall
+ * from wherever it lands — in particular out of the moat's mouth down to
+ * the moat's bottom — so contact friction must stay far below the
+ * tangential pull of gravity near the top. Air friction, not contact
+ * friction, settles the Ball.
+ */
+const CONTACT_FRICTION = 0.001
+/** Static contact friction would pin the Ball on near-flat walls; none. */
+const CONTACT_FRICTION_STATIC = 0
 
 interface PieceSpec {
   readonly ring: RingId
@@ -54,6 +68,7 @@ export class PhysicsWorld {
   readonly #engine: Matter.Engine
   readonly #ball: Matter.Body
   readonly #cup: Matter.Body[]
+  readonly #enclosure: Matter.Body[] = []
   readonly #pieces: { body: Matter.Body; spec: PieceSpec }[] = []
   readonly #paddles: { body: Matter.Body; ring: RingId; innerRadius: number; outerRadius: number; angle: number }[] = []
   readonly #traps: readonly { ring: RingId; angle: number; halfAngle: number; innerRadius: number; outerRadius: number }[]
@@ -63,6 +78,8 @@ export class PhysicsWorld {
   #lastBall: BallReading
   #wobbleSubsteps = 0
   #wobbleSign = 1
+  /** The last substep's duration, for converting Matter's per-step velocity. */
+  #stepMs = 1000 / 120
 
   constructor(maze: MazeModel) {
     this.#maze = maze
@@ -82,7 +99,8 @@ export class PhysicsWorld {
     const { x: cx, y: cy } = maze.centre
     this.#ball = Matter.Bodies.circle(maze.spout.x, maze.spout.y, BALL_RADIUS, {
       restitution: 0.05,
-      friction: 0.05,
+      friction: CONTACT_FRICTION,
+      frictionStatic: CONTACT_FRICTION_STATIC,
       frictionAir: 0.01,
     })
     this.#lastBall = { x: this.#ball.position.x, y: this.#ball.position.y, vx: 0, vy: 0 }
@@ -98,15 +116,34 @@ export class PhysicsWorld {
     }
 
     // The hub post at Home, which the Ball rests on.
-    statics.push(Matter.Bodies.circle(cx, cy, maze.homeRadius, { isStatic: true }))
+    statics.push(Matter.Bodies.circle(cx, cy, maze.homeRadius, { isStatic: true, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC }))
 
-    // The Spout cup holds the Ball until release.
-    const wallOffset = BALL_RADIUS + 2
-    const floorWidth = 2 * wallOffset + 2 * WALL_THICKNESS
+    // The enclosure: a fixed arc just outside the rim with a gap under the
+    // Spout. A real ring maze is enclosed — a Ball pressed outward at any
+    // rim Gate slides a little into the Gate's mouth (the enclosure stops
+    // it) where the Paddles can still plough it back out. It never leaves.
+    this.#addEnclosure(maze)
+
+    // The Spout cup: a ramped floor sloping down toward +θ and a wall at
+    // the low end. The Ball rests wedged in the corner; releasing removes
+    // the wall so it rolls off the ramp and drops into the Maze already
+    // moving tangentially, skipping the near-top dead zone entirely.
+    const roll = { x: 0.85, y: 0.53 }
+    const up = { x: -roll.y, y: roll.x }
+    const facePoint = { x: maze.spout.x + up.x * BALL_RADIUS, y: maze.spout.y + up.y * BALL_RADIUS }
+    const rampStart = { x: facePoint.x - 14 * roll.x, y: facePoint.y - 14 * roll.y }
+    const rampEnd = { x: facePoint.x + 16 * roll.x, y: facePoint.y + 16 * roll.y }
+    const rampLength = Math.hypot(rampEnd.x - rampStart.x, rampEnd.y - rampStart.y)
     this.#cup = [
-      Matter.Bodies.rectangle(maze.spout.x, maze.spout.y + BALL_RADIUS + WALL_THICKNESS / 2, floorWidth, WALL_THICKNESS, { isStatic: true }),
-      Matter.Bodies.rectangle(maze.spout.x - wallOffset - WALL_THICKNESS / 2, maze.spout.y + 8, WALL_THICKNESS, 44, { isStatic: true }),
-      Matter.Bodies.rectangle(maze.spout.x + wallOffset + WALL_THICKNESS / 2, maze.spout.y + 8, WALL_THICKNESS, 44, { isStatic: true }),
+      Matter.Bodies.rectangle(
+        (rampStart.x + rampEnd.x) / 2,
+        (rampStart.y + rampEnd.y) / 2,
+        rampLength,
+        WALL_THICKNESS,
+        { isStatic: true, angle: Math.atan2(rampEnd.y - rampStart.y, rampEnd.x - rampStart.x), friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC },
+      ),
+      Matter.Bodies.rectangle(maze.spout.x - 12.5, maze.spout.y - 2, WALL_THICKNESS, 14, { isStatic: true, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC }),
+      Matter.Bodies.rectangle(maze.spout.x + BALL_RADIUS + WALL_THICKNESS / 2, maze.spout.y + 2, WALL_THICKNESS, 24, { isStatic: true, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC }),
     ]
     statics.push(...this.#cup)
 
@@ -128,12 +165,23 @@ export class PhysicsWorld {
       }
     }
 
-    Matter.Composite.add(engine.world, [...statics, this.#ball, ...this.#pieces.map((p) => p.body)])
+    Matter.Composite.add(engine.world, [
+      ...statics,
+      ...this.#enclosure,
+      this.#ball,
+      ...this.#pieces.map((p) => p.body),
+      ...this.#paddles.map((p) => p.body),
+    ])
   }
 
   /** A static rectangular body whose long axis points along `angle`. */
   #radialWall(position: { x: number; y: number }, length: number, thickness: number, angle: number): Matter.Body {
-    return Matter.Bodies.rectangle(position.x, position.y, length, thickness, { isStatic: true, angle })
+    return Matter.Bodies.rectangle(position.x, position.y, length, thickness, {
+      isStatic: true,
+      angle,
+      friction: CONTACT_FRICTION,
+      frictionStatic: CONTACT_FRICTION_STATIC,
+    })
   }
 
   /** Approximate a wall (a circle pierced by Gates) with chord pieces. */
@@ -150,10 +198,16 @@ export class PhysicsWorld {
       for (let i = 0; i < sorted.length; i++) {
         const current = sorted[i]!
         const next = sorted[(i + 1) % sorted.length]!
-        let start = current.angle + current.halfAngle
+        const start = current.angle + current.halfAngle
         let end = next.angle - next.halfAngle
-        while (end <= start) {
-          end += TAU
+        if (i === sorted.length - 1) {
+          // Wrapping from the last Gate to the first across \u00b1\u03c0.
+          while (end <= start) {
+            end += TAU
+          }
+        } else if (end <= start) {
+          // Adjacent Gates overlap: they form one continuous opening.
+          continue
         }
         spans.push({ start, end })
       }
@@ -165,7 +219,12 @@ export class PhysicsWorld {
       const pieceLength = (arcLength / count) * 1.25
       for (let k = 0; k < count; k++) {
         const baseAngle = start + (span * (k + 0.5)) / count
-        const body = Matter.Bodies.rectangle(0, 0, pieceLength, WALL_THICKNESS, { isStatic: true })
+        const body = Matter.Bodies.rectangle(0, 0, pieceLength, WALL_THICKNESS, {
+          isStatic: true,
+          angle: baseAngle + Math.PI / 2,
+          friction: CONTACT_FRICTION,
+          frictionStatic: CONTACT_FRICTION_STATIC,
+        })
         this.#pieces.push({ body, spec: { ring, radius, baseAngle, length: pieceLength } })
         this.#placePiece(this.#pieces[this.#pieces.length - 1]!, 0)
       }
@@ -178,10 +237,43 @@ export class PhysicsWorld {
     Matter.Body.setPosition(piece.body, polarPoint(this.#maze.centre, piece.spec.radius, angle))
   }
 
+  /**
+   * The fixed enclosure arc outside the rim (radius 242, so the alcove
+   * behind every rim Gate stays 18 units deep — deep enough for the Ball
+   * to rest in, shallow enough for the Paddles to plough it back out),
+   * with a gap under the Spout for the entry drop.
+   */
+  #addEnclosure(maze: MazeModel): void {
+    const radius = 242
+    const gap = 0.32
+    const spans = [{ start: -Math.PI / 2 + gap, end: -Math.PI / 2 + TAU - gap }]
+    for (const { start, end } of spans) {
+      const span = end - start
+      const count = Math.max(1, Math.ceil((radius * span) / PIECE_LENGTH))
+      const pieceLength = (radius * span / count) * 1.25
+      for (let k = 0; k < count; k++) {
+        const baseAngle = start + (span * (k + 0.5)) / count
+        const body = Matter.Bodies.rectangle(0, 0, pieceLength, WALL_THICKNESS, {
+          isStatic: true,
+          angle: baseAngle + Math.PI / 2,
+          friction: CONTACT_FRICTION,
+          frictionStatic: CONTACT_FRICTION_STATIC,
+        })
+        Matter.Body.setPosition(body, polarPoint(maze.centre, radius, baseAngle))
+        this.#enclosure.push(body)
+      }
+    }
+  }
+
   #placePaddle(paddle: { body: Matter.Body; ring: RingId; innerRadius: number; outerRadius: number; angle: number }, ringAngle: number): void {
     const angle = paddle.angle + ringAngle
     Matter.Body.setAngle(paddle.body, angle)
     Matter.Body.setPosition(paddle.body, polarPoint(this.#maze.centre, (paddle.innerRadius + paddle.outerRadius) / 2, angle))
+  }
+
+  /** The Ring body's current angle (the world chases the Session's target). */
+  ringBodyAngle(ring: RingId): number {
+    return this.#ringBodyAngles[ring]
   }
 
   /** Point the Ring bodies at the Session's logical Ring angles. */
@@ -192,8 +284,12 @@ export class PhysicsWorld {
 
   /** One fixed physics substep: chase Ring targets, update, sense. */
   step(dtMs: number): StepOutcome {
+    this.#stepMs = dtMs
     for (const ring of ['inner', 'outer'] as const) {
-      const delta = wrapToPi(this.#targets[ring] - this.#ringBodyAngles[ring])
+      // No wrapping: the logical Ring angle accumulates continuously, so
+      // the raw delta is the true remaining sweep (a long drag must not
+      // collapse into the short way round).
+      const delta = this.#targets[ring] - this.#ringBodyAngles[ring]
       const move = Math.max(-MAX_RING_STEP_RAD, Math.min(MAX_RING_STEP_RAD, delta))
       this.#ringBodyAngles[ring] += move
     }
@@ -229,21 +325,28 @@ export class PhysicsWorld {
     if (this.#ballRemoved) {
       return this.#lastBall
     }
+    return this.#readBall()
+  }
+
+  /** Matter reports displacement per step; scale it to stage units per second. */
+  #readBall(): BallReading {
     const velocity = Matter.Body.getVelocity(this.#ball)
+    const perSecond = 1000 / this.#stepMs
     return {
       x: this.#ball.position.x,
       y: this.#ball.position.y,
-      vx: velocity.x * 60,
-      vy: velocity.y * 60,
+      vx: velocity.x * perSecond,
+      vy: velocity.y * perSecond,
     }
   }
 
-  /** Open the Spout: the Ball falls into the Maze. */
+  /** Open the Spout: the Ball rolls off the ramp into the Maze. */
   releaseBall(): void {
-    for (const body of this.#cup) {
-      Matter.Composite.remove(this.#engine.world, body)
+    const gate = this.#cup[2]
+    if (gate !== undefined) {
+      Matter.Composite.remove(this.#engine.world, gate)
+      this.#cup.splice(2, 1)
     }
-    this.#cup.length = 0
   }
 
   /** A wobble: the Ball sways in its cup and settles, never leaving it. */
@@ -263,13 +366,7 @@ export class PhysicsWorld {
   }
 
   #rememberBall(): void {
-    const velocity = Matter.Body.getVelocity(this.#ball)
-    this.#lastBall = {
-      x: this.#ball.position.x,
-      y: this.#ball.position.y,
-      vx: velocity.x * 60,
-      vy: velocity.y * 60,
-    }
+    this.#lastBall = this.#readBall()
   }
 
   #polarOfBall(): number {
@@ -285,8 +382,8 @@ export class PhysicsWorld {
     if (this.#ballRemoved) {
       return false
     }
-    const radius = this.#radiusOfBall()
     const polar = this.#polarOfBall()
+    const radius = this.#radiusOfBall()
     for (const trap of this.#traps) {
       if (radius < trap.innerRadius || radius > trap.outerRadius) {
         continue

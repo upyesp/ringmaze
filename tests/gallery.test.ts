@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Tier } from '../src/content/tiers'
 import { playedMazes } from '../src/content/played-mazes'
 import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
-import { isUnlocked } from '../src/session/gallery'
+import { formatLifetime, galleryCards, isUnlocked, lifetimeStars } from '../src/session/gallery'
 
 /**
  * A synthetic progression (10 Warm-Up, then 2 Traps) for the rules that
@@ -92,5 +92,50 @@ describe('the sequential unlock rule', () => {
   it('answers false outside the played set', () => {
     expect(isUnlocked(store(), mazes, -1)).toBe(false)
     expect(isUnlocked(store(), mazes, mazes.length)).toBe(false)
+  })
+})
+
+describe('the gallery cards', () => {
+  it('lists every loaded Maze in progression order, with its bests', () => {
+    const progress = store([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 }])
+    progress.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 4321)
+    const cards = galleryCards(progress, mazes)
+    expect(cards).toHaveLength(mazes.length)
+    expect(cards.map((card) => card.curated.seed)).toEqual(mazes.map((played) => played.curated.seed))
+    expect(cards[0]).toMatchObject({ index: 0, unlocked: true, bestStars: 2, bestSolveTimeMs: 1000 })
+    expect(cards[1]).toMatchObject({ index: 1, unlocked: true, bestStars: 3, bestSolveTimeMs: 4321 })
+    expect(cards[2]).toMatchObject({ index: 2, unlocked: false, bestStars: null, bestSolveTimeMs: null })
+  })
+
+  it('carries the Maze model each preview renders from', () => {
+    const cards = galleryCards(store(), mazes)
+    expect(cards[0]?.maze).toBe(mazes[0]?.maze)
+  })
+})
+
+describe('the lifetime total', () => {
+  it('sums best Stars over the loaded Mazes, three each', () => {
+    const progress = store([
+      { key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 },
+      { key: mazeStorageKey('warm-up', 'bramble'), stars: 1 },
+    ])
+    expect(lifetimeStars(progress, mazes)).toEqual({ earned: 3, total: mazes.length * 3 })
+  })
+
+  it('reads "0 / 48" on a fresh device with sixteen Mazes loaded', () => {
+    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe(`0 / ${mazes.length * 3}`)
+  })
+
+  it('reads "n / 90" when thirty Mazes are loaded', () => {
+    const base = mazes[0]!
+    const thirty = Array.from({ length: 30 }, (_, i) => ({
+      curated: { ...base.curated, seed: `synthetic-${i}` },
+      maze: base.maze,
+    }))
+    const progress = store([
+      { key: 'warm-up:synthetic-0', stars: 3 },
+      { key: 'warm-up:synthetic-1', stars: 2 },
+    ])
+    expect(formatLifetime(lifetimeStars(progress, thirty))).toBe('5 / 90')
   })
 })

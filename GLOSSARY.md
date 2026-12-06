@@ -77,8 +77,12 @@ A **Theme**'s set of named colours, plus each **Tier**'s accent applied on top: 
 _Avoid_: colours, scheme, stylesheet
 
 **Settings**:
-The sheet opened from the **Gallery**'s header: the **Theme** picker, and the reset of progress — which asks for confirmation, then clears Mazes' results and the coach flag while keeping **Theme**, sound and acknowledged prompts.
+The sheet opened from the **Gallery**'s header: the **Theme** picker, the **Sound** toggle, and the reset of progress — which asks for confirmation, then clears Mazes' results and the coach flag while keeping **Theme**, **Sound** and acknowledged prompts.
 _Avoid_: options, preferences page, menu
+
+**Sound**:
+The game's short effects for release, rolling, passing a **Gate**, a **Trap**, failing and solving — synthesised at play time, started on the first user gesture, and governed by one toggle in **Settings** that defaults to on and is remembered. Toggle off, the game is completely silent.
+_Avoid_: audio, music, noise, sfx
 
 **Timer**:
 An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.

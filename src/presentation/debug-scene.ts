@@ -10,6 +10,7 @@ import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import type { ThemeController } from './theme'
+import type { AudioContextState, SoundEngine } from './sound-engine'
 
 /** The HUD's Hint button and first-use dialog, as drawn (read-only, for
  * the smoke check's debug hook), plus the theme the scene is drawing
@@ -28,6 +29,16 @@ export interface RingMazeDebugUiState {
   /** The completion celebration, as drawn (spec: "A completion
    * celebration after the thirtieth Maze"). */
   celebration: { visible: boolean }
+  /** The sound engine's live state (ticket #14): the toggle, the
+   * gesture unlock, the rolling loop and the underlying context — for
+   * the smoke check to pin that audio starts on the first gesture with
+   * no autoplay warnings. */
+  sound: {
+    readonly enabled: boolean
+    readonly unlocked: boolean
+    readonly rolling: boolean
+    readonly contextState: AudioContextState
+  }
 }
 
 const TAU = Math.PI * 2
@@ -109,6 +120,10 @@ export class DebugScene extends Phaser.Scene {
    * the current palette every frame; the text objects re-colour here). */
   #controller: ThemeController
   #palette: ThemePalette
+  /** The audio engine (ticket #14): the scene is the Session's event
+   * stream's consumer — it drains once per frame and hands over the
+   * Ball's snapshot for the rolling rule. */
+  #sound: SoundEngine
   /** True while the first-use Hint dialog is on screen: it owns every
    * gesture until it is answered. */
   #hintDialogOpen = false
@@ -122,10 +137,11 @@ export class DebugScene extends Phaser.Scene {
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
 
-  constructor(app: RingMazeApp, controller: ThemeController) {
+  constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine) {
     super('debug')
     this.#app = app
     this.#controller = controller
+    this.#sound = sound
     this.#palette = controller.palette
     controller.onApplied(({ palette }) => {
       this.#palette = palette
@@ -417,12 +433,19 @@ export class DebugScene extends Phaser.Scene {
       this.#solvedAtMs = null
     }
     if (session === null) {
-      // The Gallery is showing (the DOM screen covers the canvas).
+      // The Gallery is showing (the DOM screen covers the canvas): no
+      // Ball exists, so the rolling loop (already running, say, from an
+      // Attempt abandoned mid-roll) has to stop.
+      this.#sound.updateBall(null)
       this.#graphics?.clear()
       return
     }
     session.tick(deltaMs)
     const snapshot = session.snapshot
+    // Sound (ticket #14): the drain is the event stream's consumer and
+    // the Ball snapshot drives the rolling loop.
+    this.#sound.handleEvents(session.takeEvents())
+    this.#sound.updateBall(snapshot.ball)
     // The Stars animation starts the moment a solve appears on screen.
     if (snapshot.phase === 'results' && snapshot.result === 'solved') {
       this.#solvedAtMs ??= time
@@ -768,6 +791,12 @@ export class DebugScene extends Phaser.Scene {
       accent: this.#accent(this.#openTier()),
       reducedMotion: this.#controller.reducedMotion,
       celebration: { visible: snapshot?.celebratesCompletion === true },
+      sound: {
+        enabled: this.#sound.enabled,
+        unlocked: this.#sound.unlocked,
+        rolling: this.#sound.rolling,
+        contextState: this.#sound.contextState(),
+      },
     }
   }
 

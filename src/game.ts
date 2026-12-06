@@ -6,7 +6,9 @@ import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
 import { createBrowserThemeDom } from './presentation/browser-theme'
+import { createWebAudioBackend } from './presentation/browser-audio'
 import { ThemeController } from './presentation/theme'
+import { SoundEngine } from './presentation/sound-engine'
 import { DebugScene, type RingMazeDebugUiState } from './presentation/debug-scene'
 
 export type { RingMazeDebugUiState }
@@ -45,9 +47,27 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   // palette to the DOM and the scene before anything renders.
   const adapter = createBrowserProgressAdapter()
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter))
-  const theme = new ThemeController(new PreferencesStore(adapter), createBrowserThemeDom())
+  const preferences = new PreferencesStore(adapter)
+  const theme = new ThemeController(preferences, createBrowserThemeDom())
+  // The audio engine (ticket #14): presentation-side, driven by the
+  // Session's event stream and the Ball's snapshot; the persisted
+  // toggle seeds its mute state.
+  const audio = new SoundEngine(createWebAudioBackend(), { enabled: preferences.sound })
   const settings = mountSettings(galleryRoot, {
     controller: theme,
+    sound: {
+      enabled: () => audio.enabled,
+      setEnabled: (on) => {
+        // Persist (PreferencesStore) and apply (engine) together; the
+        // enabling click is itself a user gesture, so the context may
+        // start right here when sound was off until now.
+        preferences.setSound(on)
+        audio.setEnabled(on)
+        if (on) {
+          audio.unlock()
+        }
+      },
+    },
     resetProgress: () => app.resetProgress(),
   })
   const gallery = mountGallery(galleryRoot, app, { settings })
@@ -68,7 +88,21 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   }
   app.onChange = sync
   sync()
-  const scene = new DebugScene(app, theme)
+  // Browsers start audio only after a user gesture (spec: "started on
+  // the first user gesture"): the capture listener runs synchronously
+  // inside the first one, wherever it lands — a gallery card, a canvas
+  // drag, the Spout tap whose 'released' event then plays — and
+  // removes itself once the unlock has happened. While sound is off
+  // the listener stays (the engine defers the unlock; the toggle's
+  // click unlocks on its own).
+  const unlockOnGesture = (): void => {
+    audio.unlock()
+    if (audio.unlocked) {
+      document.removeEventListener('pointerdown', unlockOnGesture, true)
+    }
+  }
+  document.addEventListener('pointerdown', unlockOnGesture, true)
+  const scene = new DebugScene(app, theme, audio)
   window.__ringmazeDebug = {
     getSnapshot: () => app.session?.snapshot ?? null,
     getPhase: () => app.phase,

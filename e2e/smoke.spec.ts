@@ -554,6 +554,55 @@ const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }
 const settingsButton = (page: Page) => page.locator('#gallery [data-settings-action="open"]')
 const settingsSheet = (page: Page) => page.locator('dialog.settings-sheet')
 
+test('the built manifest serves the curated Ring Maze contract', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.goto('/')
+
+  // Read the manifest the way an installer does: fetched from the BUILT
+  // app, not the source file. Regression: vite-plugin-pwa generated its
+  // own manifest.webmanifest (package-name defaults, Vue-green
+  // theme_color, no icons) and silently overwrote the curated public
+  // copy in dist/ — the unit test on the source file could not see it.
+  // The curated literals below are the independent contract from
+  // public/manifest.webmanifest (pinned in tests/manifest.test.ts).
+  const manifest = await page.evaluate(async () => {
+    const response = await fetch('./manifest.webmanifest')
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  })
+  expect(manifest.status).toBe(200)
+  expect(manifest.body.name).toBe('Ring Maze')
+  expect(manifest.body.short_name).toBe('Ring Maze')
+  expect(manifest.body.description).toBe('A maze of concentric rings — a circular maze game.')
+  expect(manifest.body.start_url).toBe('./')
+  expect(manifest.body.scope).toBe('./')
+  expect(manifest.body.display).toBe('standalone')
+  expect(manifest.body.orientation).toBe('any')
+  expect(manifest.body.background_color).toBe('#0b1317')
+  expect(manifest.body.theme_color).toBe('#0b1317')
+  const icons = manifest.body.icons as Array<{ src: string; sizes: string; type: string; purpose: string }>
+  expect(icons).toEqual([
+    { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ])
+  // Every icon the manifest names must actually ship in the build.
+  for (const icon of icons) {
+    expect(await page.request.get(`/${icon.src}`).then((r) => r.status()), icon.src).toBe(200)
+  }
+
+  // Exactly one manifest link in the built page: the handwritten one in
+  // index.html. Regression: the plugin injected a second, duplicate
+  // link whenever it generated its own manifest.
+  expect(await page.locator('link[rel="manifest"]').count()).toBe(1)
+
+  expect(consoleErrors).toEqual([])
+})
+
 /** The theme picker button for a choice inside the settings sheet. */
 const themeChoice = (page: Page, choice: 'system' | 'light' | 'dark') =>
   settingsSheet(page).locator(`[data-theme-choice="${choice}"]`)

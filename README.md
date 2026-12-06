@@ -17,7 +17,14 @@ pnpm dev       # dev server
 pnpm build     # type-check, then build to dist/
 pnpm test      # unit tests (Vitest)
 pnpm smoke     # Playwright smoke check against the built app
+pnpm curation  # find and verify candidate seeds per Tier (curated list output)
 ```
+
+`pnpm curation` runs the content pipeline's curation flow: it iterates
+candidate seeds per Tier in order, keeps the first ten that satisfy the
+Tier's rules (solvable, no straight drop, Traps never on the only route,
+Pars within the band) and reports the accepted Mazes with their solver
+routes — the output is the curated seed list in `src/content/`.
 
 The build is self-contained (relative base path), so it works from the GitHub
 Pages sub-path as well as any static host.

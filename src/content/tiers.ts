@@ -67,7 +67,7 @@ export const TIER_RULES: Record<Tier, TierRules> = {
     label: 'Against the Clock',
     timer: true,
     rimGates: { min: 4, max: 5 },
-    moatGates: { min: 4, max: 4 },
+    moatGates: { min: 4, max: 5 },
     transferGates: { min: 2, max: 3 },
     homeGates: { min: 1, max: 2 },
     pockets: { min: 3, max: 3 },

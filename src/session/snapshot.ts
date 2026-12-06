@@ -58,5 +58,8 @@ export interface SessionSnapshot {
    * release, radians; turning before the release is uncounted (spec:
    * "Attempt rules — Rotation accumulates... after release"). */
   readonly rotation: number
+  /** Hints remaining in this Attempt (three at the start; spending them
+   * arrives with the Hints ticket). Every restart restores the count. */
+  readonly hintsRemaining: number
   readonly ball: BallSnapshot
 }

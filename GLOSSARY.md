@@ -68,6 +68,18 @@ _Avoid_: tile, item, thumbnail
 A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Pockets**, **Traps** and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
 _Avoid_: screenshot, image, snapshot
 
+**Theme**:
+One of three looks — **System** (the default, following the device's own light or dark choice live), Light and Dark — each a **Palette** of named colours. The choice is remembered; the document's and the installed app's theme colours follow it.
+_Avoid_: skin, mode, appearance, colour scheme
+
+**Palette**:
+A **Theme**'s set of named colours, plus each **Tier**'s accent applied on top: CSS variables drive the DOM screens and the scene reads the same values, so a **Theme** switch restyles everything without a reload. Every text pair in every **Palette** meets WCAG AA contrast.
+_Avoid_: colours, scheme, stylesheet
+
+**Settings**:
+The sheet opened from the **Gallery**'s header: the **Theme** picker, and the reset of progress — which asks for confirmation, then clears Mazes' results and device flags while keeping **Theme**, sound and acknowledged prompts.
+_Avoid_: options, preferences page, menu
+
 **Timer**:
 An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.
 _Avoid_: clock, time limit, countdown

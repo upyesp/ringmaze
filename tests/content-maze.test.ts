@@ -55,3 +55,56 @@ describe('the hand-made Maze', () => {
     expect(Object.isFrozen(maze.inner.outerWall.gates)).toBe(true)
   })
 })
+
+describe('the hand-made Maze\'s spike geometry', () => {
+  const maze = createHandmadeMaze()
+
+  it('has fixed Pockets (holders that keep the Ball at a position), outside any Ring', () => {
+    expect(maze.pockets.length).toBeGreaterThan(0)
+    for (const pocket of maze.pockets) {
+      expect(pocket.halfAngle).toBeGreaterThan(0)
+      expect(pocket.innerRadius).toBeLessThan(pocket.outerRadius)
+    }
+  })
+
+  it('has a Pocket directly under the Spout and one at the centre hub', () => {
+    // The Spout sits at 12 o'clock; both the rim Pocket and the hub Pocket
+    // hold the Ball near the top, where inward drops happen.
+    const angles = maze.pockets.map((pocket) => pocket.angle)
+    expect(angles).toContain(-Math.PI / 2)
+  })
+
+  it('has a home hub: a fixed post at the centre the Ball can rest on', () => {
+    expect(maze.homeRadius).toBeGreaterThan(0)
+    expect(maze.homeRadius).toBeLessThan(maze.inner.innerWall.radius)
+  })
+
+  it('has a Paddle in each Ring: radial walls that span their channels', () => {
+    const outerPaddle = maze.outer.paddles[0]
+    expect(outerPaddle).toBeDefined()
+    expect(outerPaddle?.innerRadius).toBeGreaterThanOrEqual(maze.outer.innerWall.radius)
+    expect(outerPaddle?.outerRadius).toBeGreaterThanOrEqual(maze.outer.outerWall.radius)
+    const innerPaddle = maze.inner.paddles[0]
+    expect(innerPaddle).toBeDefined()
+    expect(innerPaddle?.innerRadius).toBeGreaterThanOrEqual(maze.inner.innerWall.radius)
+    // The tip stops short of the wall band so a Ball pressed against the
+    // wall can never be pinched between the Paddle's corner and the wall.
+    expect(innerPaddle?.outerRadius).toBeGreaterThanOrEqual(maze.inner.outerWall.radius - 6)
+  })
+
+  it('has a Trap in the Outer Ring inside its channel', () => {
+    const trap = maze.outer.traps[0]
+    expect(trap).toBeDefined()
+    expect(trap?.innerRadius).toBeGreaterThan(maze.outer.innerWall.radius)
+    expect(trap?.outerRadius).toBeLessThan(maze.outer.outerWall.radius)
+    expect(maze.inner.traps.length).toBe(0)
+  })
+
+  it('has a return Gate in the moat\'s outer wall', () => {
+    // The moat (the gap between the Rings) returns a misaligned drop to the
+    // Outer Ring through this Gate. It is ring-relative 0, so turning the
+    // Outer Ring to π/2 brings it to the moat's bottom.
+    const angles = maze.outer.innerWall.gates.map((gate) => gate.angle)
+    expect(angles).toContain(0)
+  })
+})

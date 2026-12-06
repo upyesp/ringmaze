@@ -2,7 +2,7 @@ import type { MazeModel, RingId } from '../content/maze'
 
 /**
  * Attempt phases (spec: "Attempt rules"). The Session starts a Maze in
- * Ready; release, running and results arrive with the physics ticket.
+ * Ready; Running begins at release, and Results end the Attempt.
  */
 export type Phase = 'gallery' | 'ready' | 'running' | 'results'
 
@@ -10,6 +10,26 @@ export type Phase = 'gallery' | 'ready' | 'running' | 'results'
 export interface RingSnapshot {
   readonly angle: number
 }
+
+/** Where the Ball is in the Maze's physical structure. */
+export type BallRegion = 'spout' | 'outer' | 'moat' | 'inner' | 'home'
+
+/** The Ball's state within the Attempt. */
+export type BallState = 'held' | 'free' | 'home' | 'trapped'
+
+export interface BallSnapshot {
+  readonly x: number
+  readonly y: number
+  /** Velocity in stage units per second. */
+  readonly vx: number
+  readonly vy: number
+  readonly radius: number
+  readonly state: BallState
+  readonly region: BallRegion
+}
+
+/** How the Attempt ended, once it has. */
+export type AttemptResult = 'solved' | 'failed'
 
 /**
  * The Session's full observable state at an instant. Immutable: consumers
@@ -22,4 +42,7 @@ export interface SessionSnapshot {
   readonly rings: { readonly inner: RingSnapshot; readonly outer: RingSnapshot }
   /** The Ring chosen by the current drag, or null when no drag is active. */
   readonly activeRing: RingId | null
+  /** Set when the Attempt ends: solved (Home) or failed (a Trap). */
+  readonly result: AttemptResult | null
+  readonly ball: BallSnapshot
 }

@@ -117,6 +117,8 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   await page.mouse.down()
   const to = clientPoint(canvasBox, stagePoint(band, theta1))
   await page.mouse.move(to.x, to.y, { steps: 12 })
+  // Pause before lifting: a human drag that stops still is not a flick.
+  await page.waitForTimeout(150)
   await page.mouse.up()
 
   const after = await debugSnapshot(page)
@@ -135,11 +137,60 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   await page.mouse.down()
   const innerTo = clientPoint(canvasBox, stagePoint(inside, innerTheta1))
   await page.mouse.move(innerTo.x, innerTo.y, { steps: 12 })
+  await page.waitForTimeout(150)
   await page.mouse.up()
 
   const final = await debugSnapshot(page)
   expect(final.rings.inner.angle).toBeCloseTo(innerTheta1 - innerTheta0, 1)
   expect(final.rings.outer.angle).toBeCloseTo(theta1 - theta0, 1)
 
+  expect(consoleErrors).toEqual([])
+})
+
+test('tapping the Spout releases the Ball into the Outer Ring', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.goto('/')
+  const canvas = page.locator('#game canvas')
+  await expect(canvas).toBeVisible()
+  const box = await canvas.boundingBox()
+  expect(box).not.toBeNull()
+  const canvasBox = box as { x: number; y: number; width: number; height: number }
+
+  const before = await debugSnapshot(page)
+  expect(before.phase).toBe('ready')
+  expect(before.ball.state).toBe('held')
+
+  // The hand-made Maze starts with an Entry Gate under the Spout, so a tap
+  // releases the Ball. This exercises the real pointer path: Phaser ->
+  // stage coordinates -> Session -> Matter.js -> snapshot.
+  const spout = clientPoint(canvasBox, { x: maze.spout.x, y: maze.spout.y })
+  await page.mouse.click(spout.x, spout.y)
+
+  await expect
+    .poll(async () => (await debugSnapshot(page)).ball.state, { timeout: 3000 })
+    .toBe('free')
+  // The Ball physically falls from the Spout into the Outer Ring and the
+  // rim Pocket catches it (about 90 units below the Spout).
+  await expect
+    .poll(async () => (await debugSnapshot(page)).ball.y, { timeout: 5000 })
+    .toBeGreaterThan(maze.spout.y + 60)
+  await expect
+    .poll(
+      async () => {
+        const ball = (await debugSnapshot(page)).ball
+        return Math.hypot(ball.vx, ball.vy)
+      },
+      { timeout: 5000 },
+    )
+    .toBeLessThan(5)
+
+  const after = await debugSnapshot(page)
+  expect(after.phase).toBe('running')
+  expect(after.ball.region).toBe('outer')
   expect(consoleErrors).toEqual([])
 })

@@ -1,6 +1,25 @@
 import type { MazeModel, RingId } from '../content/maze'
+import { wrapToPi } from './geometry'
+import { HOME_SENSOR_RADIUS, PhysicsWorld } from './physics-world'
 import type { SessionEvent } from './events'
-import type { SessionSnapshot } from './snapshot'
+import type { BallRegion, BallState, SessionSnapshot } from './snapshot'
+
+/** Largest pointer movement, in stage units, that still counts as a tap. */
+const TAP_MAX_DISTANCE = 12
+/** Longest pointer-down-to-up duration, in ms, that still counts as a tap. */
+const TAP_MAX_DURATION_MS = 350
+/** Radius, in stage units, of the generous tap target around the Spout. */
+const SPOUT_HIT_RADIUS = 40
+/** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
+const TICK_STEP_MS = 1000 / 60
+/** Two physics substeps per tick keep fast turns from tunnelling walls. */
+const SUBSTEPS_PER_TICK = 2
+/** Flick velocity cap, radians per second. */
+const MAX_FLICK_RAD_PER_S = 5
+/** Below this angular speed a flick is treated as a plain stop. */
+const FLICK_DEAD_RAD_PER_S = 0.4
+/** Exponential flick damping per second: v ← v · e^(−FLICK_DAMPING · t). */
+const FLICK_DAMPING = 3
 
 /** The drag chosen at pointer-down: locked to its Ring until pointer-up. */
 interface Drag {
@@ -11,20 +30,8 @@ interface Drag {
   turn: number
   /** The Ring's angle at pointer-down, radians. */
   readonly startRingAngle: number
-}
-
-const TAU = Math.PI * 2
-
-/** Wrap an angle to [-π, π), the range atan2 returns. */
-function wrapToPi(angle: number): number {
-  let wrapped = angle % TAU
-  if (wrapped >= Math.PI) {
-    wrapped -= TAU
-  }
-  if (wrapped < -Math.PI) {
-    wrapped += TAU
-  }
-  return wrapped
+  /** Recent (timestampMs, ring angle) samples, for the flick velocity. */
+  readonly samples: { timestampMs: number; angle: number }[]
 }
 
 /**
@@ -47,15 +54,24 @@ export interface PointerSample {
  */
 export class GameSession {
   readonly #maze: MazeModel
+  readonly #world: PhysicsWorld
   readonly #angles: { inner: number; outer: number } = { inner: 0, outer: 0 }
+  readonly #flick: { inner: number; outer: number } = { inner: 0, outer: 0 }
   #drag: Drag | null = null
+  #downSample: PointerSample | null = null
   readonly #events: SessionEvent[] = []
   #snapshot: SessionSnapshot | undefined
+  #phase: SessionSnapshot['phase'] = 'ready'
+  #result: SessionSnapshot['result'] = null
+  #ballState: BallState = 'held'
+  #region: BallRegion = 'spout'
+  #accumulatorMs = 0
 
   constructor(maze: MazeModel) {
     // Content is frozen data (see the Maze factory); the Session treats it
     // as immutable and shares it into every snapshot.
     this.#maze = maze
+    this.#world = new PhysicsWorld(maze)
   }
 
   /** A pointer went down, in stage coordinates. */
@@ -64,6 +80,7 @@ export class GameSession {
       // Single-pointer input for v1: a second touch mid-drag is ignored.
       return
     }
+    this.#downSample = pointer
     const ring = this.#ringAt(pointer.x, pointer.y)
     if (ring === null) {
       return
@@ -73,6 +90,7 @@ export class GameSession {
       previousPolar: this.#polarAngle(pointer.x, pointer.y),
       turn: 0,
       startRingAngle: this.#angles[ring],
+      samples: [{ timestampMs: pointer.timestampMs, angle: this.#angles[ring] }],
     }
     this.#invalidate()
   }
@@ -89,37 +107,185 @@ export class GameSession {
     drag.turn += wrapToPi(polar - drag.previousPolar)
     drag.previousPolar = polar
     this.#angles[drag.ring] = drag.startRingAngle + drag.turn
+    drag.samples.push({ timestampMs: pointer.timestampMs, angle: this.#angles[drag.ring] })
+    this.#flick[drag.ring] = 0
     this.#invalidate()
   }
 
   /** A pointer went up, in stage coordinates. */
   pointerUp(pointer: PointerSample): void {
-    void pointer
-    if (this.#drag === null) {
+    const drag = this.#drag
+    if (drag !== null) {
+      this.#flick[drag.ring] = this.#flickVelocityOf(drag, pointer.timestampMs)
+      this.#drag = null
+      this.#invalidate()
+    }
+    const down = this.#downSample
+    this.#downSample = null
+    if (down === null) {
       return
     }
-    this.#drag = null
+    const moved = Math.hypot(pointer.x - down.x, pointer.y - down.y)
+    const duration = pointer.timestampMs - down.timestampMs
+    if (moved > TAP_MAX_DISTANCE || duration > TAP_MAX_DURATION_MS) {
+      return
+    }
+    this.#tap(pointer.x, pointer.y)
+  }
+
+  /**
+   * A tap: inside the Spout's hit area it attempts a release — the Ball is
+   * released only when an Entry Gate sits beneath the Spout, otherwise the
+   * Ball wobbles and stays. A tap anywhere else does nothing to the Ball.
+   */
+  #tap(x: number, y: number): void {
+    if (this.#phase !== 'ready') {
+      return
+    }
+    const spout = this.#maze.spout
+    if (Math.hypot(x - spout.x, y - spout.y) > SPOUT_HIT_RADIUS) {
+      return
+    }
+    if (this.#entryGateAligned()) {
+      this.#world.releaseBall()
+      this.#ballState = 'free'
+      this.#region = 'outer'
+      this.#phase = 'running'
+      this.#events.push({ type: 'released' })
+    } else {
+      this.#world.wobbleBall()
+      this.#events.push({ type: 'wobbled' })
+    }
     this.#invalidate()
   }
 
   /**
-   * One frame of simulation. Ring inertia and physics steps arrive with the
-   * physics ticket; for now a tick is a frame with no rules attached.
+   * One frame of simulation. Input accumulates into fixed 60 Hz ticks; each
+   * tick advances flick velocities and runs the physics substeps, so the
+   * same input sequence always produces the same snapshot sequence.
    */
   tick(dtMs: number): void {
-    void dtMs
+    this.#accumulatorMs += Math.min(dtMs, 250)
+    const substepMs = TICK_STEP_MS / SUBSTEPS_PER_TICK
+    while (this.#accumulatorMs >= TICK_STEP_MS) {
+      this.#accumulatorMs -= TICK_STEP_MS
+      for (let sub = 0; sub < SUBSTEPS_PER_TICK; sub++) {
+        this.#substep(substepMs)
+      }
+    }
+  }
+
+  #substep(substepMs: number): void {
+    const seconds = substepMs / 1000
+    for (const ring of ['inner', 'outer'] as const) {
+      const velocity = this.#flick[ring]
+      if (velocity === 0) {
+        continue
+      }
+      const damped = velocity * Math.exp(-FLICK_DAMPING * seconds)
+      this.#flick[ring] = Math.abs(damped) < 0.05 ? 0 : damped
+      this.#angles[ring] += this.#flick[ring] * seconds
+    }
+    this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
+    const outcome = this.#world.step(substepMs)
+    this.#observeBall(outcome)
+    // Invalidated even while the Ball is held: the Rings still move.
+    this.#invalidate()
+  }
+
+  /** Region and sensor rules: events fire as the Ball crosses boundaries. */
+  #observeBall(outcome: { trapHit: boolean; homeReached: boolean }): void {
+    if (this.#ballState !== 'free') {
+      return
+    }
+    const { x, y } = this.#world.ball
+    const distance = Math.hypot(x - this.#maze.centre.x, y - this.#maze.centre.y)
+    // Region thresholds are the two middle walls' centrelines. The Ball's
+    // centre is never near one while inside a channel: the Inner Ring's
+    // channel tops out at r = 120, the moat holds it around r = 140, and
+    // the Outer Ring's channel starts at r = 160. Crossing one of these
+    // radii therefore means passing through a Gate in that wall — not
+    // drifting across a region boundary.
+    const innerBoundary = this.#maze.inner.outerWall.radius
+    const moatBoundary = this.#maze.outer.innerWall.radius
+    const region: BallRegion =
+      distance <= HOME_SENSOR_RADIUS
+        ? 'home'
+        : distance < innerBoundary
+          ? 'inner'
+          : distance < moatBoundary
+            ? 'moat'
+            : 'outer'
+    if (region !== this.#region) {
+      this.#emitTransition(this.#region, region)
+      this.#region = region
+    }
+    if (outcome.trapHit) {
+      this.#world.swallowBall()
+      this.#ballState = 'trapped'
+      this.#phase = 'results'
+      this.#result = 'failed'
+      this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
+    } else if (outcome.homeReached) {
+      this.#ballState = 'home'
+      this.#phase = 'results'
+      this.#result = 'solved'
+      this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
+    }
+    this.#invalidate()
+  }
+
+  /**
+   * Gate and Transfer events follow from which regions the Ball joined.
+   * A moat → inner crossing counts as a Transfer only when it happened
+   * inside the Inner Gate's span; the region threshold is the wall's
+   * centreline, so this guards a crossing that clips the Gate's edge as
+   * the Ring turns.
+   */
+  #emitTransition(from: BallRegion, to: BallRegion): void {
+    if (from === 'outer' && to === 'moat') {
+      this.#events.push({ type: 'gatePassed' })
+    } else if (from === 'moat' && to === 'inner') {
+      this.#events.push({ type: 'gatePassed' })
+      if (this.#ballInsideInnerGate()) {
+        this.#events.push({ type: 'transferPassed' })
+      }
+    } else if (from === 'moat' && to === 'outer') {
+      this.#events.push({ type: 'returnedToOuterRing' })
+    } else if (from === 'inner' && to === 'moat') {
+      this.#events.push({ type: 'gatePassed' })
+    }
+  }
+
+  /** True when the Ball's polar sits inside the Inner Ring's Gate span. */
+  #ballInsideInnerGate(): boolean {
+    const polar = Math.atan2(this.#world.ball.y - this.#maze.centre.y, this.#world.ball.x - this.#maze.centre.x)
+    const gate = this.#maze.inner.outerWall.gates[0]
+    if (gate === undefined) {
+      return false
+    }
+    // The physical Gate is where the Ring body is, not where the logical
+    // target is: the body chases the target at a capped speed.
+    return Math.abs(wrapToPi(polar - (gate.angle + this.#world.ringBodyAngle('inner')))) <= gate.halfAngle
   }
 
   /** The current immutable snapshot. */
   get snapshot(): SessionSnapshot {
     this.#snapshot ??= Object.freeze({
-      phase: 'ready',
+      phase: this.#phase,
       maze: this.#maze,
       rings: Object.freeze({
         inner: Object.freeze({ angle: this.#angles.inner }),
         outer: Object.freeze({ angle: this.#angles.outer }),
       }),
       activeRing: this.#drag?.ring ?? null,
+      result: this.#result,
+      ball: Object.freeze({
+        ...this.#world.ball,
+        radius: this.#world.ballRadius,
+        state: this.#ballState,
+        region: this.#ballRegion(),
+      }),
     })
     return this.#snapshot
   }
@@ -150,6 +316,43 @@ export class GameSession {
   /** The pointer's polar angle around the Maze centre, radians. */
   #polarAngle(x: number, y: number): number {
     return Math.atan2(y - this.#maze.centre.y, x - this.#maze.centre.x)
+  }
+
+  /** Flick velocity from the drag's recent samples, capped and dead-zoned. */
+  #flickVelocityOf(drag: Drag, upTimestampMs: number): number {
+    const samples = drag.samples
+    const last = samples[samples.length - 1]
+    if (last === undefined || samples.length < 2) {
+      return 0
+    }
+    let first = samples[0]!
+    for (const sample of samples) {
+      if (upTimestampMs - sample.timestampMs <= 90) {
+        first = sample
+        break
+      }
+      first = sample
+    }
+    const seconds = (last.timestampMs - first.timestampMs) / 1000
+    if (seconds <= 0) {
+      return 0
+    }
+    const velocity = wrapToPi(last.angle - first.angle) / seconds
+    const capped = Math.max(-MAX_FLICK_RAD_PER_S, Math.min(MAX_FLICK_RAD_PER_S, velocity))
+    return Math.abs(capped) < FLICK_DEAD_RAD_PER_S ? 0 : capped
+  }
+
+  /** True when an Entry Gate of the rim sits beneath the Spout. */
+  #entryGateAligned(): boolean {
+    const spoutPolar = this.#polarAngle(this.#maze.spout.x, this.#maze.spout.y)
+    return this.#maze.outer.outerWall.gates.some(
+      (gate) =>
+        Math.abs(wrapToPi(spoutPolar - (gate.angle + this.#angles.outer))) <= gate.halfAngle,
+    )
+  }
+
+  #ballRegion(): BallRegion {
+    return this.#ballState === 'held' ? 'spout' : this.#ballState === 'home' ? 'home' : this.#region
   }
 
   #invalidate(): void {

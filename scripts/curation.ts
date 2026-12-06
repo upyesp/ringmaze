@@ -1,2 +1,7 @@
-// Placeholder while the pipeline is built ticket #7 slice by slice.
-console.log('curation: not yet implemented')
+import { generateMaze } from '../src/content/generator'
+try {
+  generateMaze('bramble', 'against-the-clock')
+  console.log('OK')
+} catch (e) {
+  console.log('THREW:', (e as Error).message)
+}

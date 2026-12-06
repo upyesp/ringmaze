@@ -73,8 +73,11 @@ import { TIER_RULES, type Tier } from './tiers'
 /** The version of the generator implemented in this module. */
 export const GENERATOR_VERSION = 1
 
-/** Absolute angle of the rim Pocket (and so of every inward drop). */
-const POCKET_ANGLE = -Math.PI / 2 + 0.355
+/** Absolute angle of the rim Pocket — and so of every inward drop (the
+ * entry drop lands here; the solver aligns Gates to this angle). */
+export const POCKET_ANGLE_DROP_ZONE = -Math.PI / 2 + 0.355
+/** Absolute angle of the hub Pocket at 12 o'clock around Home. */
+export const HUB_POCKET_ANGLE = -Math.PI / 2
 
 /** The spike's fixed frame: radii, centre, Spout, hub, Paddle spans. */
 const FRAME = {
@@ -92,8 +95,12 @@ const FRAME = {
   trap: { innerRadius: 160, outerRadius: 210 },
 } as const
 
-/** Minimum centre-to-centre separation of Gates in the same wall. */
-const GATE_SEPARATION = 0.75
+/** Minimum centre-to-centre separation of Gates in the same wall. The
+ * rim and moat walls carry up to five Gates each, so the separation
+ * leaves room for the placement windows around the Pocket and the
+ * entry corridor while keeping solid wall arcs (≥ 0.55 rad ≈ 120
+ * stage units at the rim). */
+const GATE_SEPARATION = 0.55
 /** Minimum separation of Home Gates (there are at most two). */
 const HOME_GATE_SEPARATION = 0.9
 
@@ -116,28 +123,75 @@ interface Placement {
 }
 
 /**
- * Rejection-sample a Gate placement; if rejections run long, fall back to
- * a deterministic grid scan so every seed terminates identically.
+ * Separation ladder for wall Gates: five Gates plus the placement windows
+ * around the Pocket and the entry corridor can make a wide separation
+ * unsatisfiable for unlucky layouts, so the wall retries at narrower
+ * separations (still wide enough that openings never merge). The ladder
+ * is fixed, so every seed still draws the same sequence and terminates
+ * with the same Maze.
+ */
+const SEPARATION_LADDER = [0.55, 0.5, 0.45] as const
+
+/**
+ * Place `count` Gates in one wall, satisfying `bans` pairwise-separated.
+ * Returns the placements in draw order; throws only if every rung fails
+ * (which the ladder makes effectively impossible).
+ */
+const placeWall = (
+  rng: Rng,
+  count: number,
+  halfAngleRange: { min: number; max: number },
+  bans: (angle: number, halfAngle: number) => boolean,
+): Placement[] => {
+  let lastError: Error | null = null
+  for (const separation of SEPARATION_LADDER) {
+    try {
+      const placed: GateModel[] = []
+      const placements: Placement[] = []
+      for (let i = 0; i < count; i++) {
+        const placement = placeGate(
+          rng,
+          halfAngleRange,
+          (angle, halfAngle) => separated(angle, placed, separation) && bans(angle, halfAngle),
+          'wall gate',
+        )
+        placed.push(gate(placement.angle, placement.halfAngle))
+        placements.push(placement)
+      }
+      return placements
+    } catch (error) {
+      lastError = error as Error
+    }
+  }
+  throw lastError ?? new Error('the generator could not place a wall')
+}
+
+/**
+ * Rejection-sample a placement; if rejections run long, fall back to a
+ * deterministic grid scan so every seed terminates identically. The
+ * constraint sees the drawn half-angle, so bans can be edge-aware.
  */
 const placeGate = (
   rng: Rng,
   halfAngleRange: { min: number; max: number },
-  allowed: (angle: number) => boolean,
+  allowed: (angle: number, halfAngle: number) => boolean,
+  label = 'gate',
 ): Placement => {
   const halfAngle = rng.range(halfAngleRange.min, halfAngleRange.max)
   for (let attempt = 0; attempt < 64; attempt++) {
     const angle = rng.range(-Math.PI, Math.PI)
-    if (allowed(angle)) {
+    if (allowed(angle, halfAngle)) {
       return { angle, halfAngle }
     }
   }
-  for (let k = 0; k < 128; k++) {
-    const angle = wrapToPi(-Math.PI + (k * Math.PI) / 64)
-    if (allowed(angle)) {
+
+  for (let k = 0; k < 256; k++) {
+    const angle = wrapToPi(-Math.PI + (k * Math.PI) / 128)
+      if (allowed(angle, halfAngle)) {
       return { angle, halfAngle }
     }
   }
-  throw new Error('the generator could not place a Gate; constraints are unsatisfiable')
+  throw new Error(`the generator could not place a Gate (${label}); constraints are unsatisfiable`)
 }
 
 /** version 1 of the generator. Frozen: its output never changes. */
@@ -152,12 +206,12 @@ function generateV1(seed: string, tier: Tier): MazeModel {
   const rimGates: GateModel[] = []
   const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
   rimGates.push(gate(-Math.PI / 2, rng.range(0.24, 0.28)))
-  for (let i = 1; i < rimCount; i++) {
-    const { angle, halfAngle } = placeGate(rng, { min: 0.22, max: 0.28 }, (angle) =>
-      separated(angle, rimGates, GATE_SEPARATION) &&
-      !near(angle, POCKET_ANGLE, 0.7) &&
-      !near(angle, Math.PI / 2, 0.7),
-    )
+  for (const { angle, halfAngle } of placeWall(
+    rng,
+    rimCount - 1,
+    { min: 0.22, max: 0.28 },
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.7) && !near(angle, Math.PI / 2, 0.7),
+  )) {
     rimGates.push(gate(angle, halfAngle))
   }
 
@@ -165,12 +219,12 @@ function generateV1(seed: string, tier: Tier): MazeModel {
   //    Pocket's zone (no straight drop) and the entry corridor.
   const moatGates: GateModel[] = []
   const moatCount = rng.int(rules.moatGates.min, rules.moatGates.max)
-  for (let i = 0; i < moatCount; i++) {
-    const { angle, halfAngle } = placeGate(rng, { min: 0.22, max: 0.28 }, (angle) =>
-      separated(angle, moatGates, GATE_SEPARATION) &&
-      !near(angle, POCKET_ANGLE, 0.6) &&
-      !near(angle, -Math.PI / 2, 0.55),
-    )
+  for (const { angle, halfAngle } of placeWall(
+    rng,
+    moatCount,
+    { min: 0.22, max: 0.26 },
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, -Math.PI / 2, 0.55),
+  )) {
     moatGates.push(gate(angle, halfAngle))
   }
 
@@ -194,8 +248,11 @@ function generateV1(seed: string, tier: Tier): MazeModel {
   const homeGates: GateModel[] = []
   const homeCount = rng.int(rules.homeGates.min, rules.homeGates.max)
   for (let i = 0; i < homeCount; i++) {
-    const { angle, halfAngle } = placeGate(rng, { min: 0.26, max: 0.32 }, (angle) =>
-      separated(angle, homeGates, HOME_GATE_SEPARATION),
+    const { angle, halfAngle } = placeGate(
+      rng,
+      { min: 0.26, max: 0.32 },
+      (angle) => separated(angle, homeGates, HOME_GATE_SEPARATION),
+      'home gate',
     )
     homeGates.push(gate(angle, halfAngle))
   }
@@ -220,12 +277,21 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     const placement = placeGate(
       rng,
       { min: 0.15, max: 0.24 },
-      (angle) =>
-        !near(angle, -Math.PI / 2, 0.9) &&
-        !near(angle, POCKET_ANGLE, 2.0) &&
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (angle, halfAngle) =>
+        // Sector bans: a Trap must never sweep across the entry corridor
+        // (at the initial angles) nor across the Pocketed Ball's zone
+        // during the drop turn (whose sweep the solver keeps under about
+        // 1.6 radians; longer sweeps are pruned by route validation).
+        // The corridor window sits inside the Pocket window, so the two
+        // bans together remove one 3.6-rad arc, leaving room for three
+        // separated Traps in what remains.
+        !near(angle, -Math.PI / 2, 1.0) &&
+        !near(angle, POCKET_ANGLE_DROP_ZONE, 1.8) &&
         placedTraps.every(
-          (trap) => !near(angle, trap.angle, 0.35 + trap.halfAngle + 0.24),
+          (trap) => !near(angle, trap.angle, 0.25 + trap.halfAngle + halfAngle),
         ),
+      'trap',
     )
     traps.push({
       angle: placement.angle,
@@ -239,8 +305,8 @@ function generateV1(seed: string, tier: Tier): MazeModel {
   //    alternate drop point mirrored on the counter-clockwise side of the
   //    Spout, where the entry drop can never land) when the Tier asks.
   const pockets: PocketModel[] = [
-    { angle: POCKET_ANGLE, ...FRAME.rimPocket },
-    { angle: -Math.PI / 2, ...FRAME.hubPocket },
+    { angle: POCKET_ANGLE_DROP_ZONE, ...FRAME.rimPocket },
+    { angle: HUB_POCKET_ANGLE, ...FRAME.hubPocket },
   ]
   const pocketCount = rng.int(rules.pockets.min, rules.pockets.max)
   if (pocketCount > 2) {

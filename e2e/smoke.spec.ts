@@ -39,6 +39,18 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   for (let i = 0; i < PLAYED_MAZES.length; i++) {
     await expect(cards.nth(i)).toHaveAttribute('data-seed', PLAYED_MAZES[i]!.seed)
   }
+  // Tier sections in order, each named (spec: "Gallery — Tier sections
+  // in order, each with its name"), ten Mazes numbered 1 to 10 inside
+  // ("Warm-Up 3" style labels; the seed stays in data-seed above).
+  const sections = page.locator('#gallery .tier-section')
+  await expect(sections).toHaveCount(3)
+  await expect(sections.nth(0).locator('.tier-name')).toHaveText('Warm-Up')
+  await expect(sections.nth(1).locator('.tier-name')).toHaveText('Traps')
+  await expect(sections.nth(2).locator('.tier-name')).toHaveText('Against the Clock')
+  await expect(cards.nth(0).locator('.maze-name')).toHaveText('Warm-Up 1')
+  await expect(cards.nth(9).locator('.maze-name')).toHaveText('Warm-Up 10')
+  await expect(cards.nth(10).locator('.maze-name')).toHaveText('Traps 1')
+  await expect(cards.nth(29).locator('.maze-name')).toHaveText('Against the Clock 10')
   await expect(page.locator('#gallery .maze-card svg.maze-preview').first()).toBeVisible()
   expect(await page.locator('#gallery svg.maze-preview image').count()).toBe(0)
   // A fresh device: the first Maze unlocked, everything else locked.

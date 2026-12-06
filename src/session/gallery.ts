@@ -1,4 +1,5 @@
 import type { MazeModel } from '../content/maze'
+import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
 import { mazeStorageKey, type ProgressStore } from './progress'
 
@@ -81,4 +82,30 @@ export function lifetimeStars(progress: ProgressStore, mazes: readonly { readonl
 /** The header's "n / m" text. */
 export function formatLifetime(total: LifetimeTotal): string {
   return `${total.earned} / ${total.total}`
+}
+
+/** One Tier's section of the gallery (spec: "Gallery — Tier sections in
+ * order, each with its name", GLOSSARY: Tier). */
+export interface TierSection {
+  readonly tier: Tier
+  /** The Tier's display name (content: the Tier rules' label). */
+  readonly label: string
+  /** The section's cards, in progression order (possibly empty when
+   * fewer Mazes are loaded). */
+  readonly cards: GalleryCard[]
+}
+
+/**
+ * The gallery's Tier sections in progression order (Tier names are
+ * content; Maze numbering is positional within its Tier — GLOSSARY).
+ * A pure grouping of the cards: every card lands in its curated Tier's
+ * section, and the sections always appear, in order, even when a Tier
+ * has no loaded Mazes yet.
+ */
+export function tierSections(cards: readonly GalleryCard[]): TierSection[] {
+  return TIERS.map((tier) => ({
+    tier,
+    label: TIER_RULES[tier].label,
+    cards: cards.filter((card) => card.curated.tier === tier),
+  }))
 }

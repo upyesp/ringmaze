@@ -15,4 +15,9 @@ export type SessionEvent =
   | { readonly type: 'hintShown' }
   | { readonly type: 'attemptFailed' }
   | { readonly type: 'attemptSolved' }
+  /** The Attempt solved the played set's last Maze: the game is complete
+   * (spec: "A completion celebration after the thirtieth Maze"). Fires
+   * immediately after `attemptSolved`, once per such solve — every solve
+   * of the completing Maze celebrates again. */
+  | { readonly type: 'gameCompleted' }
   | { readonly type: 'unlocked' }

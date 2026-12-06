@@ -111,6 +111,10 @@ export class RingMazeApp {
       // The Maze's checked-in Route rides with the seed (ADR 0002): the
       // solver's verified steps are content, so Hints never re-solve.
       route: played.route,
+      // The played set's last Maze completes the game (spec: "A
+      // completion celebration after the thirtieth Maze"): the app owns
+      // that fact — it knows the set — and hands it to the Session.
+      completesGame: index === this.#mazes.length - 1,
       progress: this.#progress,
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
     })

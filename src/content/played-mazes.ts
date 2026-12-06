@@ -8,11 +8,11 @@ import type { Tier } from './tiers'
 /**
  * The played content (spec: "Content pipeline — Curation"): the curated
  * list, checked in as content data, regenerated at runtime from its
- * seeds. This ticket ships the full ten curated Warm-Up Mazes and the
- * first three of each other Tier (sixteen in all) — enough real Mazes to
- * move between several, ahead of the full thirty; the complete list (with
- * its Tier sections, numbering and celebration) is the gallery-content
- * ticket's data change, produced by `pnpm curation`, never a hand edit.
+ * seeds. This is the full thirty curated Mazes — ten per Tier (ticket
+ * #11) — exactly as a fresh `pnpm curation` run produces them, never a
+ * hand edit: the same generator version reproduces every entry, and the
+ * content tests pin each pars figure and every route step against a
+ * fresh solve.
  *
  * The pars below are the pipeline's verified output for generator
  * version {@link GENERATOR_VERSION} (a content test pins each entry
@@ -36,8 +36,8 @@ export interface PlayedMaze {
 /** The played seeds per Tier, in order (Maze numbering is positional). */
 const PLAYED_SEEDS: readonly { readonly tier: Tier; readonly seeds: readonly string[] }[] = [
   { tier: 'warm-up', seeds: ['quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt', 'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern'] },
-  { tier: 'traps', seeds: ['bramble', 'aldford', 't-1000'] },
-  { tier: 'against-the-clock', seeds: ['bramble', 'paprika', 'zephyr-42'] },
+  { tier: 'traps', seeds: ['bramble', 'aldford', 't-1000', 'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern', 'fourteen', 'loden'] },
+  { tier: 'against-the-clock', seeds: ['bramble', 'paprika', 'zephyr-42', 'sassafras', 'lantern', 'fourteen', 'loden', 'spindle', 'oubliette', 'quixotic'] },
 ]
 
 /** The checked-in pars for a seed, as produced by `pnpm curation`. */
@@ -55,14 +55,29 @@ const CURATED_PARS: ReadonlyMap<string, { rotationPar: number; solveTimeParMs: n
   ['traps:bramble', { rotationPar: 5.032391847893321, solveTimeParMs: 5309.166666666667 }],
   ['traps:aldford', { rotationPar: 1.516356957397761, solveTimeParMs: 2127.5 }],
   ['traps:t-1000', { rotationPar: 2.0206597677743936, solveTimeParMs: 2951.666666666667 }],
+  ['traps:paprika', { rotationPar: 4.883115865864968, solveTimeParMs: 5500.833333333334 }],
+  ['traps:zephyr-42', { rotationPar: 4.391761708704668, solveTimeParMs: 4082.5 }],
+  ['traps:sassafras', { rotationPar: 5.276150477663449, solveTimeParMs: 5769.166666666667 }],
+  ['traps:mistral', { rotationPar: 2.745553939822118, solveTimeParMs: 3526.666666666667 }],
+  ['traps:lantern', { rotationPar: 2.324596133786565, solveTimeParMs: 2338.3333333333335 }],
+  ['traps:fourteen', { rotationPar: 4.734876429355484, solveTimeParMs: 5213.333333333334 }],
+  ['traps:loden', { rotationPar: 3.3464409824018597, solveTimeParMs: 2300 }],
   ['against-the-clock:bramble', { rotationPar: 5.1835108207882294, solveTimeParMs: 4197.5 }],
   ['against-the-clock:paprika', { rotationPar: 4.504232124179069, solveTimeParMs: 4887.5 }],
   ['against-the-clock:zephyr-42', { rotationPar: 4.51386124345235, solveTimeParMs: 3545.833333333333 }],
+  ['against-the-clock:sassafras', { rotationPar: 5.157548895819902, solveTimeParMs: 4715 }],
+  ['against-the-clock:lantern', { rotationPar: 4.094206565307851, solveTimeParMs: 3104.9999999999995 }],
+  ['against-the-clock:fourteen', { rotationPar: 1.8991973591740847, solveTimeParMs: 2338.3333333333335 }],
+  ['against-the-clock:loden', { rotationPar: 5.313744777244565, solveTimeParMs: 4523.333333333333 }],
+  ['against-the-clock:spindle', { rotationPar: 3.194383952000162, solveTimeParMs: 2817.5 }],
+  ['against-the-clock:oubliette', { rotationPar: 2.1580911936894087, solveTimeParMs: 1916.6666666666665 }],
+  ['against-the-clock:quixotic', { rotationPar: 2.3145231996877667, solveTimeParMs: 2242.5 }],
 ])
 
 /**
- * The played Mazes in progression order: Warm-Up 1–3, Traps 1–3,
- * Against the Clock 1–3. Each Timer is derived from its entry's pars by
+ * The played Mazes in progression order: Warm-Up 1–10, Traps 1–10,
+ * Against the Clock 1–10 (GLOSSARY: Tier — Maze numbering is positional
+ * within its Tier). Each Timer is derived from its entry's pars by
  * the pipeline's own rule (`timerFor`), never restated.
  */
 export const PLAYED_MAZES: readonly CuratedMaze[] = PLAYED_SEEDS.flatMap(({ tier, seeds }) =>
@@ -218,6 +233,73 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
     ],
     rotation: 1.7570954502386034,
   }],
+  ['traps:paprika', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: -2.3604552551903093, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.053134213095999, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.800000000000002, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.4461877094477966, role: 'align' },
+    ],
+    rotation: 4.246187709447799,
+  }],
+  ['traps:zephyr-42', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: 1.8975121957536736, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -0.6276189699785251, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.4000000000000012, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.4189232249605799, role: 'align' },
+    ],
+    rotation: 3.818923224960581,
+  }],
+  ['traps:sassafras', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.390622023914836, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.1498412366936406, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: -0.24078078722119534, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.8000000000000025, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.547176149877453, role: 'align' },
+    ],
+    rotation: 4.587956937098651,
+  }],
+  ['traps:mistral', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 0, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -1.7635173424422703, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 0, rotation: 1.9748759790222703, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: 0.4125622295187019, role: 'align' },
+    ],
+    rotation: 2.3874382085409724,
+  }],
+  ['traps:lantern', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.9517005290752634, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.0432687543886163, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: 0.6689914265232471, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: 1.3523965158998532, role: 'align' },
+    ],
+    rotation: 2.0213879424231003,
+  }],
+  ['traps:fourteen', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: 2.230256529216481, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -0.9609517739420625, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: -0.5316763755500769, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.300000000000002, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.28560747606338577, role: 'align' },
+    ],
+    rotation: 4.117283851613465,
+  }],
+  ['traps:loden', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.3222479568433525, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.5472555326951745, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.9099486803494434, role: 'align' },
+    ],
+    rotation: 2.9099486803494434,
+  }],
   ['against-the-clock:bramble', {
     steps: [
       { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: 0.37321596066281537, role: 'align' },
@@ -246,6 +328,71 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
       { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.364010111757663, role: 'align' },
     ],
     rotation: 3.9250967334368267,
+  }],
+  ['against-the-clock:sassafras', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 4, rotation: -1.9545766011494954, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.6841339180941355, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: -0.5755037481074916, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.7000000000000015, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.2093213786924224, role: 'align' },
+    ],
+    rotation: 4.484825126799915,
+  }],
+  ['against-the-clock:lantern', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 0, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: 3.097105823645538, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: 1.4965313312133728, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.0636482907934544, role: 'align' },
+    ],
+    rotation: 3.560179622006827,
+  }],
+  ['against-the-clock:fourteen', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 3, rotation: 0.6176554896589268, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: -2.8815610045570907, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: 0.8316502843861453, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: 0.819825680113059, role: 'align' },
+    ],
+    rotation: 1.6514759644992043,
+  }],
+  ['against-the-clock:loden', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 3, rotation: -2.1107818032202976, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -0.7678480152868428, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: -4.100000000000001, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: -0.5206476323865772, role: 'align' },
+    ],
+    rotation: 4.620647632386579,
+  }],
+  ['against-the-clock:spindle', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.0543760804587743, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: 1.7874843624835548, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: -2.777725175652315, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: 0, role: 'align' },
+    ],
+    rotation: 2.777725175652315,
+  }],
+  ['against-the-clock:oubliette', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 4, rotation: 1.0144889826581909, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.1055293544458809, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -1.8766010379907905, role: 'align' },
+    ],
+    rotation: 1.8766010379907905,
+  }],
+  ['against-the-clock:quixotic', {
+    steps: [
+      { ring: 'outer', wall: 'entry', gateIndex: 3, rotation: 2.1299120333054535, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: 3.108178769083875, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0.39113047192775063, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -1.6214983973659596, role: 'align' },
+    ],
+    rotation: 2.01262886929371,
   }],
 ])
 

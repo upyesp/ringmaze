@@ -1,7 +1,5 @@
-import type { Tier } from '../content/tiers'
-import { TIER_RULES } from '../content/tiers'
 import type { RingMazeApp } from '../session/app'
-import type { GalleryCard } from '../session/gallery'
+import { tierSections, type GalleryCard } from '../session/gallery'
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 
@@ -12,12 +10,12 @@ import { mazePreviewSvg } from './maze-preview'
  * renders the app's cards and lifetime total and never decides a rule —
  * opening a Maze goes through the app, which enforces the unlock rule.
  *
- * Cards group into Tier sections in progression order (spec: "Tier
- * sections in order, each with its name and accent"): the section carries
- * the Tier's accent from the active theme's palette (via the CSS
- * variables the theme controller writes), and every card of the section
- * inherits it — the accent is the Maze's Tier's, restyled live on a
- * theme change.
+ * Tier sections come from the Session layer's `tierSections` view-model
+ * (ticket #11): sections in progression order, each named, each carrying
+ * its Tier's accent from the active theme's palette via the CSS
+ * variables the theme controller writes — every card of the section
+ * inherits it, so the accent is the Maze's Tier's and restyles live on
+ * a theme change (ticket #13).
  */
 
 /** The three Stars' card text: filled for earned, hollow for the rest. */
@@ -32,7 +30,7 @@ export interface GalleryDeps {
   readonly settings: SettingsScreen
 }
 
-function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
+function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = card.unlocked ? 'maze-card' : 'maze-card locked'
@@ -40,7 +38,10 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
   button.dataset.index = String(card.index)
   button.dataset.seed = card.curated.seed
   button.dataset.tier = card.curated.tier
-  button.setAttribute('aria-label', `${card.curated.seed}${card.unlocked ? '' : ' (locked)'}`)
+  // The card's name is the Maze's position (GLOSSARY: Tier — "Mazes are
+  // numbered 1 to 10 in each Tier"); the seed stays in data-seed for the
+  // debug hooks. A locked Maze's label says so.
+  button.setAttribute('aria-label', `${label}${card.unlocked ? '' : ' (locked)'}`)
   if (card.unlocked) {
     button.addEventListener('click', () => {
       app.openMaze(card.index)
@@ -54,7 +55,7 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
 
   const name = document.createElement('span')
   name.className = 'maze-name'
-  name.textContent = card.curated.seed
+  name.textContent = label
   button.appendChild(name)
 
   const stars = document.createElement('span')
@@ -76,46 +77,6 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
   return button
 }
 
-/**
- * One Tier's section: the name and its accent, then the Tier's cards in
- * progression order. Cards inherit the section's --tier-accent, so the
- * accent travels to borders, names and previews without per-card writes.
- */
-function buildTierSection(tier: Tier, cards: GalleryCard[], app: RingMazeApp): HTMLElement {
-  const section = document.createElement('section')
-  section.className = 'tier-section'
-  section.dataset.tier = tier
-
-  const name = document.createElement('h2')
-  name.className = 'tier-name'
-  name.textContent = TIER_RULES[tier].label
-  section.appendChild(name)
-
-  const list = document.createElement('ul')
-  list.className = 'maze-list'
-  section.appendChild(list)
-  for (const card of cards) {
-    const item = document.createElement('li')
-    item.appendChild(buildCard(app, card))
-    list.appendChild(item)
-  }
-  return section
-}
-
-/** Group the cards into per-Tier lists, preserving progression order. */
-function cardsByTier(cards: readonly GalleryCard[]): Map<Tier, GalleryCard[]> {
-  const grouped = new Map<Tier, GalleryCard[]>()
-  for (const card of cards) {
-    const existing = grouped.get(card.curated.tier)
-    if (existing) {
-      existing.push(card)
-    } else {
-      grouped.set(card.curated.tier, [card])
-    }
-  }
-  return grouped
-}
-
 /** What the gallery screen shows, rebuilt on refresh: cards and header total. */
 export interface GalleryScreen {
   /** Re-render from the app's current state (cards, unlock, total). */
@@ -128,7 +89,7 @@ export interface GalleryScreen {
  * button; locked Mazes are disabled, dimmed and lock-marked, so they
  * cannot be opened (spec: "Locked Mazes are dimmed with a lock and
  * cannot be opened") — `disabled` rather than `aria-disabled`, so the
- * browser itself refuses activation and announces the state (ADR 0010).
+ * browser itself refuses activation and announces the state (ADR 0011).
  * The header holds the lifetime total and the settings button.
  */
 export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryDeps): GalleryScreen {
@@ -152,16 +113,39 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   header.appendChild(settingsButton)
   root.appendChild(header)
 
-  const sections = document.createElement('div')
-  sections.className = 'tier-sections'
-  root.appendChild(sections)
+  const list = document.createElement('div')
+  list.className = 'tier-sections'
+  root.appendChild(list)
 
   const refresh = (): void => {
     const lifetime = app.lifetime()
     total.textContent = `★ ${lifetime.earned} / ${lifetime.total}`
     total.setAttribute('aria-label', `Lifetime stars: ${lifetime.earned} of ${lifetime.total}`)
-    sections.replaceChildren(
-      ...[...cardsByTier(app.cards())].map(([tier, cards]) => buildTierSection(tier, cards, app)),
+    // Tier sections in order (spec: "Gallery — Tier sections in order,
+    // each with its name"), each listing its own cards. A card's label
+    // is its number within its Tier: "Warm-Up 3". The section carries
+    // the Tier's accent (--tier-accent, mapped from data-tier in CSS).
+    list.replaceChildren(
+      ...tierSections(app.cards()).map((section) => {
+        const sectionEl = document.createElement('section')
+        sectionEl.className = 'tier-section'
+        sectionEl.dataset.tier = section.tier
+        const heading = document.createElement('h2')
+        heading.className = 'tier-name'
+        heading.textContent = section.label
+        sectionEl.appendChild(heading)
+        const cards = document.createElement('ul')
+        cards.className = 'maze-list'
+        cards.replaceChildren(
+          ...section.cards.map((card) => {
+            const item = document.createElement('li')
+            item.appendChild(buildCard(app, card, `${section.label} ${card.curated.number}`))
+            return item
+          }),
+        )
+        sectionEl.appendChild(cards)
+        return sectionEl
+      }),
     )
   }
   refresh()

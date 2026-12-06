@@ -9,7 +9,7 @@
 /*
  * The theme variables are written here only as no-JS / first-paint
  * fallbacks (the Dark shell): the theme controller overwrites them with
- * the active palette's values at boot and on every change (ADR 0010 —
+ * the active palette's values at boot and on every change (ADR 0011 —
  * the palette module is the single source of truth, never this sheet).
  */
 :root {
@@ -170,6 +170,9 @@ h1 {
   cursor: pointer;
 }
 
+/* Tier sections in order (spec: "Gallery — Tier sections in order, each
+   with its name"): one section per Tier, a named heading over its ten
+   cards' list. The section carries the Tier's accent; cards inherit. */
 .tier-sections {
   display: flex;
   flex-direction: column;
@@ -178,14 +181,20 @@ h1 {
   max-width: 760px;
 }
 
+.tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .tier-name {
+  margin: 0;
   color: var(--tier-accent, var(--accent));
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-align: left;
   text-transform: uppercase;
-  margin-bottom: 10px;
 }
 
 .maze-list {
@@ -220,7 +229,7 @@ h1 {
 }
 
 .maze-card:disabled {
-  /* Locked Mazes are dimmed and cannot be opened (ADR 0010: disabled,
+  /* Locked Mazes are dimmed and cannot be opened (ADR 0011: disabled,
      not aria-disabled — the browser refuses and announces the state). */
   opacity: 0.45;
   cursor: default;

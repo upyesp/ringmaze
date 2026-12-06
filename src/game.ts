@@ -41,7 +41,7 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   // The gallery is the home screen (ticket #9): the app owns Maze choice
   // and progression; device progress flows through the browser adapter.
   // Preferences (theme, sound) ride the same adapter under their own
-  // versioned key (ADR 0010), and the theme controller applies the
+  // versioned key (ADR 0011), and the theme controller applies the
   // palette to the DOM and the scene before anything renders.
   const adapter = createBrowserProgressAdapter()
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter))

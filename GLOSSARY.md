@@ -152,6 +152,10 @@ _Avoid_: open, enable, release
 A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.
 _Avoid_: clue, help, assist, solution
 
+**Celebration**:
+The flourish on the **Results** when the **Attempt** solves the played set's last **Maze**: the game is complete. It plays again on every such solve — nothing about it is stored (ADR 0010).
+_Avoid_: finale, ending, outro
+
 ### Playing on a device
 
 **Coach**:

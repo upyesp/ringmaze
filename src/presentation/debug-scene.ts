@@ -25,6 +25,9 @@ export interface RingMazeDebugUiState {
   accent: string
   /** The OS reduced-motion preference, as the scene honours it. */
   reducedMotion: boolean
+  /** The completion celebration, as drawn (spec: "A completion
+   * celebration after the thirtieth Maze"). */
+  celebration: { visible: boolean }
 }
 
 const TAU = Math.PI * 2
@@ -35,6 +38,20 @@ const SPOUT_PULSE_AMPLITUDE = 3
 
 /** The results Stars' reveal: one Star appears every so many ms. */
 const STAR_REVEAL_MS = 350
+/** The completion celebration's star burst: the ring of stars grows from
+ * this radius to its full spread over the duration, then holds with a
+ * gentle twinkle (one shot, then still — spec: "a completion celebration
+ * after the thirtieth Maze"). Reduced motion draws it landed and still
+ * (ADR 0011): the flourish is the animation, the banner is the message.
+ */
+const CELEBRATION_BURST_INNER_RADIUS = 26
+const CELEBRATION_BURST_OUTER_RADIUS = 150
+const CELEBRATION_BURST_MS = 900
+const CELEBRATION_BURST_STARS = 8
+/** Where the celebration banner sits: over the Maze square, above the
+ * results summary (which keeps its own Stars and Pars). */
+const CELEBRATION_TITLE_POINT = { x: STAGE_WIDTH / 2, y: 430 }
+const CELEBRATION_BODY_POINT = { x: STAGE_WIDTH / 2, y: 480 }
 
 /** The HUD's back button (spec: "HUD — Solve Time, back button"), in
  * stage units. Top-left corner: outside the rim, so it can never be
@@ -79,6 +96,8 @@ export class DebugScene extends Phaser.Scene {
   #replayText: Phaser.GameObjects.Text | undefined
   #galleryText: Phaser.GameObjects.Text | undefined
   #failText: Phaser.GameObjects.Text | undefined
+  #celebrationTitleText: Phaser.GameObjects.Text | undefined
+  #celebrationBodyText: Phaser.GameObjects.Text | undefined
   #hintText: Phaser.GameObjects.Text | undefined
   #dialogTitleText: Phaser.GameObjects.Text | undefined
   #dialogBodyText: Phaser.GameObjects.Text | undefined
@@ -149,6 +168,8 @@ export class DebugScene extends Phaser.Scene {
     this.#dialogBodyText?.setColor(palette.muted)
     this.#dialogConfirmText?.setColor(palette.muted)
     this.#dialogCancelText?.setColor(palette.muted)
+    this.#celebrationTitleText?.setColor(palette.star)
+    this.#celebrationBodyText?.setColor(palette.muted)
   }
 
   create(): void {
@@ -200,6 +221,16 @@ export class DebugScene extends Phaser.Scene {
         fontSize: '44px',
         color: palette.fail,
       })
+      .setOrigin(0.5)
+    this.#celebrationTitleText = this.add
+      .text(CELEBRATION_TITLE_POINT.x, CELEBRATION_TITLE_POINT.y, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '56px',
+        color: palette.star,
+      })
+      .setOrigin(0.5)
+    this.#celebrationBodyText = this.add
+      .text(CELEBRATION_BODY_POINT.x, CELEBRATION_BODY_POINT.y, '', textStyle)
       .setOrigin(0.5)
     this.#hintText = this.add.text(HINT_RECT.x + 16, HINT_RECT.y + 14, '', textStyle)
     this.#dialogTitleText = this.add
@@ -436,6 +467,7 @@ export class DebugScene extends Phaser.Scene {
     this.#drawBall(snapshot)
     this.#drawHud(snapshot, timeMs)
     this.#drawHintReveal(snapshot)
+    this.#drawCelebration(snapshot, timeMs)
   }
 
   /**
@@ -517,10 +549,56 @@ export class DebugScene extends Phaser.Scene {
       // The fail animation: a red pulse for the second the Session gives
       // before the same Maze restarts from the Spout. Reduced motion
       // keeps the banner steady — the red text itself is the feedback,
-      // its oscillation is the non-essential part (ADR 0010).
+      // its oscillation is the non-essential part (ADR 0011).
       const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }
+  }
+
+  /** The completion celebration (spec: "A completion celebration after
+   * the thirtieth Maze"): a banner over the Maze and a one-shot ring of
+   * stars, drawn only while the snapshot says this Attempt is a solved
+   * one on the played set's last Maze. The state is the snapshot's; the
+   * scene owns only the animation, like the Spout's pulse. */
+  #drawCelebration(snapshot: SessionSnapshot, timeMs: number): void {
+    const celebrating = snapshot.celebratesCompletion
+    this.#celebrationTitleText?.setVisible(celebrating)
+    this.#celebrationBodyText?.setVisible(celebrating)
+    if (!celebrating) {
+      return
+    }
+    this.#celebrationTitleText?.setText('Game Complete!')
+    this.#celebrationBodyText?.setText(`All ${this.#app.cards().length} Mazes solved`)
+    const g = this.#graphics
+    if (g === undefined) {
+      return
+    }
+    // Reduced motion draws the burst landed and still (ADR 0011): the
+    // banner carries the message, the grow-and-twinkle is the flourish.
+    const elapsed =
+      this.#controller.reducedMotion || this.#solvedAtMs === null
+        ? CELEBRATION_BURST_MS
+        : timeMs - this.#solvedAtMs
+    const grow = Math.min(1, elapsed / CELEBRATION_BURST_MS)
+    const radius = CELEBRATION_BURST_INNER_RADIUS + (CELEBRATION_BURST_OUTER_RADIUS - CELEBRATION_BURST_INNER_RADIUS) * grow
+    // Before the burst lands it fades in; after, a gentle twinkle.
+    const alpha =
+      this.#controller.reducedMotion
+        ? 0.85
+        : grow < 1
+          ? 0.3 + 0.7 * grow
+          : 0.75 + 0.25 * Math.sin((timeMs / 500) * Math.PI * 2)
+    const centre = { x: CELEBRATION_TITLE_POINT.x, y: CELEBRATION_TITLE_POINT.y + 10 }
+    const star = hexToInt(this.#palette.star)
+    for (let i = 0; i < CELEBRATION_BURST_STARS; i++) {
+      const angle = (i / CELEBRATION_BURST_STARS) * TAU + Math.PI / CELEBRATION_BURST_STARS
+      const x = centre.x + radius * Math.cos(angle)
+      const y = centre.y + radius * Math.sin(angle)
+      g.fillStyle(star, alpha)
+      g.fillCircle(x, y, 6)
+    }
+    g.lineStyle(2, star, alpha * 0.5)
+    g.strokeCircle(centre.x, centre.y, radius)
   }
 
   /** A thin box around a HUD button's hit rect, plus its label. */
@@ -689,6 +767,7 @@ export class DebugScene extends Phaser.Scene {
       theme: this.#palette.name,
       accent: this.#accent(this.#openTier()),
       reducedMotion: this.#controller.reducedMotion,
+      celebration: { visible: snapshot?.celebratesCompletion === true },
     }
   }
 

@@ -230,7 +230,7 @@ export class ProgressStore {
    * the coach-seen flag clears (the first-run coach shows again), while
    * the first-Hint acknowledgement — a preference, not progress — stays.
    * Theme and sound live under the separate preferences key, so they
-   * survive structurally (ADR 0010). The gallery re-locks in the same
+   * survive structurally (ADR 0011). The gallery re-locks in the same
    * stroke: unlocks are the Bests (ADR 0008).
    */
   resetProgress(): void {

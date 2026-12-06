@@ -48,6 +48,17 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   // The header lifetime total over the loaded set, three Stars each.
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
 
+  // Real buttons, keyboard operable: the first Tab stop is the first
+  // unlocked card, and focus is visible (the :focus-visible outline).
+  await page.keyboard.press('Tab')
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement
+    return el instanceof HTMLButtonElement ? { seed: el.dataset.seed, locked: el.disabled } : null
+  })
+  expect(focused).toEqual({ seed: PLAYED_MAZES[0]!.seed, locked: false })
+  const outline = await card(page, 0).evaluate((el) => getComputedStyle(el).outlineStyle)
+  expect(outline).not.toBe('none')
+
   // Phaser is mounted behind the gallery: the attempt screen's canvas.
   await expect(page.locator('#game canvas')).toBeVisible()
 

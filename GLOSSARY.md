@@ -56,6 +56,18 @@ _Avoid_: quit, exit, leave
 One of three groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps and Against the Clock. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
 _Avoid_: world, chapter, zone, difficulty level
 
+**Gallery**:
+The game's home screen, outside any **Attempt**: one **Card** per loaded **Maze**, in progression order, each with a **Preview** rendered from the Maze model, the **Stars** earned, the best **Solve Time** and the lock state, under the lifetime total.
+_Avoid_: menu, level select, home page
+
+**Card**:
+One **Maze**'s tile in the **Gallery**: a real button that opens the **Maze** when **Unlocked**, and a dimmed, lock-marked one that cannot be opened when locked.
+_Avoid_: tile, item, thumbnail
+
+**Preview**:
+A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Pockets**, **Traps** and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
+_Avoid_: screenshot, image, snapshot
+
 **Timer**:
 An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.
 _Avoid_: clock, time limit, countdown
@@ -119,6 +131,10 @@ _Avoid_: point, rating, medal
 **Best**:
 A **Maze**'s best **Stars** (the maximum ever earned) and best **Solve Time** (the minimum ever), kept on the device under a versioned key. A worse replay never lowers a **Best**.
 _Avoid_: record, high score, personal best
+
+**Unlock**:
+The progression step that makes a **Maze** playable: **Maze** n + 1 **Unlocks** when **Maze** n has at least one **Star**; the first **Maze** is always **Unlocked**, and **Tier** boundaries follow the same rule. Unlock state is read from the stored **Bests** (ADR 0008), so it persists and resets with them.
+_Avoid_: open, enable, release
 
 **Hint**:
 A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.

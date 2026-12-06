@@ -83,8 +83,10 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   await expect(page.locator('#game canvas')).toBeVisible()
 
   // Relative base: every referenced URL resolves from the page directory,
-  // so the same build works under the GitHub Pages sub-path.
-  const html = await page.content()
+  // so the same build works under the GitHub Pages sub-path. The SERVED
+  // html is asserted, not the live DOM: after boot the theme controller
+  // rewrites the manifest link's href to a blob URL (ticket #13).
+  const html = await page.request.get('/').then((r) => r.text())
   expect(html).toContain('href="./manifest.webmanifest"')
   expect(html).toMatch(/src="\.\/assets\//)
 

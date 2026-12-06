@@ -10,13 +10,35 @@ import { REFERENCE_TURNING_SPEED_RAD_PER_S } from './pars'
  * simulation through the Session's physics"). It executes a plan through
  * the Game Session's public input surface — pointer events and frame
  * ticks — exactly as a player would: slow one-to-one drags at the
- * reference turning speed, a Spout tap, and waits on the Ball's region
- * and state. No wall clock, no internals; deterministic by construction.
+ * reference turning speed, a Spout tap, and waits on the Ball's region,
+ * position and speed. No wall clock, no internals; deterministic by
+ * construction.
  *
  * A plan is the executable form of a route: two pre-release alignments
  * (Entry Gate under the Spout, Transfer Gate under the rim Pocket — both
  * free, spec: "Turning before release is free and uncounted"), then the
  * post-release steps whose rotation and duration the Pars measure.
+ *
+ * ## What gravity dictates
+ *
+ * Gravity pulls the Ball down the screen. It therefore rests on a wall
+ * only where that wall is below it — near 12 o'clock — and elsewhere
+ * slides to the lowest point of its channel. So the Ball can only pass
+ * inward through a Gate near the top: the rim Pocket hands it to the
+ * Moat, the hub Pocket's chute hands it to Home. After a turned drop the
+ * Ball usually lands beside the chute, runs down to the Inner Ring's
+ * bottom and waits there; the Inner Paddle then has to carry it back up.
+ * The driver plays that out the way a careful player does:
+ *
+ * 1. it lets the Ball come to rest before touching the Inner Ring;
+ * 2. it pushes with the Paddle until the Ball is **seated** on the hub
+ *    wall between the chute's lips (a Ball perched on a lip's tip is not
+ *    seated), then lets it slide to the lip it leans to — the chute's
+ *    apex is unstable, so a Ball at rest is always against a lip;
+ * 3. it turns a home Gate under the Ball's measured position, in the
+ *    planned direction, Gate first or Paddle first alike: whether the
+ *    Ball still drops when the Paddle presses it against the lip is for
+ *    the physics to say, and only a validated route is a route.
  */
 
 /** One 60 Hz tick, the fixed timestep the driver advances in. */
@@ -29,13 +51,22 @@ const DRAG_START_POLAR = { inner: Math.PI / 4, outer: 0 } as const
 const MOVE_STEP_RAD = 0.1
 /** Settling time after a drag's last move, so no flick velocity is left. */
 const HOLD_MS = 260
-/** Waits (simulated ms) per phase before a candidate route fails. */
+/** Waits and drag budgets (simulated ms) before a candidate route fails. */
 const WAITS = {
   pocket: 5000,
   transfer: 7000,
-  carry: 16000,
+  /** The Ball settling in the Inner Ring after the drop. */
+  settle: 3000,
+  /** The Paddle's carry, and the Ball coming to rest in the chute. */
+  carry: 20_000,
+  chuteRest: 3000,
   home: 7000,
 } as const
+/** Below this speed (stage units per second) the Ball counts as at rest. */
+const CALM_SPEED = 15
+const TAU = Math.PI * 2
+/** Stage units of wall the Ball may hover above the hub wall and still count as seated. */
+const SEAT_TOLERANCE = 6
 
 /** The executable form of a route (see the module comment). */
 export interface RoutePlan {
@@ -43,13 +74,27 @@ export interface RoutePlan {
   readonly transfer: { gateIndex: number; rotation: number }
   /** Signed sweep that first brings a moat-wall Gate to the rim Pocket; 0 when one already covers it at release. */
   readonly drop: { gateIndex: number; rotation: number }
-  /** The Inner carry into the hub Pocket, or null when skipped. */
+  /**
+   * The Inner Paddle's carry of the Ball into the chute — a signed
+   * sweep whose sign is the direction and whose size is only an
+   * estimate — or null when the Ball is expected to seat itself.
+   */
   readonly carry: { rotation: number } | null
-  readonly home: { gateIndex: number; rotation: number }
+  /** Direction the Inner Ring turns to bring a home Gate under the seated Ball (+1 clockwise). */
+  readonly home: { dir: 1 | -1 }
 }
 
 /** How a candidate route failed validation, for diagnostics. */
 export type ReplayFailure = 'release' | 'pocket' | 'drop' | 'transfer' | 'carry' | 'home'
+
+export interface ReplayPhases {
+  /** The moat-wall Gate's sweep to the rim Pocket. */
+  readonly drop: number
+  /** The Paddle's carry of the Ball into the hub Pocket's chute. */
+  readonly carry: number
+  /** The home Gate's arrival under the Ball. */
+  readonly home: number
+}
 
 export interface ReplayResult {
   /** True when the replayed route reached Home. */
@@ -59,9 +104,11 @@ export interface ReplayResult {
   /** Post-release rotation actually executed, radians (the sum of `phases`). */
   readonly rotation: number
   /** Executed post-release rotation per phase, radians. */
-  readonly phases: { readonly drop: number; readonly carry: number; readonly home: number }
+  readonly phases: ReplayPhases
   /** Null when solved; otherwise the phase that failed. */
   readonly failure: ReplayFailure | null
+  /** Index of the home Gate that let the Ball in (when solved). */
+  readonly homeGate: number | null
 }
 
 interface Driver {
@@ -69,6 +116,8 @@ interface Driver {
   now: number
   ticks: number
 }
+
+const NO_PHASES: ReplayPhases = { drop: 0, carry: 0, home: 0 }
 
 const tickFor = (driver: Driver, ms: number): void => {
   let remaining = ms
@@ -84,10 +133,11 @@ const pointAt = (maze: MazeModel, ring: RingId, polar: number): { x: number; y: 
   polarPoint(maze.centre, DRAG_RADIUS[ring], polar)
 
 /**
- * Drag a Ring by an exact signed sweep at the reference speed, ticking
- * the simulation as the pointer moves. Returns the rotation actually
- * executed: `watched` can stop the drag early (a careful player stops
- * turning the moment the Ball responds), and a total timeout aborts.
+ * Drag a Ring by up to `delta` (a signed sweep) at the reference speed,
+ * ticking the simulation as the pointer moves. Returns the rotation
+ * actually executed: `watched` stops the drag the moment its condition
+ * holds (a careful player stops turning when the Ball responds), and a
+ * total budget aborts it.
  */
 const turnBy = (
   driver: Driver,
@@ -97,10 +147,10 @@ const turnBy = (
   watched: ((stop: boolean) => boolean) | null,
   budgetMs: number,
 ): number => {
-  if (delta === 0) {
+  const session = driver.session
+  if (delta === 0 || (watched !== null && watched(session.snapshot.ball.state === 'home'))) {
     return 0
   }
-  const session = driver.session
   const startPolar = DRAG_START_POLAR[ring]
   const from = session.snapshot.rings[ring].angle
   let done = 0
@@ -108,6 +158,9 @@ const turnBy = (
   driver.now += 20
   session.pointerDown({ ...pointAt(maze, ring, startPolar), timestampMs: driver.now })
   while (Math.abs(done) < Math.abs(delta) - 1e-9 && spentMs < budgetMs) {
+    if (watched !== null && watched(session.snapshot.ball.state === 'home')) {
+      break
+    }
     const next = Math.sign(delta) * Math.min(Math.abs(delta) - Math.abs(done), MOVE_STEP_RAD)
     const moveMs = (Math.abs(next) / REFERENCE_TURNING_SPEED_RAD_PER_S) * 1000
     driver.now += moveMs
@@ -115,9 +168,6 @@ const turnBy = (
     session.pointerMove({ ...pointAt(maze, ring, startPolar + done + next), timestampMs: driver.now })
     done += next
     tickFor(driver, moveMs)
-    if (watched !== null && watched(session.snapshot.ball.state === 'home')) {
-      break
-    }
   }
   driver.now += HOLD_MS
   session.pointerUp({ ...pointAt(maze, ring, startPolar + done), timestampMs: driver.now })
@@ -144,6 +194,7 @@ const speedOf = (driver: Driver): number => {
   return Math.hypot(ball.vx, ball.vy)
 }
 
+/** The Ball's stage angle around the Maze centre, in [-π, π). */
 const ballPolar = (driver: Driver, maze: MazeModel): number =>
   Math.atan2(
     driver.session.snapshot.ball.y - maze.centre.y,
@@ -157,27 +208,76 @@ const ballRadius = (driver: Driver, maze: MazeModel): number =>
     driver.session.snapshot.ball.y - maze.centre.y,
   )
 
-/** True when the Ball sits inside the hub Pocket's slot. */
-const ballInHubSlot = (driver: Driver, maze: MazeModel): boolean =>
-  driver.session.snapshot.ball.region === 'inner' &&
-  ballRadius(driver, maze) <= 95 &&
-  Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.45
+/** Positive rotation, in (0, 2π] (0 when already there), that brings `from` to `to` turning in direction `dir`. */
+export function distIn(from: number, to: number, dir: 1 | -1): number {
+  const raw = dir === 1 ? wrapToPi(to - from) : wrapToPi(from - to)
+  if (raw === 0) {
+    return 0
+  }
+  return raw > 0 ? raw : raw + TAU
+}
+
+/** The hub Pocket's chute: the lips' half-angle and how far out they reach. */
+interface Chute {
+  readonly halfAngle: number
+}
+
+const hubChute = (maze: MazeModel): Chute => {
+  const pocket = maze.pockets.find(
+    (candidate) => Math.abs(wrapToPi(candidate.angle - HUB_POCKET_ANGLE)) < 1e-6,
+  )
+  return { halfAngle: pocket?.halfAngle ?? 0.35 }
+}
 
 /**
  * Replay a plan headlessly. Solved replays report the simulated duration
- * (release to Home) and the executed post-release rotation — the raw
- * material of the Pars.
+ * (release to Home) and the executed post-release rotation per phase —
+ * the raw material of the Pars and of the route's steps.
  */
-export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeoutMs?: number } = {}): ReplayResult {
+export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
   const driver: Driver = { session: new GameSession(maze), now: 0, ticks: 0 }
+  const chute = hubChute(maze)
+  const snap = () => driver.session.snapshot
+  const isHome = () => snap().ball.state === 'home'
+  const isTrapped = () => snap().ball.state === 'trapped'
+  const phases: { -readonly [K in keyof ReplayPhases]: ReplayPhases[K] } = { ...NO_PHASES }
   const fail = (failure: ReplayFailure): ReplayResult => ({
     solved: false,
     durationMs: 0,
     rotation: 0,
-    phases: { drop: 0, carry: 0, home: 0 },
+    phases,
     failure,
+    homeGate: null,
   })
-  const snap = () => driver.session.snapshot
+
+  /** The home Gate closest to the chute when the Ball fell in unbidden. */
+  const gateUnderHub = (): number => {
+    const ringAngle = snap().rings.inner.angle
+    let best = 0
+    maze.inner.innerWall.gates.forEach((gate, index) => {
+      const bestGate = maze.inner.innerWall.gates[best]
+      const offset = Math.abs(wrapToPi(gate.angle + ringAngle - HUB_POCKET_ANGLE))
+      const bestOffset = bestGate === undefined ? Infinity : Math.abs(wrapToPi(bestGate.angle + ringAngle - HUB_POCKET_ANGLE))
+      if (offset < bestOffset) {
+        best = index
+      }
+    })
+    return best
+  }
+  const done = (gateIndex: number): ReplayResult => finish(driver, releaseTick, phases, gateIndex)
+
+  /**
+   * Seated: in the Inner Ring, on the hub wall (not perched on a lip's
+   * tip), between the chute's lips.
+   */
+  const seated = (): boolean => {
+    const ball = snap().ball
+    return (
+      ball.region === 'inner' &&
+      ballRadius(driver, maze) <= maze.inner.innerWall.radius + ball.radius + SEAT_TOLERANCE &&
+      Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= chute.halfAngle - 0.02
+    )
+  }
 
   // Pre-release (free, uncounted): align the Entry Gate under the Spout,
   // then the Transfer Gate under the rim Pocket.
@@ -193,7 +293,6 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
     return fail('release')
   }
   const releaseTick = driver.ticks
-  const phases = { drop: 0, carry: 0, home: 0 }
 
   // The Ball settles into the rim Pocket — or, when a moat-wall Gate
   // already covers the Pocket at release, drops straight through.
@@ -206,7 +305,7 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
       (ball.region === 'outer' && speedOf(driver) < 6)
     )
   })
-  if (!pocketed || snap().ball.state === 'trapped') {
+  if (!pocketed || isTrapped()) {
     return fail('pocket')
   }
 
@@ -225,84 +324,88 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
     const ball = snap().ball
     return ball.state === 'home' || ball.region === 'inner'
   })
-  if (!transferred || snap().ball.state === 'trapped') {
+  if (!transferred || isTrapped()) {
     return fail('transfer')
   }
-  if (snap().ball.state === 'home') {
-    return finish(driver, releaseTick, phases)
+  if (isHome()) {
+    return done(gateUnderHub())
   }
 
-  // Carry: the Inner Paddle sweeps the Ball to the hub Pocket (both
-  // directions are searched by the solver; the drag stops when the
-  // Paddle reaches the Pocket, as a careful player's does).
+  // Let the Ball come to rest in the Inner Ring.
+  waitUntil(driver, WAITS.settle, () => isHome() || speedOf(driver) < CALM_SPEED)
+
+  // Carry: the Paddle sweeps the Ball into the chute. A Ball that seated
+  // itself needs no carry, whichever direction the plan proposed.
+  if (plan.carry === null && !seated()) {
+    return fail('carry')
+  }
   if (plan.carry !== null) {
-    const executed = turnBy(
+    // The planned sweep is an estimate from a Ball resting at the
+    // bottom; a lap is added so a Ball elsewhere is still collected.
+    const lap = Math.sign(plan.carry.rotation) * TAU
+    phases.carry = turnBy(
       driver,
       maze,
       'inner',
-      plan.carry.rotation,
-      (home) => home || ballInHubSlot(driver, maze),
+      plan.carry.rotation + lap,
+      (home) => home || seated(),
       WAITS.carry,
     )
-    phases.carry = executed
-    const held = waitUntil(driver, 2000, () => {
-      const ball = snap().ball
-      if (ball.state === 'home') {
-        return true
-      }
-      return (
-        ball.region === 'inner' &&
-        Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.5 &&
-        ballRadius(driver, maze) <= 95 &&
-        speedOf(driver) < 25
-      )
-    })
-    if (!held || snap().ball.state === 'trapped') {
+    waitUntil(driver, WAITS.chuteRest, () => isHome() || (seated() && speedOf(driver) < CALM_SPEED))
+    if (isHome()) {
+      return done(gateUnderHub())
+    }
+    if (!seated()) {
       return fail('carry')
     }
-    if (snap().ball.state === 'home') {
-      return finish(driver, releaseTick, phases)
-    }
   }
 
-  // Home: bring the home Gate under the held Ball. When the Ball sits
-  // in the hub Pocket's slot it rests against a lip, not necessarily at
-  // the Pocket's centre, so the Gate is aimed at the Ball's actual
-  // angle; otherwise the planned alignment stands.
-  const aimAtBall =
-    snap().ball.region === 'inner' &&
-    ballRadius(driver, maze) <= 95 &&
-    Math.abs(wrapToPi(ballPolar(driver, maze) - HUB_POCKET_ANGLE)) <= 0.6
-  const homeGate = maze.inner.innerWall.gates[plan.home.gateIndex]
-  if (homeGate === undefined) {
+  // Let the Ball come to rest in the chute (it slides to a lip).
+  waitUntil(driver, WAITS.chuteRest, () => isHome() || speedOf(driver) < CALM_SPEED)
+  if (isHome()) {
+    return done(gateUnderHub())
+  }
+  if (!seated()) {
     return fail('home')
   }
-  const target = aimAtBall
-    ? ballPolar(driver, maze) - homeGate.angle
-    : HUB_POCKET_ANGLE - homeGate.angle
-  const executed = turnBy(
-    driver,
-    maze,
-    'inner',
-    shortestAngle(snap().rings.inner.angle, target),
-    (home) => home,
-    20_000,
-  )
-  phases.home = executed
-  const home = waitUntil(driver, WAITS.home, () => snap().ball.state === 'home')
-  if (!home) {
+
+  // Home: in the planned direction, the home Gate with the least
+  // rotation to the Ball's measured position.
+  const homeGate = chooseHomeTurn(driver, maze, plan.home.dir)
+  if (homeGate === null) {
     return fail('home')
   }
-  return finish(driver, releaseTick, phases)
+  phases.home = turnBy(driver, maze, 'inner', homeGate.rotation, (home) => home, 20_000)
+  const homed = waitUntil(driver, WAITS.home, () => snap().ball.state === 'home')
+  return homed ? finish(driver, releaseTick, phases, homeGate.gateIndex) : fail('home')
 }
 
-const finish = (driver: Driver, releaseTick: number, phases: { drop: number; carry: number; home: number }): ReplayResult => ({
+/**
+ * The home Gate with the least rotation to the Ball's position in
+ * direction `dir`, and that signed rotation. Null without a home Gate.
+ */
+function chooseHomeTurn(
+  driver: Driver,
+  maze: MazeModel,
+  dir: 1 | -1,
+): { gateIndex: number; rotation: number } | null {
+  const ringAngle = driver.session.snapshot.rings.inner.angle
+  const ball = ballPolar(driver, maze)
+  let best: { gateIndex: number; rotation: number } | null = null
+  maze.inner.innerWall.gates.forEach((gate, gateIndex) => {
+    const rotation = distIn(gate.angle + ringAngle, ball, dir)
+    if (best === null || rotation < Math.abs(best.rotation)) {
+      best = { gateIndex, rotation: dir * rotation }
+    }
+  })
+  return best
+}
+
+const finish = (driver: Driver, releaseTick: number, phases: ReplayPhases, homeGate: number): ReplayResult => ({
   solved: true,
   durationMs: (driver.ticks - releaseTick) * TICK_MS,
   rotation: Math.abs(phases.drop) + Math.abs(phases.carry) + Math.abs(phases.home),
   phases: { drop: phases.drop, carry: phases.carry, home: phases.home },
   failure: null,
+  homeGate,
 })
-
-/** The shortest signed rotation from `from` to `to`. */
-const shortestAngle = (from: number, to: number): number => wrapToPi(to - from)

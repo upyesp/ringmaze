@@ -1,16 +1,22 @@
 import type { MazeModel, RingId } from './maze'
 import { wrapToPi } from '../session/geometry'
-import { HUB_POCKET_ANGLE, POCKET_ANGLE_DROP_ZONE } from './generator'
+import { BOTTOM_ANGLE, HUB_POCKET_ANGLE, POCKET_ANGLE_DROP_ZONE } from './generator'
 import { derivePars, type Pars } from './pars'
-import { replayRoute, type RoutePlan } from './simulate'
+import {
+  distIn,
+  replayRoute,
+  type ReplayFailure,
+  type ReplayResult,
+  type RoutePlan,
+} from './simulate'
 
 /**
  * The solver (spec: "Content pipeline — Solver"): searches over Gate
  * alignments for the Rotation-minimal route and validates every
  * candidate by headless simulation through the Session's physics. The
- * first validated candidate in rotation order is returned with its
- * Pars; a Maze for which no candidate validates has no route, and its
- * seed is discarded by the pipeline.
+ * validated candidate with the least executed rotation is returned with
+ * its Pars; a Maze for which no candidate validates has no route, and
+ * its seed is discarded by the pipeline.
  *
  * ## The route's shape
  *
@@ -24,18 +30,25 @@ import { replayRoute, type RoutePlan } from './simulate'
  *    Gate reaches the rim Pocket, releasing the held Ball inward through
  *    both middle walls. When a Gate already covers the Pocket at
  *    release, the drop happens on release with no rotation at all.
- * 4. **Carry** (post-release, optional): sweep the Inner Paddle around
- *    to the hub Pocket to collect the Ball and park it over Home. Both
- *    sweep directions are candidates. When the Ball happens to reach
- *    the hub Pocket without a carry, the carry is skipped.
- * 5. **Home alignment** (post-release): turn the Inner Ring so a home
- *    Gate arrives under the held Ball.
+ * 4. **Carry** (post-release, optional): the Inner Paddle sweeps the
+ *    Ball — which after a turned drop comes to rest at the bottom of the
+ *    Inner Ring — up into the hub Pocket's chute. Both sweep directions
+ *    are candidates; a Ball that seats itself needs no carry.
+ * 5. **Home alignment** (post-release): once the Ball rests against a
+ *    lip of the chute, a home Gate is turned under it, clockwise or
+ *    counter-clockwise.
  *
  * Candidates are enumerated over every combination of Entry Gate,
  * Transfer Gate, drop direction, carry direction (or skip) and home
- * Gate, ranked by their post-release rotation, and validated in order.
- * The returned route is therefore rotation-minimal among the candidates
- * searched: every cheaper candidate failed its headless validation.
+ * direction, each priced by its planned post-release rotation (an
+ * estimate from a Ball at the chute's apex), and validated in that
+ * order. Nothing is rejected on estimate alone. After the first success, every remaining candidate still
+ * planned cheaper than the best route's executed rotation is validated
+ * too, and the least executed rotation wins. The returned route is
+ * therefore rotation-minimal among the candidates searched, up to the
+ * planned-rotation estimates and the validation cap: every candidate
+ * planned cheaper either failed its headless validation or executed a
+ * longer route.
  */
 
 /** Which wall a route step's Gate sits in (ring-relative angles). */
@@ -53,9 +66,9 @@ export interface RouteStep {
   /** Signed rotation of the step's Ring, radians. */
   readonly rotation: number
   /**
-   * 'align' brings the named Gate to its working position. 'carry'
-   * positions the Ball in the hub Pocket for the named home Gate (what
-   * a Hint for this step shows).
+   * 'align' brings the named Gate to its working position. 'carry' is
+   * the Paddle's push of the Ball into the hub Pocket's chute, preparing
+   * the home Gate the step names.
    */
   readonly role: 'align' | 'carry'
 }
@@ -70,16 +83,17 @@ export interface Route {
 export interface Solution {
   readonly route: Route
   readonly pars: Pars
+  /** Candidate routes validated headlessly before this one was chosen. */
+  readonly validations: number
 }
 
 interface Candidate {
   readonly plan: RoutePlan
-  /** Post-release rotation if executed as planned, radians. */
+  /**
+   * Post-release rotation if the plan executes as planned, radians. An
+   * estimate: the driver stops each turn the moment the Ball responds.
+   */
   readonly postRotation: number
-  readonly entry: { gateIndex: number; rotation: number }
-  readonly transfer: { gateIndex: number; rotation: number }
-  readonly carry: { rotation: number } | null
-  readonly home: { gateIndex: number; rotation: number }
 }
 
 const TAU = Math.PI * 2
@@ -118,32 +132,33 @@ function firstArrival(
   return best
 }
 
-/** Signed sweep bringing the paddle to the hub Pocket in one direction.
- * The Ball always rests against the Paddle's counter-clockwise face (it
- * rolls downhill into it), so a clockwise push works directly, while a
- * counter-clockwise push must first lap the whole Ring to catch the Ball
- * from behind. */
+/**
+ * Signed sweep carrying a Ball that rests at the bottom of the Inner
+ * Ring up to the hub Pocket: the Paddle first reaches the Ball, then
+ * pushes it on to the chute. The driver stops when the Ball is seated,
+ * so this only prices and directs the carry.
+ */
 function carrySweep(paddleAbs: number, dir: 1 | -1): number {
-  const raw = wrapToPi(HUB_POCKET_ANGLE - paddleAbs)
-  return dir === 1 ? raw + TAU : raw <= 0 ? raw : raw - TAU
+  return dir * (distIn(paddleAbs, BOTTOM_ANGLE, dir) + Math.PI)
 }
 
-/** Cheapest home alignment from an Inner Ring angle. */
-function homeAlignment(
+/**
+ * Price the ending in one direction: the least rotation bringing a
+ * home Gate under a Ball resting at the chute's apex. An estimate only
+ * — the driver aims at the Ball's measured position.
+ */
+function homeEstimate(
   gates: MazeModel['inner']['innerWall']['gates'],
   innerAngle: number,
+  dir: 1 | -1,
 ): { gateIndex: number; rotation: number } {
   let best: { gateIndex: number; rotation: number } | null = null
-  for (let index = 0; index < gates.length; index++) {
-    const gate = gates[index]
-    if (gate === undefined) {
-      continue
+  gates.forEach((gate, gateIndex) => {
+    const rotation = distIn(gate.angle + innerAngle, HUB_POCKET_ANGLE, dir)
+    if (best === null || rotation < Math.abs(best.rotation)) {
+      best = { gateIndex, rotation: dir * rotation }
     }
-    const rotation = shortest(innerAngle, HUB_POCKET_ANGLE - gate.angle)
-    if (best === null || Math.abs(rotation) < Math.abs(best.rotation)) {
-      best = { gateIndex: index, rotation }
-    }
-  }
+  })
   if (best === null) {
     throw new Error('the solver needs at least one home Gate')
   }
@@ -151,14 +166,24 @@ function homeAlignment(
 }
 
 /** How many candidates may be validated before giving up on a Maze. */
-const MAX_VALIDATIONS = 48
+export const MAX_VALIDATIONS = 48
+
+/** One validated candidate, for diagnostics. */
+export interface SolveAttempt {
+  readonly plan: RoutePlan
+  /** Planned post-release rotation, radians. */
+  readonly postRotation: number
+  /** Executed post-release rotation when the candidate validated; null when it failed. */
+  readonly rotation: number | null
+  readonly failure: ReplayFailure | null
+}
 
 /** Optional diagnostics for a solve (used by the curation command). */
 export interface SolveOptions {
   /** Maximum validated candidates before giving up. */
   readonly maxValidations?: number
-  /** Called once per validated candidate with its rank and outcome. */
-  readonly trace?: (attempt: { readonly postRotation: number; readonly failure: string | null }) => void
+  /** Called once per validated candidate, in validation order. */
+  readonly trace?: (attempt: SolveAttempt) => void
 }
 
 /**
@@ -194,84 +219,82 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
       const paddleAbs = paddle.angle + transferRotation
       for (const dir of [1, -1] as const) {
         const drop = firstArrival(moat, entryRotation, dir)
-        for (const carryDir of [1, -1, 0] as const) {
-          const carry =
-            carryDir === 0 ? null : { rotation: carrySweep(paddleAbs, carryDir) }
+        for (const carryDir of [0, 1, -1] as const) {
+          const carry = carryDir === 0 ? null : { rotation: carrySweep(paddleAbs, carryDir) }
           const innerAfter = transferRotation + (carry?.rotation ?? 0)
-          const homeAlign = homeAlignment(home, innerAfter)
-          const postRotation =
-            Math.abs(drop.rotation) + Math.abs(carry?.rotation ?? 0) + Math.abs(homeAlign.rotation)
-          const plan: RoutePlan = {
-            entry: { gateIndex: g, rotation: entryRotation },
-            transfer: { gateIndex: t, rotation: transferRotation },
-            drop,
-            carry,
-            home: homeAlign,
-          }
-          const key = JSON.stringify(plan)
-          if (!seen.has(key)) {
-            seen.add(key)
-            candidates.push({
-              plan,
-              postRotation,
-              entry: plan.entry,
-              transfer: plan.transfer,
+          for (const homeDir of [1, -1] as const) {
+            const ending = homeEstimate(home, innerAfter, homeDir)
+            const plan: RoutePlan = {
+              entry: { gateIndex: g, rotation: entryRotation },
+              transfer: { gateIndex: t, rotation: transferRotation },
+              drop,
               carry,
-              home: homeAlign,
-            })
+              home: { dir: homeDir },
+            }
+            const key = JSON.stringify(plan)
+            if (!seen.has(key)) {
+              seen.add(key)
+              candidates.push({
+                plan,
+                postRotation:
+                  Math.abs(drop.rotation) +
+                  Math.abs(carry?.rotation ?? 0) +
+                  Math.abs(ending.rotation),
+              })
+            }
           }
         }
       }
     }
   }
 
-  // Rotation-minimal among the candidates searched: validate in order of
-  // post-release rotation; every cheaper candidate has failed validation
-  // when a route is returned.
+  // Validate in planned-rotation order. After the first success, only
+  // candidates still planned cheaper than the best executed rotation
+  // can improve on it; the least executed rotation wins.
   candidates.sort((a, b) => a.postRotation - b.postRotation)
+  let best: { plan: RoutePlan; replay: ReplayResult; homeGate: number } | null = null
   let validations = 0
   const maxValidations = options.maxValidations ?? MAX_VALIDATIONS
   for (const candidate of candidates) {
     if (validations >= maxValidations) {
       break
     }
+    if (best !== null && candidate.postRotation >= best.replay.rotation) {
+      break
+    }
     validations += 1
     const replay = replayRoute(maze, candidate.plan)
-    options.trace?.({ postRotation: candidate.postRotation, failure: replay.failure })
-    if (!replay.solved) {
-      continue
-    }
-    const steps: RouteStep[] = [
-      { ring: 'outer', wall: 'entry', gateIndex: candidate.entry.gateIndex, rotation: candidate.entry.rotation, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: candidate.transfer.gateIndex, rotation: candidate.transfer.rotation, role: 'align' },
-      {
-        ring: 'outer',
-        wall: 'moat',
-        gateIndex: candidate.plan.drop.gateIndex,
-        rotation: replay.phases.drop,
-        role: 'align',
-      },
-    ]
-    if (candidate.carry !== null) {
-      steps.push({
-        ring: 'inner',
-        wall: 'home',
-        gateIndex: candidate.home.gateIndex,
-        rotation: replay.phases.carry,
-        role: 'carry',
-      })
-    }
-    steps.push({
-      ring: 'inner',
-      wall: 'home',
-      gateIndex: candidate.home.gateIndex,
-      rotation: replay.phases.home,
-      role: 'align',
+    options.trace?.({
+      plan: candidate.plan,
+      postRotation: candidate.postRotation,
+      rotation: replay.solved ? replay.rotation : null,
+      failure: replay.failure,
     })
-    return {
-      route: { steps, rotation: replay.rotation },
-      pars: derivePars(replay.rotation, replay.durationMs),
+    if (
+      replay.solved &&
+      replay.homeGate !== null &&
+      (best === null || replay.rotation < best.replay.rotation)
+    ) {
+      best = { plan: candidate.plan, replay, homeGate: replay.homeGate }
     }
   }
-  return null
+  if (best === null) {
+    return null
+  }
+  const { plan, replay, homeGate } = best
+  const phases = replay.phases
+  const steps: RouteStep[] = [
+    { ring: 'outer', wall: 'entry', gateIndex: plan.entry.gateIndex, rotation: plan.entry.rotation, role: 'align' },
+    { ring: 'inner', wall: 'transfer', gateIndex: plan.transfer.gateIndex, rotation: plan.transfer.rotation, role: 'align' },
+    { ring: 'outer', wall: 'moat', gateIndex: plan.drop.gateIndex, rotation: phases.drop, role: 'align' },
+  ]
+  if (phases.carry !== 0) {
+    steps.push({ ring: 'inner', wall: 'home', gateIndex: homeGate, rotation: phases.carry, role: 'carry' })
+  }
+  steps.push({ ring: 'inner', wall: 'home', gateIndex: homeGate, rotation: phases.home, role: 'align' })
+  return {
+    route: { steps, rotation: replay.rotation },
+    pars: derivePars(replay.rotation, replay.durationMs),
+    validations,
+  }
 }

@@ -63,15 +63,15 @@ describe('the solver on the known hand-made Maze', () => {
     // Hand-derived minimum: the forced Entry Gate needs no rotation; the
     // Transfer Gate aligns pre-release (free); the wide moat Gate at 0
     // (halfAngle 0.3) sweeps 1.216 rad to the rim Pocket and drops the
-    // settled Ball straight into the hub Pocket's mouth — no carry — and
-    // the home Gate aligns with +0.692: 1.908 post-release radians. The
-    // still-cheaper candidates fail validation: the instant-drop
-    // skip-carry (0.692) drops the Ball mid-flight through a narrower
-    // Gate and it clips the Transfer Gate's edge; the skip-carry via the
-    // Gate at π/3 (1.908 - no, that one IS this route's drop) leaves the
-    // Ball on the Inner Paddle instead of the hub Pocket.
-    expect(route.rotation).toBeGreaterThan(1.85)
-    expect(route.rotation).toBeLessThan(1.95)
+    // settled Ball straight into the hub Pocket's chute — no carry. There
+    // it comes to rest against the chute's clockwise lip (the apex is
+    // unstable: the Ball slides to whichever lip it lands nearer), so the
+    // home Gate is turned 0.923 rad clockwise to sit under it:
+    // 2.139 post-release radians. The still-cheaper candidate fails
+    // validation: the instant-drop skip-carry (0.692) drops the Ball
+    // mid-flight through a narrower Gate and it clips the Transfer Gate's
+    // edge.
+    expect(route.rotation).toBeCloseTo(2.1385, 4)
     // Route shape: entry (pre-release), Transfer (pre-release), then the
     // post-release steps ending at Home, with no carry step.
     expect(route.steps[0]?.wall).toBe('entry')
@@ -85,7 +85,7 @@ describe('the solver on the known hand-made Maze', () => {
     expect(route.steps[0]?.rotation).toBe(0)
     expect(route.steps[2]?.gateIndex).toBe(1)
     expect(route.steps[2]?.rotation).toBeCloseTo(-1.2159, 3)
-    expect(route.steps[3]?.rotation).toBeCloseTo(0.6922, 3)
+    expect(route.steps[3]?.rotation).toBeCloseTo(0.9227, 4)
   })
 
   it('produces a route a blind executor can follow to Home', () => {

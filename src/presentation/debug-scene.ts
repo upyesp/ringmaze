@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import type { MazeModel, RingId } from '../content/maze'
 import { polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
+import type { RingMazeApp } from '../session/app'
 import type { GameSession } from '../session/game-session'
 import type { SessionSnapshot } from '../session/snapshot'
 import { STAGE_WIDTH } from '../session/stage'
@@ -34,17 +35,22 @@ const STAR_COLOR_EARNED = '#fbbf24'
  * stage units. Top-left corner: outside the rim, so it can never be
  * mistaken for play-area input; the hit rect is generous for a thumb. */
 const BACK_RECT = { x: 0, y: 0, width: 150, height: 64 }
-/** The results summary's Replay button (spec: "Results — Replay"),
- * centred under the summary text. */
-const REPLAY_RECT = { x: STAGE_WIDTH / 2 - 110, y: 726, width: 220, height: 64 }
+/** The results summary's three buttons (spec: "Results — Next, Replay
+ * and Gallery"), one row under the summary text. Next sits first: the
+ * common path after a solve. Gallery hides while no next Maze exists. */
+const NEXT_RECT = { x: 40, y: 726, width: 150, height: 64 }
+const REPLAY_RECT = { x: 206, y: 726, width: 150, height: 64 }
+const GALLERY_RECT = { x: 372, y: 726, width: 150, height: 64 }
 /**
- * Debug scene: draws the hand-made Maze (arc walls with Gates, Paddles,
+ * Debug scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
  * Session's snapshot. It holds no rules: it forwards pointer events to the
- * Session in stage coordinates and redraws from the snapshot every frame.
+ * Session in stage coordinates and redraws from the snapshot every frame;
+ * the gallery's screens and the results' navigation are the app's — this
+ * scene only calls it (back → Gallery, Next → the following Maze).
  */
 export class DebugScene extends Phaser.Scene {
-  readonly #session: GameSession
+  readonly #app: RingMazeApp
   #graphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
   #timerText: Phaser.GameObjects.Text | undefined
@@ -54,18 +60,23 @@ export class DebugScene extends Phaser.Scene {
   #resultTitleText: Phaser.GameObjects.Text | undefined
   #resultDetailText: Phaser.GameObjects.Text | undefined
   #resultBestText: Phaser.GameObjects.Text | undefined
+  #nextText: Phaser.GameObjects.Text | undefined
   #replayText: Phaser.GameObjects.Text | undefined
+  #galleryText: Phaser.GameObjects.Text | undefined
   #failText: Phaser.GameObjects.Text | undefined
   /** The scene time (ms) the Attempt was seen solving: the Stars
    * animation's start. Null while no solve is on screen. */
   #solvedAtMs: number | null = null
+  /** The Attempt this scene last drew: a new one resets the animation
+   * clock (Next and Replay open fresh Attempts). */
+  #drawnSession: GameSession | null = null
   /** True between a pointer-down on a HUD button and its pointer-up: the
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
 
-  constructor(session: GameSession) {
+  constructor(app: RingMazeApp) {
     super('debug')
-    this.#session = session
+    this.#app = app
   }
 
   create(): void {
@@ -104,6 +115,12 @@ export class DebugScene extends Phaser.Scene {
     this.#replayText = this.add
       .text(REPLAY_RECT.x + REPLAY_RECT.width / 2, REPLAY_RECT.y + 14, 'Replay', textStyle)
       .setOrigin(0.5, 0)
+    this.#nextText = this.add
+      .text(NEXT_RECT.x + NEXT_RECT.width / 2, NEXT_RECT.y + 14, 'Next', textStyle)
+      .setOrigin(0.5, 0)
+    this.#galleryText = this.add
+      .text(GALLERY_RECT.x + GALLERY_RECT.width / 2, GALLERY_RECT.y + 14, 'Gallery', textStyle)
+      .setOrigin(0.5, 0)
     this.#failText = this.add
       .text(STAGE_WIDTH / 2, 640, '', {
         fontFamily: 'system-ui, sans-serif',
@@ -115,29 +132,35 @@ export class DebugScene extends Phaser.Scene {
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer) => {
+        const session = this.#app.session
+        if (session === null) {
+          return
+        }
         const sample = this.#sample(pointer)
         const button = this.#buttonAt(sample.x, sample.y)
         if (button !== null) {
-          // The HUD button owns this gesture: abandon (or replay) on the
+          // The HUD button owns this gesture: navigate (or replay) on the
           // press and keep the Maze from reading the drag.
           this.#buttonPointerActive = true
-          if (button === 'back') {
-            this.#session.abandon()
+          if (button === 'back' || button === 'gallery') {
+            this.#app.toGallery()
+          } else if (button === 'next') {
+            this.#app.next()
           } else {
-            this.#session.restart()
+            session.restart()
           }
           return
         }
-        this.#session.pointerDown(sample)
+        session.pointerDown(sample)
       },
     )
     this.input.on(
       Phaser.Input.Events.POINTER_MOVE,
       (pointer: Phaser.Input.Pointer) => {
-        if (this.#buttonPointerActive) {
+        if (this.#buttonPointerActive || this.#app.session === null) {
           return
         }
-        this.#session.pointerMove(this.#sample(pointer))
+        this.#app.session!.pointerMove(this.#sample(pointer))
       },
     )
     this.input.on(
@@ -145,31 +168,53 @@ export class DebugScene extends Phaser.Scene {
       (pointer: Phaser.Input.Pointer) => {
         const wasButton = this.#buttonPointerActive
         this.#buttonPointerActive = false
-        if (wasButton) {
+        const session = this.#app.session
+        if (wasButton || session === null) {
           return
         }
-        this.#session.pointerUp(this.#sample(pointer))
+        session.pointerUp(this.#sample(pointer))
       },
     )
   }
 
-  /** 'back' or 'replay' when the point sits in a live button's hit rect. */
-  #buttonAt(x: number, y: number): 'back' | 'replay' | null {
+  /** A live button at the point, if any: 'back', or one of the results' three. */
+  #buttonAt(x: number, y: number): 'back' | 'next' | 'replay' | 'gallery' | null {
     const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
       x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
     if (inRect(BACK_RECT)) {
       return 'back'
     }
-    const snapshot = this.#session.snapshot
-    if (snapshot.phase === 'results' && snapshot.result === 'solved' && inRect(REPLAY_RECT)) {
+    const snapshot = this.#app.session?.snapshot
+    if (snapshot?.phase !== 'results' || snapshot.result !== 'solved') {
+      return null
+    }
+    if (inRect(NEXT_RECT) && this.#app.nextIndex() !== null) {
+      return 'next'
+    }
+    if (inRect(REPLAY_RECT)) {
       return 'replay'
+    }
+    if (inRect(GALLERY_RECT)) {
+      return 'gallery'
     }
     return null
   }
 
   override update(time: number, deltaMs: number): void {
-    this.#session.tick(deltaMs)
-    const snapshot = this.#session.snapshot
+    const session = this.#app.session
+    if (session !== this.#drawnSession) {
+      // A fresh Attempt (opened, Next-ed or replayed): its solve, if any,
+      // animates from zero.
+      this.#drawnSession = session
+      this.#solvedAtMs = null
+    }
+    if (session === null) {
+      // The Gallery is showing (the DOM screen covers the canvas).
+      this.#graphics?.clear()
+      return
+    }
+    session.tick(deltaMs)
+    const snapshot = session.snapshot
     // The Stars animation starts the moment a solve appears on screen.
     if (snapshot.phase === 'results' && snapshot.result === 'solved') {
       this.#solvedAtMs ??= time
@@ -245,9 +290,15 @@ export class DebugScene extends Phaser.Scene {
     this.#resultDetailText?.setVisible(solved)
     this.#resultBestText?.setVisible(solved)
     this.#replayText?.setVisible(solved)
+    this.#galleryText?.setVisible(solved)
+    this.#nextText?.setVisible(solved && this.#app.nextIndex() !== null)
     this.#failText?.setVisible(failed)
     if (solved) {
       this.#drawButton(this.#replayText, REPLAY_RECT)
+      this.#drawButton(this.#galleryText, GALLERY_RECT)
+      if (this.#app.nextIndex() !== null) {
+        this.#drawButton(this.#nextText, NEXT_RECT)
+      }
       // The Stars, revealed one by one (a replay of the reveal resets the
       // animation clock, so a fresh solve always animates from zero).
       const stars = snapshot.stars ?? 0

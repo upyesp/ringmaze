@@ -7,10 +7,11 @@ import type { Tier } from './tiers'
 /**
  * The played content (spec: "Content pipeline — Curation"): the curated
  * list, checked in as content data, regenerated at runtime from its
- * seeds. This ticket ships the first three curated Mazes of each Tier
- * (nine in all) — enough real Mazes to play end to end ahead of the full
- * thirty; extending the list is a data change produced by
- * `pnpm curation`, never a hand edit.
+ * seeds. This ticket ships the full ten curated Warm-Up Mazes and the
+ * first three of each other Tier (sixteen in all) — enough real Mazes to
+ * move between several, ahead of the full thirty; the complete list (with
+ * its Tier sections, numbering and celebration) is the gallery-content
+ * ticket's data change, produced by `pnpm curation`, never a hand edit.
  *
  * The pars below are the pipeline's verified output for generator
  * version {@link GENERATOR_VERSION} (a content test pins each entry
@@ -27,16 +28,23 @@ export interface PlayedMaze {
 
 /** The played seeds per Tier, in order (Maze numbering is positional). */
 const PLAYED_SEEDS: readonly { readonly tier: Tier; readonly seeds: readonly string[] }[] = [
-  { tier: 'warm-up', seeds: ['quiet-harbour', 'bramble', 'aldford'] },
+  { tier: 'warm-up', seeds: ['quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt', 'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern'] },
   { tier: 'traps', seeds: ['bramble', 'aldford', 't-1000'] },
   { tier: 'against-the-clock', seeds: ['bramble', 'paprika', 'zephyr-42'] },
 ]
 
-/** The checked-in pars for a seed, as produced by `pnpm curation --count 3`. */
+/** The checked-in pars for a seed, as produced by `pnpm curation`. */
 const CURATED_PARS: ReadonlyMap<string, { rotationPar: number; solveTimeParMs: number }> = new Map([
   ['warm-up:quiet-harbour', { rotationPar: 4.376578540111044, solveTimeParMs: 4331.666666666667 }],
   ['warm-up:bramble', { rotationPar: 5.6637490986850345, solveTimeParMs: 5405 }],
   ['warm-up:aldford', { rotationPar: 5.01839084401755, solveTimeParMs: 5002.5 }],
+  ['warm-up:t-1000', { rotationPar: 6.339845198214446, solveTimeParMs: 6689.166666666666 }],
+  ['warm-up:9-volt', { rotationPar: 4.188869327416575, solveTimeParMs: 4331.666666666667 }],
+  ['warm-up:paprika', { rotationPar: 4.5035476159671335, solveTimeParMs: 4580.833333333333 }],
+  ['warm-up:zephyr-42', { rotationPar: 5.5857310058419705, solveTimeParMs: 5117.5 }],
+  ['warm-up:sassafras', { rotationPar: 6.205279020602305, solveTimeParMs: 6190.833333333334 }],
+  ['warm-up:mistral', { rotationPar: 5.230571498148824, solveTimeParMs: 5711.666666666667 }],
+  ['warm-up:lantern', { rotationPar: 4.524172891776114, solveTimeParMs: 3660.833333333333 }],
   ['traps:bramble', { rotationPar: 5.032391847893321, solveTimeParMs: 5309.166666666667 }],
   ['traps:aldford', { rotationPar: 1.516356957397761, solveTimeParMs: 2127.5 }],
   ['traps:t-1000', { rotationPar: 2.0206597677743936, solveTimeParMs: 2951.666666666667 }],

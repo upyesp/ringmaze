@@ -1,0 +1,131 @@
+import type { PlayedMaze } from '../content/played-mazes'
+import { galleryCards, isUnlocked, lifetimeStars, type GalleryCard, type LifetimeTotal } from './gallery'
+import { GameSession } from './game-session'
+import { mazeStorageKey, type ProgressStore } from './progress'
+import type { Phase } from './snapshot'
+
+/**
+ * The headless app around the Gallery (spec: "Attempt rules — Phases:
+ * Gallery, Ready, Running, Results"): the Session layer's home screen and
+ * progression flow. It owns which Maze is open and hands Attempts out as
+ * scored {@link GameSession}s; the gallery's DOM screen, the results
+ * buttons and the maze screens render its state and never decide a rule.
+ *
+ * Navigation rules live here so every surface gets them: a locked Maze
+ * cannot be opened; Next is the following Maze (across Tier boundaries);
+ * returning to the Gallery abandons the Attempt, saving nothing (the
+ * spec's back-button rule). The Phase union's 'gallery' literal is this
+ * state: {@link RingMazeApp.phase} reads 'gallery' while no Attempt is
+ * open, and the open Attempt's phase otherwise.
+ */
+export class RingMazeApp {
+  readonly #mazes: readonly PlayedMaze[]
+  readonly #progress: ProgressStore
+  #session: GameSession | null = null
+  #openIndex: number | null = null
+  /** Fired after every navigation so the presentation can sync its screens. */
+  onChange: (() => void) | null = null
+
+  /**
+   * @param mazes the played set in progression order (content data)
+   * @param progress the device's progress store — the same store the
+   * opened Attempts record bests into, and the one the unlock rule reads
+   */
+  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore) {
+    this.#mazes = mazes
+    this.#progress = progress
+  }
+
+  /** 'gallery' while no Attempt is open; the open Attempt's phase otherwise. */
+  get phase(): Phase {
+    return this.#session === null ? 'gallery' : this.#session.snapshot.phase
+  }
+
+  /** The open Attempt, or null at the Gallery. */
+  get session(): GameSession | null {
+    return this.#session
+  }
+
+  /** The open Maze's position in the played set, or null at the Gallery. */
+  get openIndex(): number | null {
+    return this.#openIndex
+  }
+
+  /** The gallery's cards (unlock state and bests included), in order. */
+  cards(): GalleryCard[] {
+    return galleryCards(this.#progress, this.#mazes)
+  }
+
+  /** The header's lifetime total over the loaded set. */
+  lifetime(): LifetimeTotal {
+    return lifetimeStars(this.#progress, this.#mazes)
+  }
+
+  /**
+   * The results screen's Next target: the Maze after the open one —
+   * across Tier boundaries, the played set being one progression — or
+   * null when the open Maze is the last loaded.
+   */
+  nextIndex(): number | null {
+    if (this.#openIndex === null) {
+      return null
+    }
+    const next = this.#openIndex + 1
+    return next < this.#mazes.length ? next : null
+  }
+
+  /**
+   * Open a Maze from the Gallery (or, via {@link next}, from the results
+   * screen). A locked Maze refuses: the sequential unlock rule is the
+   * single gate here, so no surface can bypass it. The opened Attempt is
+   * scored — the Maze's checked-in pars, bests recorded into the store
+   * under its Tier:Seed key.
+   */
+  openMaze(index: number): boolean {
+    if (!isUnlocked(this.#progress, this.#mazes, index)) {
+      return false
+    }
+    const played = this.#mazes[index]!
+    this.#session = new GameSession(played.maze, {
+      pars: played.curated.pars,
+      // The Timer, when the Maze's Tier has one: the curated entry's
+      // timerMs, derived once by timerFor (one source of truth).
+      timerMs: played.curated.timerMs,
+      progress: this.#progress,
+      mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
+    })
+    this.#openIndex = index
+    this.#emitChange()
+    return true
+  }
+
+  /**
+   * The results screen's Next: open the following Maze. Refused while it
+   * is still locked (the current Attempt has not solved) or past the end
+   * of the loaded set.
+   */
+  next(): boolean {
+    const target = this.nextIndex()
+    return target !== null && this.openMaze(target)
+  }
+
+  /**
+   * Back to the Gallery: the Attempt is abandoned — the session is
+   * dropped, nothing is saved (spec: "The back button abandons the
+   * Attempt and returns to the Gallery; nothing about it is saved"). A
+   * solved Attempt's bests are already in the store: they were recorded
+   * at the solve, not at the exit.
+   */
+  toGallery(): void {
+    if (this.#session === null) {
+      return
+    }
+    this.#session = null
+    this.#openIndex = null
+    this.#emitChange()
+  }
+
+  #emitChange(): void {
+    this.onChange?.()
+  }
+}

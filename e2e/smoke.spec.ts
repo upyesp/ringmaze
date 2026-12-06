@@ -260,5 +260,8 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   expect(after.starPace).toBeGreaterThanOrEqual(1)
   expect(after.starPace).toBeLessThanOrEqual(3)
   expect(after.stars).toBeNull()
+  // The played Maze is a Warm-Up one: its Tier has no Timer, so no
+  // countdown exists anywhere end to end (content → Session → HUD).
+  expect(after.timerRemainingMs).toBeNull()
   expect(consoleErrors).toEqual([])
 })

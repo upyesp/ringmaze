@@ -31,6 +31,9 @@ export function createGame(parent: HTMLElement): Phaser.Game {
   const progress = new ProgressStore(createBrowserProgressAdapter())
   const session = new GameSession(played.maze, {
     pars: played.curated.pars,
+    // The Timer, when the Maze's Tier has one: the curated entry's
+    // timerMs, derived once by timerFor (one source of truth).
+    timerMs: played.curated.timerMs,
     progress,
     mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
   })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   InMemoryProgressAdapter,
-  PROGRESS_FLAG_COACH_SEEN,
   PROGRESS_STORAGE_KEY,
   PROGRESS_STORAGE_VERSION,
   ProgressStore,
@@ -69,13 +68,15 @@ describe('recording a solve', () => {
     store.recordSolve(key, 3, 4210)
     expect(store.bestStars(key)).toBe(3)
     expect(store.bestSolveTimeMs(key)).toBe(4210)
-    // The payload on the adapter is the versioned shape.
+    // The payload on the adapter is the versioned shape. coachSeen is
+    // the one-time coach flag (ticket #15), defaulted false like
+    // hintConfirmed so pre-flag payloads still read.
     expect(storedPayload(adapter)).toEqual({
       version: 1,
       bestStars: { 'warm-up:quiet-harbour': 3 },
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
       hintConfirmed: false,
-      flags: {},
+      coachSeen: false,
     })
   })
 
@@ -202,30 +203,56 @@ describe('the first-Hint confirmation', () => {
   })
 })
 
-describe('the device flags bag', () => {
-  it('reads unset flags as false, and records one durably', () => {
+describe('the coach-seen flag (ticket #15)', () => {
+  it('is unset on a fresh device, until the coach completes', () => {
     const adapter = new InMemoryProgressAdapter()
     const store = new ProgressStore(adapter)
-    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
-    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
-    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(true)
-    // A reload reads the flag back.
-    expect(new ProgressStore(adapter).hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(true)
+    expect(store.coachSeen()).toBe(false)
+    store.recordCoachSeen()
+    expect(store.coachSeen()).toBe(true)
+    expect(storedPayload(adapter)).toMatchObject({ version: 1, coachSeen: true })
   })
 
-  it('drops implausible flag entries instead of crashing', () => {
-    const raw = JSON.stringify({
-      version: 1,
-      bestStars: {},
-      bestSolveTimeMs: {},
-      hintConfirmed: false,
-      flags: { [PROGRESS_FLAG_COACH_SEEN]: 'yes', junk: 42 },
-    })
-    expect(new ProgressStore(seededAdapter(raw)).hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+  it('survives a reload: the coach never returns after it is recorded', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    store.recordCoachSeen()
+    expect(new ProgressStore(adapter).coachSeen()).toBe(true)
   })
 
-  it('names the coach-seen seam for the coach ticket (#15)', () => {
-    expect(PROGRESS_FLAG_COACH_SEEN).toBe('coach-seen')
+  it('is independent of the Hint confirmation and the Bests', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    store.recordHintConfirmation()
+    store.recordCoachSeen()
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 4000)
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.coachSeen()).toBe(true)
+    expect(reloaded.hintConfirmationNeeded()).toBe(false)
+    expect(reloaded.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(2)
+  })
+
+  it('reads as unset from a payload that predates the flag', () => {
+    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const store = new ProgressStore(
+      seededAdapter(JSON.stringify({ version: 1, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
+    )
+    expect(store.coachSeen()).toBe(false)
+    // The Bests ride along untouched.
+    expect(store.bestStars(key)).toBe(2)
+  })
+
+  it('reads as unset when stored data is unknown or corrupt', () => {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 1 })]) {
+      const store = new ProgressStore(seededAdapter(raw))
+      expect(store.coachSeen(), String(raw)).toBe(false)
+    }
+  })
+
+  it('keeps its in-memory flag when a write fails, without crashing', () => {
+    const store = new ProgressStore(throwingAdapter('write'))
+    store.recordCoachSeen()
+    expect(store.coachSeen()).toBe(true)
   })
 })
 
@@ -240,12 +267,12 @@ describe('resetting progress', () => {
     expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
   })
 
-  it('clears the device flags (the coach flag among them), keeps the Hint acknowledgement', () => {
+  it('clears the coach flag, keeps the Hint acknowledgement', () => {
     const store = new ProgressStore(new InMemoryProgressAdapter())
     store.recordHintConfirmation()
-    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
+    store.recordCoachSeen()
     store.resetProgress()
-    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+    expect(store.coachSeen()).toBe(false)
     // A once-acknowledged cost stays acknowledged: a preference, not progress.
     expect(store.hintConfirmationNeeded()).toBe(false)
   })
@@ -255,11 +282,11 @@ describe('resetting progress', () => {
     const key = mazeStorageKey('warm-up', 'quiet-harbour')
     const store = new ProgressStore(adapter)
     store.recordSolve(key, 3, 4000)
-    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
+    store.recordCoachSeen()
     store.resetProgress()
     const reloaded = new ProgressStore(adapter)
     expect(reloaded.bestStars(key)).toBeNull()
-    expect(reloaded.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+    expect(reloaded.coachSeen()).toBe(false)
   })
 
   it('keeps theme and sound structurally: it never touches the preferences key', () => {

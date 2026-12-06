@@ -273,6 +273,9 @@ export class DebugScene extends Phaser.Scene {
           return
         }
         session.pointerDown(sample)
+        // The first-run coach watches the same gestures the Session gets
+        // (ticket #15): its steps complete through real interaction.
+        this.#app.coach?.pointerDown(sample)
       },
     )
     this.input.on(
@@ -294,6 +297,9 @@ export class DebugScene extends Phaser.Scene {
           return
         }
         session.pointerUp(this.#sample(pointer))
+        // The coach classifies the completed gesture alongside the
+        // Session, with the same tap-versus-drag rule.
+        this.#app.coach?.pointerUp(this.#sample(pointer))
       },
     )
   }
@@ -511,7 +517,7 @@ export class DebugScene extends Phaser.Scene {
       // The fail animation: a red pulse for the second the Session gives
       // before the same Maze restarts from the Spout. Reduced motion
       // keeps the banner steady — the red text itself is the feedback,
-      // its oscillation is the non-essential part (ADR 0009).
+      // its oscillation is the non-essential part (ADR 0010).
       const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }

@@ -7,7 +7,7 @@ import type { ThemeChoice } from '../session/preferences'
  * palette applied on top"). One module, one source of truth: the DOM
  * applier writes these values out as CSS variables and the Phaser scene
  * reads the same object, so a theme switch restyles everything without a
- * reload and the two renderers can never drift apart (ADR 0009).
+ * reload and the two renderers can never drift apart (ADR 0010).
  *
  * Every value is a hand-picked literal, checked against WCAG AA by
  * tests/palette.test.ts's independent contrast arithmetic — never tune a

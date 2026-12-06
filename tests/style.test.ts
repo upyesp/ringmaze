@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * Presence pins for the phone-surfaces CSS (ticket #15). The behaviour
+ * is pinned where it can be observed for real — the smoke check reads
+ * computed styles and emulates the reduced-motion preference — and the
+ * ticket asks for a test that pins the CSS itself, so here each concern
+ * is asserted present, per surface, in src/style.css.
+ */
+const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+
+describe('the phone-surfaces CSS', () => {
+  it('carries safe-area insets on every full-screen surface, stage included', () => {
+    // The rule block for a top-level selector (brace-counted, so nested
+    // @media inside it cannot confuse the slice).
+    const blockOf = (selector: string): string => {
+      const start = css.indexOf(`${selector} {`)
+      expect(start, selector).toBeGreaterThanOrEqual(0)
+      let depth = 0
+      for (let i = start; i < css.length; i++) {
+        if (css[i] === '{') {
+          depth++
+        } else if (css[i] === '}') {
+          depth--
+          if (depth === 0) {
+            return css.slice(start, i + 1)
+          }
+        }
+      }
+      return css.slice(start)
+    }
+    const has = (block: string, side: string): boolean =>
+      block.includes(`env(safe-area-inset-${side})`)
+
+    // The stage: its container above Phaser's parent insets on every
+    // side, so the canvas — and the HUD drawn inside it — stays clear
+    // of the notch in any orientation.
+    const stage = blockOf('main')
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      expect(has(stage, side), `stage inset ${side}`).toBe(true)
+    }
+    // The gallery and the rotate prompt are full screens: every side.
+    for (const selector of ['#gallery', '#rotate']) {
+      const block = blockOf(selector)
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        expect(has(block, side), `${selector} inset ${side}`).toBe(true)
+      }
+    }
+    // The coach is a bottom-anchored overlay: the home-indicator side
+    // and the landscape notch's sides.
+    const coach = blockOf('#coach')
+    for (const side of ['right', 'bottom', 'left']) {
+      expect(has(coach, side), `coach inset ${side}`).toBe(true)
+    }
+  })
+
+  it('suppresses double-tap zoom and scroll gestures on the play surfaces', () => {
+    // The canvas (the play surface) and the rotate overlay (which
+    // replaces it) declare touch-action: none.
+    const touchNone = css.match(/touch-action:\s*none/g) ?? []
+    expect(touchNone.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('suppresses text selection on the play surfaces', () => {
+    // body plus the canvas and both overlays; the -webkit- prefix rides
+    // with each for the iOS engines.
+    const selectNone = css.match(/user-select:\s*none/g) ?? []
+    expect(selectNone.length).toBeGreaterThanOrEqual(4)
+    expect((css.match(/-webkit-user-select:\s*none/g) ?? []).length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('kills overscroll, so the page never pull-to-refreshes', () => {
+    expect(css).toMatch(/overscroll-behavior:\s*none/)
+  })
+
+  it('animates the coach only without the reduced-motion preference', () => {
+    // The coach bob is non-essential animation: it must exist ONLY
+    // inside the no-preference media query. Everything outside the
+    // guard is inert for a reduced-motion player, declaratively.
+    const guard = '@media (prefers-reduced-motion: no-preference)'
+    const start = css.indexOf(guard)
+    expect(start, 'the no-preference guard must exist').toBeGreaterThanOrEqual(0)
+    // Brace-count the guard's block.
+    let depth = 0
+    let end = -1
+    for (let i = start + guard.length; i < css.length; i++) {
+      if (css[i] === '{') {
+        depth++
+      } else if (css[i] === '}') {
+        depth--
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    expect(end).toBeGreaterThan(start)
+    const guarded = css.slice(start, end + 1)
+    expect(guarded).toMatch(/\.coach-prompt/)
+    expect(guarded).toMatch(/animation:\s*coach-bob/)
+    // And the animation appears nowhere outside the guard.
+    expect(css.slice(0, start) + css.slice(end + 1)).not.toMatch(/coach-bob/)
+  })
+})

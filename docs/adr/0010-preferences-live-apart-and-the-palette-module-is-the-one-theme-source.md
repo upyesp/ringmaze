@@ -10,8 +10,10 @@ of the progress payload. Resetting progress therefore keeps theme and sound
 remember and nothing to forget. Within the progress payload itself, reset
 clears the Bests and a dedicated device-flags bag wholesale, while the
 first-Hint acknowledgement (a preference by the same reasoning as #10's)
-stays. The coach flag (#15) lives in that bag at `PROGRESS_FLAG_COACH_SEEN`,
-so a future "seen once" acknowledgement is wiped by reset automatically.
+stays. The coach flag (ticket #15's `coachSeen` payload field, which
+landed while #13 was in flight) is cleared by the same `resetProgress()`
+alongside the Bests: reset names exactly what it clears — the Bests and
+the coach flag — and never the preferences.
 
 **The palette module is the single source of truth.** `src/presentation/palette.ts`
 defines Light and Dark as named colours plus each Tier's accent, and the
@@ -54,11 +56,12 @@ never mistaken for a Hint highlight.
 
 ## Consequences
 
-- `PROGRESS_STORAGE_VERSION` stays 1: the flags bag and the Hint
-  acknowledgement are optional-and-defaulted fields, so older readers of the
+- `PROGRESS_STORAGE_VERSION` stays 1: the Hint acknowledgement and the
+  coach flag are optional-and-defaulted fields, so older readers of the
   same version tolerate payloads without them.
 - A new preference is a `PreferencesStore` field, not a progress payload
-  field; a new "seen once" acknowledgement is a flag in the bag.
+  field; a new "seen once" acknowledgement joins `resetProgress()`'s
+  explicit clear-list, in the progress payload.
 - Any new scene colour goes into the palette (both themes), or the contrast
   test cannot vouch for it.
 - The DOM surface the theme touches is injected (`ThemeDom`), like the storage

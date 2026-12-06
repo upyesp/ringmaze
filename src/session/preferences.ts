@@ -3,7 +3,7 @@ import type { ProgressAdapter } from './progress'
 /**
  * Device persistence for preferences (spec: "stored on the device", the
  * theme/sound half). Deliberately a separate versioned namespace from the
- * progress payload (ADR 0009): resetting progress wipes Mazes' results and
+ * progress payload (ADR 0010): resetting progress wipes Mazes' results and
  * device flags while keeping theme and sound — different keys make that
  * keep-set structural, not a rule to remember. The same adapter seam as
  * progress is reused, so tests use the in-memory adapter and the browser

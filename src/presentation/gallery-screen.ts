@@ -128,7 +128,7 @@ export interface GalleryScreen {
  * button; locked Mazes are disabled, dimmed and lock-marked, so they
  * cannot be opened (spec: "Locked Mazes are dimmed with a lock and
  * cannot be opened") — `disabled` rather than `aria-disabled`, so the
- * browser itself refuses activation and announces the state (ADR 0009).
+ * browser itself refuses activation and announces the state (ADR 0010).
  * The header holds the lifetime total and the settings button.
  */
 export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryDeps): GalleryScreen {

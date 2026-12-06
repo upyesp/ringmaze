@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { RingMazeApp } from './session/app'
 import { playedMazes } from './content/played-mazes'
+import { mountCoach } from './presentation/coach-screen'
 import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
@@ -36,11 +37,11 @@ declare global {
   }
 }
 
-export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phaser.Game {
+export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachRoot: HTMLElement): Phaser.Game {
   // The gallery is the home screen (ticket #9): the app owns Maze choice
   // and progression; device progress flows through the browser adapter.
   // Preferences (theme, sound) ride the same adapter under their own
-  // versioned key (ADR 0009), and the theme controller applies the
+  // versioned key (ADR 0010), and the theme controller applies the
   // palette to the DOM and the scene before anything renders.
   const adapter = createBrowserProgressAdapter()
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter))
@@ -50,6 +51,7 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phase
     resetProgress: () => app.resetProgress(),
   })
   const gallery = mountGallery(galleryRoot, app, { settings })
+  const coach = mountCoach(coachRoot, app)
   const sync = (): void => {
     const atGallery = app.phase === 'gallery'
     galleryRoot.hidden = !atGallery
@@ -58,6 +60,9 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement): Phase
       // otherwise outlive the screen that opened it).
       settings.close()
     }
+    // The coach prompts ride the same change signal (ticket #15): a step
+    // change (or the flag landing) re-renders the overlay.
+    coach.refresh()
     // Returning home re-reads bests and unlocks: new Stars may have landed.
     gallery.refresh()
   }

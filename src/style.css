@@ -6,11 +6,44 @@
   padding: 0;
 }
 
+/*
+ * The theme variables are written here only as no-JS / first-paint
+ * fallbacks (the Dark shell): the theme controller overwrites them with
+ * the active palette's values at boot and on every change (ADR 0009 —
+ * the palette module is the single source of truth, never this sheet).
+ */
 :root {
   --bg: #0b1317;
+  --surface: #101d23;
+  --border: #22343c;
   --text: #dfe7ea;
   --muted: #8fa3a8;
   --accent: #2dd4bf;
+  --fail: #ef4444;
+  --star: #fbbf24;
+  --hint: #c084fc;
+  --wall: #526d78;
+  --paddle: #7dd3fc;
+  --pocket: #fbbf24;
+  --trap: #ef4444;
+  --home: #22c55e;
+  --tier-warm-up: #4ade80;
+  --tier-traps: #fb923c;
+  --tier-against-the-clock: #60a5fa;
+}
+
+/* A Tier section carries its accent; every card inside inherits it
+   (spec: "each Tier has its own accent palette within each theme"). */
+.tier-section[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+.tier-section[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+.tier-section[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
 }
 
 html,
@@ -95,7 +128,7 @@ h1 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .gallery-total {
@@ -105,13 +138,43 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* The settings entry in the gallery header: a real button, like every
+   control (spec: "buttons are real DOM buttons"). */
+.settings-button {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tier-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.tier-name {
+  color: var(--tier-accent, var(--accent));
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
 .maze-list {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
   width: 100%;
-  max-width: 760px;
   padding-bottom: 8px;
 }
 
@@ -122,8 +185,9 @@ h1 {
   gap: 6px;
   width: 100%;
   padding: 12px 10px;
-  background: #101d23;
-  border: 1px solid #22343c;
+  background: var(--surface);
+  /* The Tier accent tints the card's edge; the fill keeps the surface. */
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
   border-radius: 14px;
   color: var(--text);
   font: inherit;
@@ -137,7 +201,8 @@ h1 {
 }
 
 .maze-card:disabled {
-  /* Locked Mazes are dimmed and cannot be opened. */
+  /* Locked Mazes are dimmed and cannot be opened (ADR 0009: disabled,
+     not aria-disabled — the browser refuses and announces the state). */
   opacity: 0.45;
   cursor: default;
 }
@@ -152,53 +217,57 @@ h1 {
   height: auto;
 }
 
+/* The previews draw the Maze from the same named colours the scene uses:
+   the theme controller's variables, so previews restyle live. */
 .maze-preview .wall {
   fill: none;
-  stroke: #9fb3ba;
+  stroke: var(--wall);
   stroke-width: 5;
   stroke-linecap: round;
 }
 
 .maze-preview .paddle {
-  stroke: #7dd3fc;
+  stroke: var(--paddle);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .maze-preview .pocket-lip {
-  stroke: #fbbf24;
+  stroke: var(--pocket);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .maze-preview .trap {
-  fill: rgba(239, 68, 68, 0.35);
-  stroke: #ef4444;
+  fill: var(--trap);
+  fill-opacity: 0.35;
+  stroke: var(--trap);
   stroke-width: 2;
 }
 
 .maze-preview .home {
-  fill: #22c55e;
+  fill: var(--home);
 }
 
+/* The preview's Spout wears the Maze's Tier accent, like the stage's. */
 .maze-preview .spout {
-  fill: var(--accent);
+  fill: var(--tier-accent, var(--accent));
 }
 
 .maze-preview .spout-stem {
-  stroke: var(--accent);
+  stroke: var(--tier-accent, var(--accent));
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .maze-preview .timer-badge circle {
   fill: none;
-  stroke: #fbbf24;
+  stroke: var(--star);
   stroke-width: 2.5;
 }
 
 .maze-preview .timer-badge line {
-  stroke: #fbbf24;
+  stroke: var(--star);
   stroke-width: 2.5;
   stroke-linecap: round;
 }
@@ -213,7 +282,7 @@ h1 {
 }
 
 .maze-stars {
-  color: #fbbf24;
+  color: var(--star);
   font-size: 16px;
   letter-spacing: 2px;
   font-variant-numeric: tabular-nums;
@@ -228,4 +297,148 @@ h1 {
 .maze-lock {
   color: var(--muted);
   font-size: 13px;
+}
+
+/* The settings sheet: a real dialog over the gallery (spec: "a settings
+   sheet from the gallery"). Its controls are real buttons; the native
+   dialog gives focus trapping and Escape for free. */
+.settings-sheet {
+  width: min(92vw, 420px);
+  max-height: min(80dvh, 640px);
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+.settings-sheet::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.settings-sheet h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.settings-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 16px 0 8px;
+}
+
+.theme-picker {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-choice {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* The picked theme is pressed: marked for AT with aria-pressed, shown
+   with the accent edge. */
+.theme-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-reset {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--fail);
+  border-radius: 10px;
+  color: var(--fail);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-close {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-confirm-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.settings-confirm-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.settings-cancel,
+.settings-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.settings-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: #ffffff;
+}
+
+/* Every control is keyboard focusable with a visible focus (spec:
+   "controls are real DOM buttons, keyboard focusable with visible focus
+   styles"): the accent outline, same as the cards. */
+.settings-button:focus-visible,
+.theme-choice:focus-visible,
+.settings-reset:focus-visible,
+.settings-close:focus-visible,
+.settings-cancel:focus-visible,
+.settings-confirm:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: the scene honours the preference through its flag; the
+   DOM keeps no essential animation, so it simply has none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

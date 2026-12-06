@@ -1,5 +1,8 @@
+import type { Tier } from '../content/tiers'
+import { TIER_RULES } from '../content/tiers'
 import type { RingMazeApp } from '../session/app'
 import type { GalleryCard } from '../session/gallery'
+import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 
 /**
@@ -8,6 +11,13 @@ import { mazePreviewSvg } from './maze-preview'
  * (spec: "Accessibility — buttons are real DOM buttons"). The screen
  * renders the app's cards and lifetime total and never decides a rule —
  * opening a Maze goes through the app, which enforces the unlock rule.
+ *
+ * Cards group into Tier sections in progression order (spec: "Tier
+ * sections in order, each with its name and accent"): the section carries
+ * the Tier's accent from the active theme's palette (via the CSS
+ * variables the theme controller writes), and every card of the section
+ * inherits it — the accent is the Maze's Tier's, restyled live on a
+ * theme change.
  */
 
 /** The three Stars' card text: filled for earned, hollow for the rest. */
@@ -17,6 +27,11 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
+/** What the gallery needs beyond the app: the settings sheet to open. */
+export interface GalleryDeps {
+  readonly settings: SettingsScreen
+}
+
 function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
@@ -24,6 +39,7 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
   button.disabled = !card.unlocked
   button.dataset.index = String(card.index)
   button.dataset.seed = card.curated.seed
+  button.dataset.tier = card.curated.tier
   button.setAttribute('aria-label', `${card.curated.seed}${card.unlocked ? '' : ' (locked)'}`)
   if (card.unlocked) {
     button.addEventListener('click', () => {
@@ -60,6 +76,46 @@ function buildCard(app: RingMazeApp, card: GalleryCard): HTMLButtonElement {
   return button
 }
 
+/**
+ * One Tier's section: the name and its accent, then the Tier's cards in
+ * progression order. Cards inherit the section's --tier-accent, so the
+ * accent travels to borders, names and previews without per-card writes.
+ */
+function buildTierSection(tier: Tier, cards: GalleryCard[], app: RingMazeApp): HTMLElement {
+  const section = document.createElement('section')
+  section.className = 'tier-section'
+  section.dataset.tier = tier
+
+  const name = document.createElement('h2')
+  name.className = 'tier-name'
+  name.textContent = TIER_RULES[tier].label
+  section.appendChild(name)
+
+  const list = document.createElement('ul')
+  list.className = 'maze-list'
+  section.appendChild(list)
+  for (const card of cards) {
+    const item = document.createElement('li')
+    item.appendChild(buildCard(app, card))
+    list.appendChild(item)
+  }
+  return section
+}
+
+/** Group the cards into per-Tier lists, preserving progression order. */
+function cardsByTier(cards: readonly GalleryCard[]): Map<Tier, GalleryCard[]> {
+  const grouped = new Map<Tier, GalleryCard[]>()
+  for (const card of cards) {
+    const existing = grouped.get(card.curated.tier)
+    if (existing) {
+      existing.push(card)
+    } else {
+      grouped.set(card.curated.tier, [card])
+    }
+  }
+  return grouped
+}
+
 /** What the gallery screen shows, rebuilt on refresh: cards and header total. */
 export interface GalleryScreen {
   /** Re-render from the app's current state (cards, unlock, total). */
@@ -71,31 +127,41 @@ export interface GalleryScreen {
  * phase — the bootstrapper syncs `root.hidden`). Every card is a real
  * button; locked Mazes are disabled, dimmed and lock-marked, so they
  * cannot be opened (spec: "Locked Mazes are dimmed with a lock and
- * cannot be opened").
+ * cannot be opened") — `disabled` rather than `aria-disabled`, so the
+ * browser itself refuses activation and announces the state (ADR 0009).
+ * The header holds the lifetime total and the settings button.
  */
-export function mountGallery(root: HTMLElement, app: RingMazeApp): GalleryScreen {
+export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryDeps): GalleryScreen {
   const header = document.createElement('header')
   header.className = 'gallery-header'
   const total = document.createElement('p')
   total.className = 'gallery-total'
   total.dataset.lifetimeTotal = ''
   header.appendChild(total)
+
+  const settingsButton = document.createElement('button')
+  settingsButton.type = 'button'
+  settingsButton.className = 'settings-button'
+  settingsButton.dataset.settingsAction = 'open'
+  settingsButton.setAttribute('aria-haspopup', 'dialog')
+  settingsButton.setAttribute('aria-label', 'Settings')
+  settingsButton.textContent = '⚙ Settings'
+  settingsButton.addEventListener('click', () => {
+    deps.settings.open()
+  })
+  header.appendChild(settingsButton)
   root.appendChild(header)
 
-  const list = document.createElement('ul')
-  list.className = 'maze-list'
-  root.appendChild(list)
+  const sections = document.createElement('div')
+  sections.className = 'tier-sections'
+  root.appendChild(sections)
 
   const refresh = (): void => {
     const lifetime = app.lifetime()
     total.textContent = `★ ${lifetime.earned} / ${lifetime.total}`
     total.setAttribute('aria-label', `Lifetime stars: ${lifetime.earned} of ${lifetime.total}`)
-    list.replaceChildren(
-      ...app.cards().map((card) => {
-        const item = document.createElement('li')
-        item.appendChild(buildCard(app, card))
-        return item
-      }),
+    sections.replaceChildren(
+      ...[...cardsByTier(app.cards())].map(([tier, cards]) => buildTierSection(tier, cards, app)),
     )
   }
   refresh()

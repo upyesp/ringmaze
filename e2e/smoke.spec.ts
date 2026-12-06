@@ -49,8 +49,15 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   // The header lifetime total over the loaded set, three Stars each.
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
 
-  // Real buttons, keyboard operable: the first Tab stop is the first
-  // unlocked card, and focus is visible (the :focus-visible outline).
+  // Real buttons, keyboard operable: the header's settings button leads
+  // the Tab order (it sits at the top), the first unlocked card follows,
+  // and focus is visible (the :focus-visible outline).
+  await page.keyboard.press('Tab')
+  const firstStop = await page.evaluate(() => {
+    const el = document.activeElement
+    return el instanceof HTMLButtonElement ? { settings: el.dataset.settingsAction ?? null, seed: el.dataset.seed ?? null } : null
+  })
+  expect(firstStop).toEqual({ settings: 'open', seed: null })
   await page.keyboard.press('Tab')
   const focused = await page.evaluate(() => {
     const el = document.activeElement
@@ -353,6 +360,11 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
   expect(fresh.hintConfirmationNeeded).toBe(true)
   expect(fresh.hintsRemaining).toBe(3)
 
+  // The stage accent is the Maze's Tier's accent: this opened Maze is a
+  // Warm-Up one, drawn with the System-resolved palette's warm-up green
+  // (headless Chrome defaults to the light scheme, so System → light).
+  expect((await debugUiState(page)).accent).toBe('#15803d')
+
   // First press: the cost dialog opens and nothing is spent yet.
   await clickStage(HINT_BUTTON_POINT)
   await expect.poll(async () => (await debugUiState(page)).hintDialog.visible).toBe(true)
@@ -429,3 +441,172 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
 /** The stage rectangles the Hint UI is drawn in (the scene's layout). */
 const HINT_BUTTON_POINT = { x: 170 + 75, y: 16 + 32 }
 const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }
+
+/** The gallery header's settings button and the settings sheet. */
+const settingsButton = (page: Page) => page.locator('#gallery [data-settings-action="open"]')
+const settingsSheet = (page: Page) => page.locator('dialog.settings-sheet')
+
+/** The theme picker button for a choice inside the settings sheet. */
+const themeChoice = (page: Page, choice: 'system' | 'light' | 'dark') =>
+  settingsSheet(page).locator(`[data-theme-choice="${choice}"]`)
+
+/** The document-level theme surfaces: root attribute and tab colour. */
+const domTheme = async (page: Page): Promise<{ attr: string | null; tabColour: string | null }> =>
+  page.evaluate(() => ({
+    attr: document.documentElement.dataset.theme ?? null,
+    tabColour: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.getAttribute('content') ?? null,
+  }))
+
+test('the settings sheet switches themes live and remembers the choice', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/')
+  // System (the default) resolves to the OS choice, at the root and the tab.
+  let theme = await domTheme(page)
+  expect(theme.attr).toBe('light')
+  expect(theme.tabColour).toBe('#f1f5f6')
+
+  // The sheet opens from the gallery header, as a real dialog.
+  await settingsButton(page).click()
+  const sheet = settingsSheet(page)
+  await expect(sheet).toBeVisible()
+  // Three choices; System is the picked one on a fresh device.
+  for (const choice of ['system', 'light', 'dark'] as const) {
+    await expect(themeChoice(page, choice)).toBeVisible()
+  }
+  await expect(themeChoice(page, 'system')).toHaveAttribute('aria-pressed', 'true')
+
+  // Picking Dark restyles the document live: root attribute, tab colour
+  // and the manifest's theme_colour — no reload anywhere.
+  await themeChoice(page, 'dark').click()
+  await expect(themeChoice(page, 'dark')).toHaveAttribute('aria-pressed', 'true')
+  await expect(themeChoice(page, 'system')).toHaveAttribute('aria-pressed', 'false')
+  theme = await domTheme(page)
+  expect(theme.attr).toBe('dark')
+  expect(theme.tabColour).toBe('#0b1317')
+  const manifestColour = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
+    if (link === null) return null
+    const manifest = (await fetch(link.href).then((r) => r.json())) as { theme_color?: string }
+    return manifest.theme_color ?? null
+  })
+  expect(manifestColour).toBe('#0b1317')
+
+  // The scene restyled without a reload: the same running game now
+  // reports the dark palette through the debug hook.
+  await expect
+    .poll(async () => (await debugUiState(page)).theme, { timeout: 3000 })
+    .toBe('dark')
+
+  // The gallery's Tier sections wear their Tier's accent from the active
+  // palette: three loaded sections, three distinct header colours.
+  const tierHeaderColours = await page.evaluate(() =>
+    [...document.querySelectorAll('#gallery .tier-name')].map((el) => getComputedStyle(el).color),
+  )
+  expect(new Set(tierHeaderColours).size).toBe(tierHeaderColours.length)
+
+  // The choice persists: a reload comes back Dark.
+  await page.reload()
+  await expect(page.locator('#gallery')).toBeVisible()
+  theme = await domTheme(page)
+  expect(theme.attr).toBe('dark')
+  expect(theme.tabColour).toBe('#0b1317')
+  await settingsButton(page).click()
+  await expect(themeChoice(page, 'dark')).toHaveAttribute('aria-pressed', 'true')
+
+  // Back to System: it follows the OS, live — flipping the OS scheme
+  // re-resolves without anyone touching the sheet.
+  await themeChoice(page, 'system').click()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect
+    .poll(async () => (await domTheme(page)).attr, { timeout: 3000 })
+    .toBe('dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect
+    .poll(async () => (await domTheme(page)).attr, { timeout: 3000 })
+    .toBe('light')
+
+  expect(consoleErrors).toEqual([])
+})
+
+test('reset progress asks for confirmation, then clears results and keeps preferences', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  // A device with solved progress, a spent Hint acknowledgement and a
+  // chosen theme: exactly what a reset must separate.
+  const first = PLAYED_MAZES[0]!
+  const firstKey = `${first.tier}:${first.seed}`
+  await page.addInitScript(
+    (stored) => {
+      window.localStorage.setItem('ringmaze.progress.v1', stored.progress!)
+      window.localStorage.setItem('ringmaze.preferences.v1', stored.preferences!)
+    },
+    {
+      progress: JSON.stringify({
+        version: 1,
+        bestStars: { [firstKey]: 3 },
+        bestSolveTimeMs: { [firstKey]: 4210 },
+        hintConfirmed: true,
+        flags: { 'coach-seen': true },
+      }),
+      preferences: JSON.stringify({ version: 1, theme: 'dark', sound: true }),
+    },
+  )
+  await page.goto('/')
+  const cards = page.locator('#gallery .maze-card')
+  await expect(lifetimeTotal(page)).toHaveText(`★ 3 / ${PLAYED_MAZES.length * 3}`)
+
+  // Reset asks first: the confirmation view appears, nothing is wiped.
+  await settingsButton(page).click()
+  const sheet = settingsSheet(page)
+  await expect(sheet).toBeVisible()
+  await sheet.locator('[data-settings-action="reset"]').click()
+  const confirmView = sheet.locator('[data-settings-view="reset-confirm"]')
+  await expect(confirmView).toBeVisible()
+  await expect(lifetimeTotal(page)).toHaveText(`★ 3 / ${PLAYED_MAZES.length * 3}`)
+
+  // Cancelling wipes nothing.
+  await sheet.locator('[data-settings-action="reset-cancel"]').click()
+  await expect(sheet).not.toBeVisible()
+  await expect(lifetimeTotal(page)).toHaveText(`★ 3 / ${PLAYED_MAZES.length * 3}`)
+
+  // Confirming wipes the results and the device flags…
+  await settingsButton(page).click()
+  await sheet.locator('[data-settings-action="reset"]').click()
+  await sheet.locator('[data-settings-action="reset-confirm"]').click()
+  await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
+  await expect(cards.first()).toBeEnabled()
+  await expect(cards.nth(1)).toBeDisabled()
+  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v1') ?? '{}'))
+  expect(progress.bestStars).toEqual({})
+  expect(progress.flags ?? {}).toEqual({})
+  // …while keeping the Hint acknowledgement and the theme.
+  expect(progress.hintConfirmed).toBe(true)
+  const preferences = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.preferences.v1') ?? '{}'))
+  expect(preferences.theme).toBe('dark')
+  expect((await domTheme(page)).attr).toBe('dark')
+
+  expect(consoleErrors).toEqual([])
+})
+
+test('the reduced-motion preference reaches the scene as a flag', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await expect
+    .poll(async () => (await debugUiState(page)).reducedMotion, { timeout: 3000 })
+    .toBe(true)
+  // The OS preference changing live reaches the running scene too.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect
+    .poll(async () => (await debugUiState(page)).reducedMotion, { timeout: 3000 })
+    .toBe(false)
+})

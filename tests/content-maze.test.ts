@@ -5,15 +5,15 @@ describe('the hand-made Maze', () => {
   const maze = createHandmadeMaze()
 
   it('has two concentric Rings whose walls nest in order', () => {
-    const radii = [
+    const [innerInner, innerOuter, outerInner, outerOuter] = [
       maze.inner.innerWall.radius,
       maze.inner.outerWall.radius,
       maze.outer.innerWall.radius,
       maze.outer.outerWall.radius,
     ]
-    expect(radii[0]).toBeLessThan(radii[1])
-    expect(radii[1]).toBeLessThan(radii[2])
-    expect(radii[2]).toBeLessThan(radii[3])
+    expect(innerInner).toBeLessThan(innerOuter)
+    expect(innerOuter).toBeLessThan(outerInner)
+    expect(outerInner).toBeLessThan(outerOuter)
   })
 
   it('sits inside the stage with the rim below the Spout', () => {

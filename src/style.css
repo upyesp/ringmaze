@@ -23,11 +23,12 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 12px 24px 24px;
   text-align: center;
   user-select: none;
   -webkit-user-select: none;
@@ -39,6 +40,9 @@ main {
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
 }
 
 h1 {
@@ -52,8 +56,12 @@ h1 {
   font-size: 15px;
 }
 
+/* The stage box: Phaser scales the 9:16 logical stage uniformly into
+   whatever room is left below the heading and letterboxes the rest. */
 #game {
-  width: min(90vw, 360px);
+  flex: 1;
+  width: 100%;
+  min-height: 0;
 }
 
 #game canvas {

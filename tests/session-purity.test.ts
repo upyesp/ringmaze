@@ -5,7 +5,7 @@ const SESSION_ROOT = new URL('../src/session/', import.meta.url)
 const CONTENT_ROOT = new URL('../src/content/', import.meta.url)
 
 const sources = (root: URL): string[] =>
-  readdirSync(root, { recursive: true })
+  readdirSync(root)
     .filter((name) => name.endsWith('.ts'))
     .map((name) => readFileSync(new URL(name, root), 'utf8'))
 

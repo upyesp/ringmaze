@@ -459,6 +459,9 @@ h1 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
 /* The rotate-to-portrait prompt (ticket #15): shown INSTEAD of the game
    on a phone held landscape — opaque, above every other surface, and
    swallowing touches so nothing behind it is reachable. Its content

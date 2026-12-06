@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 // is bundled (noExternal) so node needs no CJS-namespace interop.
 export default defineConfig({
   plugins: [],
+  // The PWA's icons and manifest are not the CLI's.
+  publicDir: false,
   ssr: { noExternal: true },
   build: {
     ssr: 'scripts/curation.ts',

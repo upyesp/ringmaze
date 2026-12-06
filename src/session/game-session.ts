@@ -189,6 +189,8 @@ export class GameSession {
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
     this.#observeBall(outcome)
+    // Invalidated even while the Ball is held: the Rings still move.
+    this.#invalidate()
   }
 
   /** Region and sensor rules: events fire as the Ball crosses boundaries. */
@@ -198,8 +200,22 @@ export class GameSession {
     }
     const { x, y } = this.#world.ball
     const distance = Math.hypot(x - this.#maze.centre.x, y - this.#maze.centre.y)
+    // Region thresholds are the two middle walls' centrelines. The Ball's
+    // centre is never near one while inside a channel: the Inner Ring's
+    // channel tops out at r = 120, the moat holds it around r = 140, and
+    // the Outer Ring's channel starts at r = 160. Crossing one of these
+    // radii therefore means passing through a Gate in that wall — not
+    // drifting across a region boundary.
+    const innerBoundary = this.#maze.inner.outerWall.radius
+    const moatBoundary = this.#maze.outer.innerWall.radius
     const region: BallRegion =
-      distance <= HOME_SENSOR_RADIUS ? 'home' : distance < 128 ? 'inner' : distance < 148 ? 'moat' : 'outer'
+      distance <= HOME_SENSOR_RADIUS
+        ? 'home'
+        : distance < innerBoundary
+          ? 'inner'
+          : distance < moatBoundary
+            ? 'moat'
+            : 'outer'
     if (region !== this.#region) {
       this.#emitTransition(this.#region, region)
       this.#region = region
@@ -219,17 +235,38 @@ export class GameSession {
     this.#invalidate()
   }
 
-  /** Gate and Transfer events follow from which regions the Ball joined. */
+  /**
+   * Gate and Transfer events follow from which regions the Ball joined.
+   * A moat → inner crossing counts as a Transfer only when it happened
+   * inside the Inner Gate's span; the region threshold is the wall's
+   * centreline, so this guards a crossing that clips the Gate's edge as
+   * the Ring turns.
+   */
   #emitTransition(from: BallRegion, to: BallRegion): void {
     if (from === 'outer' && to === 'moat') {
       this.#events.push({ type: 'gatePassed' })
     } else if (from === 'moat' && to === 'inner') {
-      this.#events.push({ type: 'gatePassed' }, { type: 'transferPassed' })
+      this.#events.push({ type: 'gatePassed' })
+      if (this.#ballInsideInnerGate()) {
+        this.#events.push({ type: 'transferPassed' })
+      }
     } else if (from === 'moat' && to === 'outer') {
       this.#events.push({ type: 'returnedToOuterRing' })
     } else if (from === 'inner' && to === 'moat') {
       this.#events.push({ type: 'gatePassed' })
     }
+  }
+
+  /** True when the Ball's polar sits inside the Inner Ring's Gate span. */
+  #ballInsideInnerGate(): boolean {
+    const polar = Math.atan2(this.#world.ball.y - this.#maze.centre.y, this.#world.ball.x - this.#maze.centre.x)
+    const gate = this.#maze.inner.outerWall.gates[0]
+    if (gate === undefined) {
+      return false
+    }
+    // The physical Gate is where the Ring body is, not where the logical
+    // target is: the body chases the target at a capped speed.
+    return Math.abs(wrapToPi(polar - (gate.angle + this.#world.ringBodyAngle('inner')))) <= gate.halfAngle
   }
 
   /** The current immutable snapshot. */

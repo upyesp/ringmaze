@@ -179,7 +179,8 @@ export function createHandmadeMaze(): MazeModel {
   })
 }
 
-function deepFreeze<T>(value: T): T {
+/** Recursively freeze content data: shared Maze references cannot be mutated. */
+export function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
     for (const property of Object.values(value as Record<string, unknown>)) {
       deepFreeze(property)

@@ -10,10 +10,10 @@ import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/s
 import { replayRoute } from '../src/content/simulate'
 
 /**
- * Nine seeded solves and nine physical replays, so the budget below
- * allows for all of them.
+ * Sixteen seeded solves and sixteen physical replays, so the budget
+ * below allows for all of them.
  */
-const REPLAY_MS = 240_000
+const REPLAY_MS = 480_000
 
 /**
  * The executable form of a verified route: the driver's plan, rebuilt
@@ -40,7 +40,7 @@ function planFromRoute(route: Route): RoutePlan {
 
 describe('the played Mazes play end to end, scored', () => {
   it(
-    'each of the nine replays its solver route to Home through the Session and earns its three Stars',
+    'each of the sixteen replays its solver route to Home through the Session and earns its three Stars',
     { timeout: REPLAY_MS },
     () => {
       for (const played of playedMazes()) {

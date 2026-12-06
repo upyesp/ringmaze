@@ -4,12 +4,28 @@ import { HOME_SENSOR_RADIUS, PhysicsWorld } from './physics-world'
 import type { SessionEvent } from './events'
 import type { BallRegion, BallState, SessionSnapshot } from './snapshot'
 
-/** Largest pointer movement, in stage units, that still counts as a tap. */
-const TAP_MAX_DISTANCE = 12
-/** Longest pointer-down-to-up duration, in ms, that still counts as a tap. */
-const TAP_MAX_DURATION_MS = 350
-/** Radius, in stage units, of the generous tap target around the Spout. */
-const SPOUT_HIT_RADIUS = 40
+/** Largest pointer movement, in stage units, that still counts as a tap.
+ * Exported: thresholds are part of the Session's stage-unit contract so
+ * tests can pin the boundaries. On the reference phone-sized screen (see
+ * {@link SPOUT_HIT_RADIUS}) 12 units is about 7.7 CSS px of allowed
+ * sloppiness — a nudge, not a drag. */
+export const TAP_MAX_DISTANCE = 12
+/** Longest pointer-down-to-up duration, in ms, that still counts as a tap.
+ * Exported for boundary tests; 350 ms sits under the ~500 ms long-press of
+ * mobile platforms, so holds read as presses, never as taps. */
+export const TAP_MAX_DURATION_MS = 350
+/** Radius, in stage units, of the generous tap target around the Spout.
+ * Exported: the spec sizes the target in stage units so it behaves
+ * identically on every screen, and tests pin the conversion.
+ *
+ * Conversion to CSS pixels: the stage is 562.5 × 1000 stage units and the
+ * presentation scales it uniformly. On the reference phone-sized screen —
+ * 360 × 640 CSS px, the narrowest common phone viewport — the stage is
+ * height-bound, so the scale is 640 / 1000 = 0.64 CSS px per stage unit.
+ * The circular target's on-screen diameter is therefore
+ * 2 × 40 × 0.64 = 51.2 CSS px, clearing the ~48 CSS px minimum (Apple's
+ * 44 pt guidance, Material's 48 dp). On a 390 × 844 phone it is 55.5 px. */
+export const SPOUT_HIT_RADIUS = 40
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
 /** Two physics substeps per tick keep fast turns from tunnelling walls. */
@@ -279,6 +295,7 @@ export class GameSession {
         outer: Object.freeze({ angle: this.#angles.outer }),
       }),
       activeRing: this.#drag?.ring ?? null,
+      spoutReady: this.#entryGateAligned(),
       result: this.#result,
       ball: Object.freeze({
         ...this.#world.ball,

@@ -42,6 +42,13 @@ export interface SessionSnapshot {
   readonly rings: { readonly inner: RingSnapshot; readonly outer: RingSnapshot }
   /** The Ring chosen by the current drag, or null when no drag is active. */
   readonly activeRing: RingId | null
+  /**
+   * True while an Entry Gate of the rim sits beneath the Spout: the Ball's
+   * release window (spec: "Spout ready signal"). Purely geometric — the
+   * presentation pulses the Spout while the Ball waits (phase Ready) and
+   * this is true.
+   */
+  readonly spoutReady: boolean
   /** Set when the Attempt ends: solved (Home) or failed (a Trap). */
   readonly result: AttemptResult | null
   readonly ball: BallSnapshot

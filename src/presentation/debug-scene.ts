@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import type { MazeModel, RingId } from '../content/maze'
 import { polarPoint } from '../session/geometry'
+import { SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { GameSession } from '../session/game-session'
 import type { SessionSnapshot } from '../session/snapshot'
 
@@ -16,6 +17,9 @@ const COLOR_POCKET = 0xfbbf24
 const COLOR_TRAP = 0xef4444
 const COLOR_BALL = 0xf8fafc
 const COLOR_HOME = 0x22c55e
+/** The Spout's pulse: period and amplitude of the breathing radius. */
+const SPOUT_PULSE_PERIOD_MS = 1100
+const SPOUT_PULSE_AMPLITUDE = 3
 
 /**
  * Debug scene: draws the hand-made Maze (arc walls with Gates, Paddles,
@@ -55,9 +59,9 @@ export class DebugScene extends Phaser.Scene {
     )
   }
 
-  override update(_time: number, deltaMs: number): void {
+  override update(time: number, deltaMs: number): void {
     this.#session.tick(deltaMs)
-    this.#draw(this.#session.snapshot)
+    this.#draw(this.#session.snapshot, time)
   }
 
   /** Phaser input coordinates are already stage coordinates (game size). */
@@ -66,7 +70,7 @@ export class DebugScene extends Phaser.Scene {
     return { x: pointer.x, y: pointer.y, timestampMs: event?.timeStamp ?? 0 }
   }
 
-  #draw(snapshot: SessionSnapshot): void {
+  #draw(snapshot: SessionSnapshot, timeMs: number): void {
     const g = this.#graphics
     if (g === undefined) {
       return
@@ -84,7 +88,7 @@ export class DebugScene extends Phaser.Scene {
     g.fillStyle(COLOR_HOME, 1)
     g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius)
 
-    this.#drawSpout(maze)
+    this.#drawSpout(snapshot, timeMs)
     this.#drawBall(snapshot)
   }
 
@@ -157,6 +161,10 @@ export class DebugScene extends Phaser.Scene {
     g.lineStyle(1, COLOR_GUIDE, 1)
     g.strokeCircle(maze.centre.x, maze.centre.y, maze.inner.outerWall.radius)
     g.strokeCircle(maze.centre.x, maze.centre.y, maze.outer.outerWall.radius)
+    // The Spout's generous tap target (spec: "a generous tap target around
+    // the Spout and Ball"), drawn so it can be checked by hand.
+    g.lineStyle(1, COLOR_GUIDE, 1)
+    g.strokeCircle(maze.spout.x, maze.spout.y, SPOUT_HIT_RADIUS)
   }
 
   #drawRing(maze: MazeModel, ring: RingId, angle: number, activeRing: RingId | null): void {
@@ -210,18 +218,32 @@ export class DebugScene extends Phaser.Scene {
     }
   }
 
-  #drawSpout(maze: MazeModel): void {
+  /**
+   * The Spout, breathing while it is ready: the Ball is waiting and an
+   * Entry Gate sits beneath it (snapshot.spoutReady), so a tap will
+   * release. Readiness and phase come from the snapshot; the scene owns
+   * only the animation (spec: "Spout ready signal"). A ready-looking but
+   * steady Spout is drawn once the Ball is running or the gate is away.
+   */
+  #drawSpout(snapshot: SessionSnapshot, timeMs: number): void {
     const g = this.#graphics
     if (g === undefined) {
       return
     }
-    const rimTop = maze.centre.y - maze.outer.outerWall.radius
+    const { spout } = snapshot.maze
+    const pulsing = snapshot.phase === 'ready' && snapshot.spoutReady
+    const breathing = pulsing
+      ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * Math.PI * 2)
+      : 0
+    const radius = 12 + (pulsing ? SPOUT_PULSE_AMPLITUDE * (breathing + 1) * 0.5 : 0)
     g.lineStyle(4, COLOR_SPOUT, 1)
     g.beginPath()
-    g.moveTo(maze.spout.x, maze.spout.y)
-    g.lineTo(maze.spout.x, rimTop + 6)
+    g.moveTo(spout.x, spout.y)
+    g.lineTo(spout.x, snapshot.maze.centre.y - snapshot.maze.outer.outerWall.radius + 6)
     g.strokePath()
-    g.fillStyle(COLOR_SPOUT, 1)
-    g.fillCircle(maze.spout.x, maze.spout.y, 12)
+    g.fillStyle(COLOR_SPOUT, pulsing ? 0.75 + 0.25 * breathing : 0.85)
+    g.fillCircle(spout.x, spout.y, radius)
+    g.lineStyle(1.5, COLOR_SPOUT, 0.9)
+    g.strokeCircle(spout.x, spout.y, radius)
   }
 }

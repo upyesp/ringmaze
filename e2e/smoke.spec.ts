@@ -164,6 +164,10 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   const before = await debugSnapshot(page)
   expect(before.phase).toBe('ready')
   expect(before.ball.state).toBe('held')
+  // The Attempt clocks are at zero before the release (spec: clocks start
+  // at release; planning time is free).
+  expect(before.solveTimeMs).toBe(0)
+  expect(before.rotation).toBe(0)
   // The hand-made Maze opens aligned: the Spout advertises readiness in
   // the snapshot (it pulses in the scene), and a tap will release.
   expect(before.spoutReady).toBe(true)
@@ -195,5 +199,10 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   const after = await debugSnapshot(page)
   expect(after.phase).toBe('running')
   expect(after.ball.region).toBe('outer')
+  // The lifecycle, read live: the release started the Attempt clock, and
+  // with no Ring turned since, Rotation is still zero (spec: Rotation
+  // counts turning after the release only).
+  expect(after.solveTimeMs).toBeGreaterThan(0)
+  expect(after.rotation).toBe(0)
   expect(consoleErrors).toEqual([])
 })

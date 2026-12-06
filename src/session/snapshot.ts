@@ -51,5 +51,15 @@ export interface SessionSnapshot {
   readonly spoutReady: boolean
   /** Set when the Attempt ends: solved (Home) or failed (a Trap). */
   readonly result: AttemptResult | null
+  /** Solve Time: simulated milliseconds since release; zero before it,
+   * frozen once the Attempt ends (spec: "Solve Time — from release to Home"). */
+  readonly solveTimeMs: number
+  /** Rotation: the sum of absolute angular change of both Rings after the
+   * release, radians; turning before the release is uncounted (spec:
+   * "Attempt rules — Rotation accumulates... after release"). */
+  readonly rotation: number
+  /** Hints remaining in this Attempt (three at the start; spending them
+   * arrives with the Hints ticket). Every restart restores the count. */
+  readonly hintsRemaining: number
   readonly ball: BallSnapshot
 }

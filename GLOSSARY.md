@@ -40,6 +40,18 @@ _Avoid_: goal, exit, finish, hole
 One run of a **Maze**, from releasing the **Ball** from the **Spout** until it reaches **Home** or the **Attempt** fails.
 _Avoid_: run, try, life, turn
 
+**Phase**:
+One of the states an **Attempt** moves through: **Ready** (the **Maze** is loaded and the **Ball** waits in the **Spout**), **Running** (the **Ball** has been released) and **Results** (the **Attempt** has ended, solved or failed). The Gallery sits outside any **Attempt**.
+_Avoid_: state, screen, mode
+
+**Restart**:
+Bringing the same **Maze** back to **Ready** for another **Attempt**: the **Ball** returns to the **Spout** and clocks and **Hints** reset, with nothing kept. Failing triggers a **Restart** automatically; the results screen offers one.
+_Avoid_: retry, reset, redo
+
+**Abandon**:
+Ending an **Attempt** with the back button, solved or not: nothing about it is kept, and the same **Maze** returns to **Ready**.
+_Avoid_: quit, exit, leave
+
 **Tier**:
 One of three groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps and Against the Clock. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
 _Avoid_: world, chapter, zone, difficulty level

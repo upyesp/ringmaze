@@ -26,6 +26,15 @@ export const TAP_MAX_DURATION_MS = 350
  * 2 × 40 × 0.64 = 51.2 CSS px, clearing the ~48 CSS px minimum (Apple's
  * 44 pt guidance, Material's 48 dp). On a 390 × 844 phone it is 55.5 px. */
 export const SPOUT_HIT_RADIUS = 40
+/** Simulated milliseconds after a failed Attempt before the same Maze
+ * restarts from the Spout (spec: "restarts... after about a second").
+ * Exported: the presentation times its fail animation to it and tests pin
+ * the boundary. The delay runs on fixed ticks: never on wall-clock time. */
+export const TRAP_RESTART_DELAY_MS = 1000
+/** Hints available per Attempt (spec: "Hints — three per Attempt").
+ * Exported: spending them is ticket #10; the counter and its reset on
+ * every restart are lifecycle state. */
+export const HINTS_PER_ATTEMPT = 3
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
 /** Two physics substeps per tick keep fast turns from tunnelling walls. */
@@ -70,7 +79,7 @@ export interface PointerSample {
  */
 export class GameSession {
   readonly #maze: MazeModel
-  readonly #world: PhysicsWorld
+  #world: PhysicsWorld
   readonly #angles: { inner: number; outer: number } = { inner: 0, outer: 0 }
   readonly #flick: { inner: number; outer: number } = { inner: 0, outer: 0 }
   #drag: Drag | null = null
@@ -82,6 +91,16 @@ export class GameSession {
   #ballState: BallState = 'held'
   #region: BallRegion = 'spout'
   #accumulatorMs = 0
+  /** True from the release until the Attempt ends: the clocks run. */
+  #attemptLive = false
+  /** Solve Time: accumulated fixed-tick milliseconds while the Attempt is live. */
+  #solveTimeMs = 0
+  /** Rotation: accumulated absolute Ring-angle change while the Attempt is live. */
+  #rotation = 0
+  /** Hints left in this Attempt; every restart restores the full count. */
+  #hintsRemaining = HINTS_PER_ATTEMPT
+  /** Simulated milliseconds since the Attempt failed, for the restart delay. */
+  #failElapsedMs = 0
 
   constructor(maze: MazeModel) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -122,7 +141,11 @@ export class GameSession {
     const polar = this.#polarAngle(pointer.x, pointer.y)
     drag.turn += wrapToPi(polar - drag.previousPolar)
     drag.previousPolar = polar
+    const previousAngle = this.#angles[drag.ring]
     this.#angles[drag.ring] = drag.startRingAngle + drag.turn
+    if (this.#attemptLive) {
+      this.#rotation += Math.abs(this.#angles[drag.ring] - previousAngle)
+    }
     drag.samples.push({ timestampMs: pointer.timestampMs, angle: this.#angles[drag.ring] })
     this.#flick[drag.ring] = 0
     this.#invalidate()
@@ -167,6 +190,7 @@ export class GameSession {
       this.#ballState = 'free'
       this.#region = 'outer'
       this.#phase = 'running'
+      this.#attemptLive = true
       this.#events.push({ type: 'released' })
     } else {
       this.#world.wobbleBall()
@@ -188,11 +212,53 @@ export class GameSession {
       for (let sub = 0; sub < SUBSTEPS_PER_TICK; sub++) {
         this.#substep(substepMs)
       }
+      if (this.#phase === 'results' && this.#result === 'failed') {
+        // The fail-restart delay runs on the same fixed ticks as every
+        // other rule: the same input sequence always produces the same
+        // restart instant (spec: "restarts the same Maze from the Spout
+        // after about a second").
+        this.#failElapsedMs += TICK_STEP_MS
+        if (this.#failElapsedMs >= TRAP_RESTART_DELAY_MS) {
+          this.#resetAttempt()
+        }
+      }
     }
+  }
+
+  /**
+   * A failed Attempt restarts the same Maze from the Spout (retries are
+   * unlimited). Everything the Attempt gathered — clocks, Hint counter,
+   * Ring angles, Ball — resets, and the physics world is rebuilt from the
+   * frozen Maze so the restarted session is byte-identical to a fresh one
+   * under the same inputs (pinned by a test).
+   */
+  #resetAttempt(): void {
+    this.#world = new PhysicsWorld(this.#maze)
+    this.#attemptLive = false
+    this.#solveTimeMs = 0
+    this.#rotation = 0
+    this.#hintsRemaining = HINTS_PER_ATTEMPT
+    this.#failElapsedMs = 0
+    this.#phase = 'ready'
+    this.#result = null
+    this.#ballState = 'held'
+    this.#region = 'spout'
+    this.#angles.inner = 0
+    this.#angles.outer = 0
+    this.#flick.inner = 0
+    this.#flick.outer = 0
+    this.#drag = null
+    this.#downSample = null
+    this.#accumulatorMs = 0
+    this.#invalidate()
   }
 
   #substep(substepMs: number): void {
     const seconds = substepMs / 1000
+    if (this.#attemptLive) {
+      // Both clocks run on fixed ticks only: never on wall-clock time.
+      this.#solveTimeMs += substepMs
+    }
     for (const ring of ['inner', 'outer'] as const) {
       const velocity = this.#flick[ring]
       if (velocity === 0) {
@@ -200,7 +266,11 @@ export class GameSession {
       }
       const damped = velocity * Math.exp(-FLICK_DAMPING * seconds)
       this.#flick[ring] = Math.abs(damped) < 0.05 ? 0 : damped
-      this.#angles[ring] += this.#flick[ring] * seconds
+      const delta = this.#flick[ring] * seconds
+      this.#angles[ring] += delta
+      if (this.#attemptLive) {
+        this.#rotation += Math.abs(delta)
+      }
     }
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
@@ -241,11 +311,13 @@ export class GameSession {
       this.#ballState = 'trapped'
       this.#phase = 'results'
       this.#result = 'failed'
+      this.#attemptLive = false
       this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
       this.#result = 'solved'
+      this.#attemptLive = false
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
     }
     this.#invalidate()
@@ -297,6 +369,9 @@ export class GameSession {
       activeRing: this.#drag?.ring ?? null,
       spoutReady: this.#entryGateAligned(),
       result: this.#result,
+      solveTimeMs: this.#solveTimeMs,
+      rotation: this.#rotation,
+      hintsRemaining: this.#hintsRemaining,
       ball: Object.freeze({
         ...this.#world.ball,
         radius: this.#world.ballRadius,
@@ -311,6 +386,25 @@ export class GameSession {
   takeEvents(): readonly SessionEvent[] {
     const drained = Object.freeze(this.#events.splice(0, this.#events.length))
     return drained
+  }
+
+  /**
+   * Replay (the results summary's button): restart the same Maze from the
+   * Spout. Retries are unlimited; nothing about the finished Attempt is
+   * kept.
+   */
+  restart(): void {
+    this.#resetAttempt()
+  }
+
+  /**
+   * The HUD's back button: abandon the Attempt. The same Maze returns to
+   * Ready with everything reset; nothing about the abandoned Attempt is
+   * saved (spec: "The back button abandons the Attempt"). Returning to
+   * the Gallery itself is the gallery ticket's concern.
+   */
+  abandon(): void {
+    this.#resetAttempt()
   }
 
   /**

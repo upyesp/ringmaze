@@ -4,6 +4,7 @@ import { polarPoint } from '../session/geometry'
 import { SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { GameSession } from '../session/game-session'
 import type { SessionSnapshot } from '../session/snapshot'
+import { STAGE_WIDTH } from '../session/stage'
 
 const TAU = Math.PI * 2
 
@@ -21,6 +22,19 @@ const COLOR_HOME = 0x22c55e
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
 
+/** HUD and results text colours, matching the shell palette. */
+const CSS_HUD = '#9fb3ba'
+const CSS_ACCENT = '#2dd4bf'
+const CSS_FAIL = '#ef4444'
+
+/** The HUD's back button (spec: "HUD — Solve Time, back button"), in
+ * stage units. Top-left corner: outside the rim, so it can never be
+ * mistaken for play-area input; the hit rect is generous for a thumb. */
+const BACK_RECT = { x: 0, y: 0, width: 150, height: 64 }
+/** The results summary's Replay button (spec: "Results — Replay"),
+ * centred under the summary text. */
+const REPLAY_RECT = { x: STAGE_WIDTH / 2 - 110, y: 726, width: 220, height: 64 }
+
 /**
  * Debug scene: draws the hand-made Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
@@ -30,6 +44,15 @@ const SPOUT_PULSE_AMPLITUDE = 3
 export class DebugScene extends Phaser.Scene {
   readonly #session: GameSession
   #graphics: Phaser.GameObjects.Graphics | undefined
+  #solveTimeText: Phaser.GameObjects.Text | undefined
+  #backText: Phaser.GameObjects.Text | undefined
+  #resultTitleText: Phaser.GameObjects.Text | undefined
+  #resultDetailText: Phaser.GameObjects.Text | undefined
+  #replayText: Phaser.GameObjects.Text | undefined
+  #failText: Phaser.GameObjects.Text | undefined
+  /** True between a pointer-down on a HUD button and its pointer-up: the
+   * events in between are the button's, not the Maze's. */
+  #buttonPointerActive = false
 
   constructor(session: GameSession) {
     super('debug')
@@ -38,25 +61,85 @@ export class DebugScene extends Phaser.Scene {
 
   create(): void {
     this.#graphics = this.add.graphics()
+    const textStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: CSS_HUD }
+    this.#solveTimeText = this.add
+      .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: CSS_ACCENT })
+      .setOrigin(1, 0)
+    this.#backText = this.add.text(BACK_RECT.x + 16, BACK_RECT.y + 14, '← Back', textStyle)
+    this.#resultTitleText = this.add
+      .text(STAGE_WIDTH / 2, 620, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '48px',
+        color: CSS_ACCENT,
+      })
+      .setOrigin(0.5)
+    this.#resultDetailText = this.add
+      .text(STAGE_WIDTH / 2, 676, '', textStyle)
+      .setOrigin(0.5)
+    this.#replayText = this.add
+      .text(REPLAY_RECT.x + REPLAY_RECT.width / 2, REPLAY_RECT.y + 14, 'Replay', textStyle)
+      .setOrigin(0.5, 0)
+    this.#failText = this.add
+      .text(STAGE_WIDTH / 2, 640, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '44px',
+        color: CSS_FAIL,
+      })
+      .setOrigin(0.5)
 
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
       (pointer: Phaser.Input.Pointer) => {
-        this.#session.pointerDown(this.#sample(pointer))
+        const sample = this.#sample(pointer)
+        const button = this.#buttonAt(sample.x, sample.y)
+        if (button !== null) {
+          // The HUD button owns this gesture: abandon (or replay) on the
+          // press and keep the Maze from reading the drag.
+          this.#buttonPointerActive = true
+          if (button === 'back') {
+            this.#session.abandon()
+          } else {
+            this.#session.restart()
+          }
+          return
+        }
+        this.#session.pointerDown(sample)
       },
     )
     this.input.on(
       Phaser.Input.Events.POINTER_MOVE,
       (pointer: Phaser.Input.Pointer) => {
+        if (this.#buttonPointerActive) {
+          return
+        }
         this.#session.pointerMove(this.#sample(pointer))
       },
     )
     this.input.on(
       Phaser.Input.Events.POINTER_UP,
       (pointer: Phaser.Input.Pointer) => {
+        const wasButton = this.#buttonPointerActive
+        this.#buttonPointerActive = false
+        if (wasButton) {
+          return
+        }
         this.#session.pointerUp(this.#sample(pointer))
       },
     )
+  }
+
+  /** 'back' or 'replay' when the point sits in a live button's hit rect. */
+  #buttonAt(x: number, y: number): 'back' | 'replay' | null {
+    const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
+      x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+    if (inRect(BACK_RECT)) {
+      return 'back'
+    }
+    const snapshot = this.#session.snapshot
+    if (snapshot.phase === 'results' && snapshot.result === 'solved' && inRect(REPLAY_RECT)) {
+      return 'replay'
+    }
+    return null
   }
 
   override update(time: number, deltaMs: number): void {
@@ -90,6 +173,50 @@ export class DebugScene extends Phaser.Scene {
 
     this.#drawSpout(snapshot, timeMs)
     this.#drawBall(snapshot)
+    this.#drawHud(snapshot, timeMs)
+  }
+
+  /**
+   * Minimal HUD and results (spec: "HUD — Solve Time... back button",
+   * "Results — Solve Time, Rotation, Replay"): read from the snapshot, no
+   * rules here. The fail animation is the red pulse; the restart itself
+   * is the Session's, one simulated second after the Trap.
+   */
+  #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
+    this.#drawButton(this.#backText, BACK_RECT)
+    this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+
+    const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
+    const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
+    this.#resultTitleText?.setVisible(solved)
+    this.#resultDetailText?.setVisible(solved)
+    this.#replayText?.setVisible(solved)
+    this.#failText?.setVisible(failed)
+    if (solved) {
+      this.#drawButton(this.#replayText, REPLAY_RECT)
+      this.#resultTitleText?.setText('Solved!')
+      const degrees = Math.round((snapshot.rotation * 180) / Math.PI)
+      this.#resultDetailText?.setText(
+        `Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s — Rotation ${degrees}°`,
+      )
+    }
+    if (failed) {
+      // The fail animation: a red pulse for the second the Session gives
+      // before the same Maze restarts from the Spout.
+      const pulse = 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
+      this.#failText?.setText('Swallowed!').setAlpha(pulse)
+    }
+  }
+
+  /** A thin box around a HUD button's hit rect, plus its label. */
+  #drawButton(label: Phaser.GameObjects.Text | undefined, rect: typeof BACK_RECT): void {
+    const g = this.#graphics
+    if (g === undefined) {
+      return
+    }
+    g.lineStyle(2, COLOR_ACCENT, 0.7)
+    g.strokeRect(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
+    label?.setAlpha(1)
   }
 
   /** Pockets are fixed: two radial lips at absolute angles, outside any Ring. */

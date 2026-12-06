@@ -20,6 +20,7 @@
   --muted: #8fa3a8;
   --accent: #2dd4bf;
   --fail: #ef4444;
+  --on-fail: #0b1317;
   --star: #fbbf24;
   --hint: #c084fc;
   --wall: #526d78;
@@ -465,7 +466,7 @@ h1 {
 .settings-confirm {
   background: var(--fail);
   border: 1px solid var(--fail);
-  color: #ffffff;
+  color: var(--on-fail);
 }
 
 /* Every control is keyboard focusable with a visible focus (spec:

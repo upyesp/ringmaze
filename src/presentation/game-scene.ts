@@ -1,13 +1,14 @@
 import Phaser from 'phaser'
-import type { MazeModel, RingId } from '../content/maze'
+import type { MazeModel, RingId, WallModel } from '../content/maze'
 import type { Tier } from '../content/tiers'
-import { polarPoint } from '../session/geometry'
+import { TAU, polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { RingMazeApp } from '../session/app'
 import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
+import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import type { ThemeController } from './theme'
 import type { AudioContextState, SoundEngine } from './sound-engine'
@@ -40,8 +41,6 @@ export interface RingMazeDebugUiState {
     readonly contextState: AudioContextState
   }
 }
-
-const TAU = Math.PI * 2
 
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
@@ -85,14 +84,14 @@ const DIALOG_RECT = { x: STAGE_WIDTH / 2 - 210, y: 360, width: 420, height: 260 
 const DIALOG_CONFIRM_RECT = { x: STAGE_WIDTH / 2 - 180, y: 540, width: 170, height: 64 }
 const DIALOG_CANCEL_RECT = { x: STAGE_WIDTH / 2 + 10, y: 540, width: 170, height: 64 }
 /**
- * Debug scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
+ * The game scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
  * Session's snapshot. It holds no rules: it forwards pointer events to the
  * Session in stage coordinates and redraws from the snapshot every frame;
  * the gallery's screens and the results' navigation are the app's — this
  * scene only calls it (back → Gallery, Next → the following Maze).
  */
-export class DebugScene extends Phaser.Scene {
+export class GameScene extends Phaser.Scene {
   readonly #app: RingMazeApp
   #graphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
@@ -136,9 +135,15 @@ export class DebugScene extends Phaser.Scene {
   /** True between a pointer-down on a HUD button and its pointer-up: the
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
+  /** The Ball's fading trail and the passed Gates' glow (spec story:
+   * "Ball trail, Gate glow"): the buffers and their update rules live in
+   * scene-fx, headless-tested; the scene only feeds and draws them.
+   * Reduced motion (ADR 0011) clears both instead of feeding them. */
+  readonly #trail = new BallTrail()
+  readonly #gateGlow = new GateGlow()
 
   constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine) {
-    super('debug')
+    super('game')
     this.#app = app
     this.#controller = controller
     this.#sound = sound
@@ -428,9 +433,11 @@ export class DebugScene extends Phaser.Scene {
     const session = this.#app.session
     if (session !== this.#drawnSession) {
       // A fresh Attempt (opened, Next-ed or replayed): its solve, if any,
-      // animates from zero.
+      // animates from zero, and no flourish of the last one survives.
       this.#drawnSession = session
       this.#solvedAtMs = null
+      this.#trail.clear()
+      this.#gateGlow.clear()
     }
     if (session === null) {
       // The Gallery is showing (the DOM screen covers the canvas): no
@@ -442,9 +449,29 @@ export class DebugScene extends Phaser.Scene {
     }
     session.tick(deltaMs)
     const snapshot = session.snapshot
-    // Sound (ticket #14): the drain is the event stream's consumer and
-    // the Ball snapshot drives the rolling loop.
-    this.#sound.handleEvents(session.takeEvents())
+    // The drained events drive sound and the Gate glow; the Ball snapshot
+    // drives the rolling loop and the trail. Reduced motion feeds neither
+    // flourish (ADR 0011): it clears them, so nothing draws.
+    const events = session.takeEvents()
+    this.#sound.handleEvents(events)
+    if (this.#controller.reducedMotion) {
+      this.#trail.clear()
+      this.#gateGlow.clear()
+    } else {
+      for (const event of events) {
+        if (event.type === 'gatePassed' || event.type === 'transferPassed') {
+          const gate = gateNearBall(snapshot.maze, snapshot.rings, snapshot.ball)
+          if (gate !== null) {
+            this.#gateGlow.flash(gate, time)
+          }
+        }
+      }
+      const ball = snapshot.ball
+      const speed = Math.hypot(ball.vx, ball.vy)
+      this.#trail.record(ball.x, ball.y, speed, time)
+    }
+    this.#trail.update(time)
+    this.#gateGlow.update(time)
     this.#sound.updateBall(snapshot.ball)
     // The Stars animation starts the moment a solve appears on screen.
     if (snapshot.phase === 'results' && snapshot.result === 'solved') {
@@ -481,12 +508,14 @@ export class DebugScene extends Phaser.Scene {
     this.#drawPockets(maze)
     this.#drawRing(maze, 'outer', snapshot.rings.outer.angle, snapshot.activeRing)
     this.#drawRing(maze, 'inner', snapshot.rings.inner.angle, snapshot.activeRing)
+    this.#drawGateGlow(snapshot)
 
     // Home at the centre: the fixed hub post the Ball rests on.
     g.fillStyle(hexToInt(palette.home), 1)
     g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius)
 
     this.#drawSpout(snapshot, timeMs)
+    this.#drawTrail(snapshot)
     this.#drawBall(snapshot)
     this.#drawHud(snapshot, timeMs)
     this.#drawHintReveal(snapshot)
@@ -573,7 +602,7 @@ export class DebugScene extends Phaser.Scene {
       // before the same Maze restarts from the Spout. Reduced motion
       // keeps the banner steady — the red text itself is the feedback,
       // its oscillation is the non-essential part (ADR 0011).
-      const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
+      const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * TAU)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }
   }
@@ -610,7 +639,7 @@ export class DebugScene extends Phaser.Scene {
         ? 0.85
         : grow < 1
           ? 0.3 + 0.7 * grow
-          : 0.75 + 0.25 * Math.sin((timeMs / 500) * Math.PI * 2)
+          : 0.75 + 0.25 * Math.sin((timeMs / 500) * TAU)
     const centre = { x: CELEBRATION_TITLE_POINT.x, y: CELEBRATION_TITLE_POINT.y + 10 }
     const star = hexToInt(this.#palette.star)
     for (let i = 0; i < CELEBRATION_BURST_STARS; i++) {
@@ -846,6 +875,58 @@ export class DebugScene extends Phaser.Scene {
     }
   }
 
+  /** The Ball's fading trail (spec story 64), drawn under the Ball
+   * itself. Fresh samples sit close behind the Ball at nearly full
+   * strength; each fades toward nothing over its life. Reduced motion
+   * has already emptied the buffer, so it draws nothing there. */
+  #drawTrail(snapshot: SessionSnapshot): void {
+    const g = this.#graphics
+    if (g === undefined) {
+      return
+    }
+    const color = hexToInt(this.#palette.ball)
+    for (const point of this.#trail.points) {
+      g.fillStyle(color, 0.55 * point.strength)
+      g.fillCircle(point.x, point.y, snapshot.ball.radius * (0.3 + 0.5 * point.strength))
+    }
+  }
+
+  /** The passed Gates' brief glow (spec story 64), over their arcs, in
+   * the open Maze's Tier accent (the scene's own accent, ADR 0011). */
+  #drawGateGlow(snapshot: SessionSnapshot): void {
+    const g = this.#graphics
+    if (g === undefined) {
+      return
+    }
+    const color = hexToInt(this.#accent(this.#openTier()))
+    for (const glow of this.#gateGlow.glows) {
+      const wall = this.#glowWall(snapshot.maze, glow.ref)
+      const gate = wall?.gates[glow.ref.gateIndex]
+      if (wall === undefined || gate === undefined) {
+        continue
+      }
+      const world = gate.angle + snapshot.rings[glow.ref.ring].angle
+      g.lineStyle(5, color, 0.9 * glow.strength)
+      g.beginPath()
+      g.arc(snapshot.maze.centre.x, snapshot.maze.centre.y, wall.radius, world - gate.halfAngle, world + gate.halfAngle)
+      g.strokePath()
+    }
+  }
+
+  /** The wall a glow's GateRef names (the route-style wall naming). */
+  #glowWall(maze: MazeModel, ref: GateRef): WallModel | undefined {
+    switch (ref.wall) {
+      case 'entry':
+        return maze.outer.outerWall
+      case 'moat':
+        return maze.outer.innerWall
+      case 'transfer':
+        return maze.inner.outerWall
+      case 'home':
+        return maze.inner.innerWall
+    }
+  }
+
   /** The Ball, coloured by its state, drawn last so it sits on top. */
   #drawBall(snapshot: SessionSnapshot): void {
     const g = this.#graphics
@@ -945,7 +1026,7 @@ export class DebugScene extends Phaser.Scene {
     const accent = hexToInt(this.#accent(this.#openTier()))
     const pulsing = snapshot.phase === 'ready' && snapshot.spoutReady
     const breathing = pulsing && !this.#controller.reducedMotion
-      ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * Math.PI * 2)
+      ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * TAU)
       : 0
     const radius = 12 + (pulsing ? SPOUT_PULSE_AMPLITUDE * (breathing + 1) * 0.5 : 0)
     g.lineStyle(4, accent, 1)

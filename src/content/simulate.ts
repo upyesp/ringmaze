@@ -1,6 +1,6 @@
 import type { MazeModel, RingId } from './maze'
 import { GameSession } from '../session/game-session'
-import { polarPoint, wrapToPi } from '../session/geometry'
+import { TAU, polarPoint, wrapToPi } from '../session/geometry'
 import { HUB_POCKET_ANGLE } from './generator'
 import { REFERENCE_TURNING_SPEED_RAD_PER_S } from './pars'
 
@@ -64,9 +64,11 @@ const WAITS = {
 } as const
 /** Below this speed (stage units per second) the Ball counts as at rest. */
 const CALM_SPEED = 15
-const TAU = Math.PI * 2
-/** Stage units of wall the Ball may hover above the hub wall and still count as seated. */
-const SEAT_TOLERANCE = 6
+/** Stage units of wall the Ball may hover above the hub wall and still
+ * count as seated — the route driver's seat test, cited by the
+ * Session-side hint's seat test (session/hints imports this constant),
+ * so the two tests can never drift apart. */
+export const SEAT_TOLERANCE = 6
 
 /** The executable form of a route (see the module comment). */
 export interface RoutePlan {

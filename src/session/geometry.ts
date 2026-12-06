@@ -1,4 +1,5 @@
-const TAU = Math.PI * 2
+/** One full turn, radians: the substrate of every angle in the game. */
+export const TAU = Math.PI * 2
 
 /** Wrap an angle to [-π, π), the range atan2 returns. */
 export function wrapToPi(angle: number): number {

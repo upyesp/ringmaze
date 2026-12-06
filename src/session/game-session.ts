@@ -102,8 +102,18 @@ const SUBSTEPS_PER_TICK = 2
 const MAX_FLICK_RAD_PER_S = 5
 /** Below this angular speed a flick is treated as a plain stop. */
 const FLICK_DEAD_RAD_PER_S = 0.4
+/** How recent a drag sample must be to count toward the flick velocity,
+ * milliseconds: older samples are stale history, not the gesture the
+ * pointer-up ended. */
+const FLICK_WINDOW_MS = 90
 /** Exponential flick damping per second: v ← v · e^(−FLICK_DAMPING · t). */
 const FLICK_DAMPING = 3
+
+/** One sampled (timestamp, ring angle) pair, for the flick velocity. */
+interface DragSample {
+  timestampMs: number
+  angle: number
+}
 
 /** The drag chosen at pointer-down: locked to its Ring until pointer-up. */
 interface Drag {
@@ -114,8 +124,8 @@ interface Drag {
   turn: number
   /** The Ring's angle at pointer-down, radians. */
   readonly startRingAngle: number
-  /** Recent (timestampMs, ring angle) samples, for the flick velocity. */
-  readonly samples: { timestampMs: number; angle: number }[]
+  /** Recent samples, for the flick velocity. */
+  readonly samples: DragSample[]
 }
 
 /**
@@ -655,20 +665,24 @@ export class GameSession {
     return Math.atan2(y - this.#maze.centre.y, x - this.#maze.centre.x)
   }
 
-  /** Flick velocity from the drag's recent samples, capped and dead-zoned. */
+  /** Flick velocity from the drag's recent samples, capped and dead-zoned:
+   * the angle swept between the oldest sample still inside the flick
+   * window and the pointer-up, per second. */
   #flickVelocityOf(drag: Drag, upTimestampMs: number): number {
     const samples = drag.samples
     const last = samples[samples.length - 1]
     if (last === undefined || samples.length < 2) {
       return 0
     }
-    let first = samples[0]!
-    for (const sample of samples) {
-      if (upTimestampMs - sample.timestampMs <= 90) {
-        first = sample
-        break
-      }
-      first = sample
+    // The oldest sample still inside the flick window (samples are
+    // chronological, so the first match is it).
+    const first = samples.find(
+      (sample) => upTimestampMs - sample.timestampMs <= FLICK_WINDOW_MS,
+    )
+    if (first === undefined) {
+      // Every sample is older than the window: the gesture ended, no
+      // flick is left.
+      return 0
     }
     const seconds = (last.timestampMs - first.timestampMs) / 1000
     if (seconds <= 0) {

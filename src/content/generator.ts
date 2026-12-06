@@ -94,8 +94,13 @@ export const BOTTOM_ANGLE = Math.PI / 2
 
 /** Half the chute lips' thickness, stage units (the physics world's). */
 const LIP_HALF_THICKNESS = 2.5
-/** The Ball's radius, stage units (the physics world's). */
-const BALL_RADIUS = 7
+/** The Ball's radius, stage units: the content model's own constant —
+ * the generator clears the hub Pocket's chute and the Spout around it,
+ * and the physics world builds the Ball body with it. The moat is 16
+ * wide between its wall faces; a radius of 7 leaves 2 units of clearance
+ * so the Ball slides through it instead of being wedged between both
+ * walls. */
+export const BALL_RADIUS = 7
 
 /** The spike's fixed frame: radii, centre, Spout, hub, Paddle spans. */
 const FRAME = {

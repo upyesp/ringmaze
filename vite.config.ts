@@ -12,11 +12,17 @@ export default defineConfig({
     VitePWA({
       // New service workers activate as soon as they are ready; no prompt.
       registerType: 'autoUpdate',
+      // The curated public/manifest.webmanifest is the single source of
+      // truth (pinned by tests/manifest.test.ts): the plugin must not
+      // generate its own — it emitted defaults (package-name "ringmaze",
+      // theme_color #42b883, no icons) over the public copy in dist/, and
+      // injected a duplicate <link rel="manifest"> next to the handwritten
+      // one in index.html.
+      manifest: false,
       workbox: {
-        // Precache the full build: code, styles, favicon, icons. The plugin
-        // adds the webmanifest itself; listing it here too would duplicate
-        // the entry and make the worker fail to install.
-        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        // Precache the full build: code, styles, favicon, icons and the
+        // curated webmanifest (no longer self-added by the plugin).
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         // Serve precached index.html for offline navigations.
         navigateFallback: 'index.html',
         // Drop Workbox caches from previous builds on activation.

@@ -5,7 +5,21 @@ import { PAR_MARGIN } from '../src/content/pars'
 import { solveMaze } from '../src/content/solver'
 import { verifyMaze, verifySeed } from '../src/content/verify'
 import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
+import { GameSession } from '../src/session/game-session'
 import { wrapToPi } from '../src/session/geometry'
+
+const TICK_MS = 1000 / 60
+
+/** Tap the Spout and let the Maze run for a while; true when the Ball reached Home. */
+function releasedReachHome(maze: MazeModel, ms: number): boolean {
+  const session = new GameSession(maze)
+  session.pointerDown({ x: maze.spout.x + 6, y: maze.spout.y - 4, timestampMs: 0 })
+  session.pointerUp({ x: maze.spout.x + 4, y: maze.spout.y - 6, timestampMs: 80 })
+  for (let i = 0; i < Math.round(ms / TICK_MS); i++) {
+    session.tick(TICK_MS)
+  }
+  return session.snapshot.ball.state === 'home'
+}
 
 /** Thirty seed words: enough layouts that a placement rule cannot pass by luck. */
 const SEEDS = [
@@ -67,6 +81,16 @@ describe('the content pipeline across many seeds', () => {
         expect(route.rotation).toBeCloseTo(counted, 9)
         expect(pars.rotationPar).toBeCloseTo(route.rotation * (1 + PAR_MARGIN), 9)
         expect(pars.solveTimeParMs).toBeGreaterThan(0)
+      }
+    }
+  }, SOLVING_MS)
+
+  it('never lets a release at the initial angles reach Home, in sampled seeds per Tier', () => {
+    for (const tier of TIERS) {
+      for (const seed of SAMPLES[tier]) {
+        // Twelve simulated seconds: the solver's own patience for the
+        // rim Pocket plus the Transfer.
+        expect(releasedReachHome(generateMaze(seed, tier), 12_000), `${tier} ${seed}`).toBe(false)
       }
     }
   }, SOLVING_MS)

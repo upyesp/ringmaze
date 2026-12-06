@@ -240,3 +240,61 @@ describe('abandoning and replaying', () => {
     expect(JSON.stringify(session.snapshot)).toBe(JSON.stringify(fresh.snapshot))
   })
 })
+
+describe('a fail-retry-solve run', () => {
+  it('emits Released, TrapEntered, AttemptFailed, Released, HomeReached, AttemptSolved, in order', () => {
+    const session = new GameSession(trapMaze)
+    // Fail: release, settle in the rim Pocket, turn the Trap under the Ball.
+    tapSpout(session)
+    runFor(session, 800)
+    turnRingTo(session, 'outer', POCKET_POLAR - TRAP_ANGLE)
+    let trapped = false
+    let elapsed = 0
+    while (elapsed < 5000 && !trapped) {
+      session.tick(TICK_MS)
+      elapsed += TICK_MS
+      trapped = session.snapshot.ball.state === 'trapped'
+    }
+    expect(trapped).toBe(true)
+    // Retry: the automatic restart returns to Ready; solve from there.
+    for (let i = 0; i < 60; i++) {
+      session.tick(TICK_MS)
+    }
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.result).toBeNull()
+    tapSpout(session)
+    runFor(session, 600)
+    turnRingTo(session, 'inner', DROP_ALIGNMENT)
+    turnRingTo(session, 'outer', DROP_ALIGNMENT)
+    runFor(session, 3000)
+    expect(session.snapshot.ball.region).toBe('inner')
+    sweepRing(session, 'inner', -1.508)
+    runFor(session, 800)
+    turnRingTo(session, 'inner', -Math.PI / 2)
+    let solved = false
+    elapsed = 0
+    while (elapsed < 4000 && !solved) {
+      session.tick(TICK_MS)
+      elapsed += TICK_MS
+      solved = session.snapshot.ball.state === 'home'
+    }
+    expect(solved).toBe(true)
+    // The whole Attempt's stream, in order: other events (Wobbled never,
+    // GatePassed and TransferPassed on the solve) sit between these, but
+    // the lifecycle's own events must appear exactly in this order.
+    const lifecycleEvents = session
+      .takeEvents()
+      .map((event) => event.type)
+      .filter((type) =>
+        ['released', 'trapEntered', 'attemptFailed', 'homeReached', 'attemptSolved'].includes(type),
+      )
+    expect(lifecycleEvents).toEqual([
+      'released',
+      'trapEntered',
+      'attemptFailed',
+      'released',
+      'homeReached',
+      'attemptSolved',
+    ])
+  })
+})

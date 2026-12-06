@@ -96,6 +96,45 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 }) // iPhone SE portrait.
   await expect(rotate).toBeHidden()
   await expect(page.locator('#game canvas')).toBeVisible()
+
+  // Gestures stay in the game (ticket #15), pinned on the computed
+  // styles at this phone-sized viewport: the play surface takes no
+  // touch actions (no double-tap zoom, no scroll gestures), text
+  // selection is off, and the page cannot overscroll into
+  // pull-to-refresh.
+  const canvasStyle = await page.locator('#game canvas').evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { touchAction: cs.touchAction, userSelect: cs.userSelect }
+  })
+  expect(canvasStyle.touchAction).toBe('none')
+  expect(canvasStyle.userSelect).toBe('none')
+  const pageStyle = await page.evaluate(() => {
+    const body = getComputedStyle(document.body)
+    const html = getComputedStyle(document.documentElement)
+    return { htmlOverscrollY: html.overscrollBehaviorY, bodyOverscrollY: body.overscrollBehaviorY, bodyUserSelect: body.userSelect }
+  })
+  expect(pageStyle.htmlOverscrollY).toBe('none')
+  expect(pageStyle.bodyOverscrollY).toBe('none')
+  expect(pageStyle.bodyUserSelect).toBe('none')
+
+  // Safe-area insets are applied (ticket #15): every surface's padding
+  // resolves through max(fallback, env(safe-area-inset-*)) to a real,
+  // positive value — on a notched device the env() term is what wins.
+  const safePaddings = (selector: string): Promise<number[]> =>
+    page.locator(selector).evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return [
+        parseFloat(cs.paddingTop),
+        parseFloat(cs.paddingRight),
+        parseFloat(cs.paddingBottom),
+        parseFloat(cs.paddingLeft),
+      ]
+    })
+  for (const selector of ['main', '#gallery', '#coach', '#rotate']) {
+    for (const padding of await safePaddings(selector)) {
+      expect(padding, `${selector} safe-area padding`).toBeGreaterThan(0)
+    }
+  }
 })
 
 /** The read-only debug snapshot exposed by the running game. */

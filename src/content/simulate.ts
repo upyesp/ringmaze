@@ -239,9 +239,22 @@ const hubChute = (maze: MazeModel): Chute => {
  * Replay a plan headlessly. Solved replays report the simulated duration
  * (release to Home) and the executed post-release rotation per phase —
  * the raw material of the Pars and of the route's steps.
+ *
+ * `options.createSession` builds the Session the plan runs on; the default
+ * constructs a plain unscored Session (the solver's own use). Tests pass
+ * a scored Session — pars, progress store, Maze key — to replay a route
+ * through exactly the game a player plays.
  */
-export function replayRoute(maze: MazeModel, plan: RoutePlan): ReplayResult {
-  const driver: Driver = { session: new GameSession(maze), now: 0, ticks: 0 }
+export function replayRoute(
+  maze: MazeModel,
+  plan: RoutePlan,
+  options: { createSession?: (maze: MazeModel) => GameSession } = {},
+): ReplayResult {
+  const driver: Driver = {
+    session: options.createSession ? options.createSession(maze) : new GameSession(maze),
+    now: 0,
+    ticks: 0,
+  }
   const chute = hubChute(maze)
   const snap = () => driver.session.snapshot
   const isHome = () => snap().ball.state === 'home'

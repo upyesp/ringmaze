@@ -58,11 +58,11 @@ export function mazeStorageKey(tier: Tier, seed: string): string {
 
 /**
  * The persisted payload (version 1). The version is part of the key, so
- * a shape change that old code could not read would move keys; the one
- * field added after the first v1 payload shipped — the first-Hint
- * confirmation — is optional and defaulted (unconfirmed), so v1 code
- * that predates it still reads these payloads, and these readers accept
- * payloads without the field.
+ * a shape change that old code could not read would move keys; the fields
+ * added after the first v1 payload shipped — the first-Hint confirmation
+ * and the device flags bag — are optional and defaulted, so v1 code that
+ * predates them still reads these payloads, and these readers accept
+ * payloads without them.
  */
 interface ProgressPayload {
   readonly version: number
@@ -72,13 +72,25 @@ interface ProgressPayload {
   readonly bestSolveTimeMs: Record<string, number>
   /** Whether the device has acknowledged the first-Hint cost dialog. */
   readonly hintConfirmed: boolean
+  /** One-time device acknowledgements (GLOSSARY: coach-seen and heirs);
+   * reset clears the bag wholesale. */
+  readonly flags: Record<string, true>
 }
+
+/**
+ * The coach flag's storage name (ticket #15's seam): a "seen the coach
+ * once" acknowledgement lives at `flags['coach-seen']`, so resetting
+ * progress — which clears the whole bag — wipes it in the same stroke
+ * (spec: "Reset progress clears Mazes' results and the coach flag").
+ */
+export const PROGRESS_FLAG_COACH_SEEN = 'coach-seen'
 
 const emptyPayload = (): ProgressPayload => ({
   version: PROGRESS_STORAGE_VERSION,
   bestStars: {},
   bestSolveTimeMs: {},
   hintConfirmed: false,
+  flags: {},
 })
 
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
@@ -131,7 +143,28 @@ function parsePayload(raw: string | null): ProgressPayload {
   }
   // A payload from before the flag existed reads as unconfirmed: the
   // dialog simply asks once more, which is the rule it exists for.
-  return { version: PROGRESS_STORAGE_VERSION, bestStars: stars, bestSolveTimeMs: times, hintConfirmed: parsed.hintConfirmed === true }
+  // A payload from before the flags bag existed reads as no flags.
+  return {
+    version: PROGRESS_STORAGE_VERSION,
+    bestStars: stars,
+    bestSolveTimeMs: times,
+    hintConfirmed: parsed.hintConfirmed === true,
+    flags: parseFlags(parsed.flags),
+  }
+}
+
+/** Only `true` values are plausible flags; anything else is dropped. */
+function parseFlags(raw: unknown): Record<string, true> {
+  if (!isRecord(raw)) {
+    return {}
+  }
+  const flags: Record<string, true> = {}
+  for (const [name, value] of Object.entries(raw)) {
+    if (value === true) {
+      flags[name] = true
+    }
+  }
+  return flags
 }
 
 /**
@@ -147,6 +180,8 @@ export class ProgressStore {
   #bestSolveTimeMs: Record<string, number>
   /** The device's once-ever acknowledgement of the Hint cost. */
   #hintConfirmed: boolean
+  /** One-time device acknowledgements (the coach flag among them). */
+  #flags: Record<string, true>
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
@@ -160,6 +195,7 @@ export class ProgressStore {
     this.#bestStars = { ...payload.bestStars }
     this.#bestSolveTimeMs = { ...payload.bestSolveTimeMs }
     this.#hintConfirmed = payload.hintConfirmed
+    this.#flags = { ...payload.flags }
   }
 
   /** The best Stars ever recorded for the Maze, or null for none. */
@@ -191,6 +227,34 @@ export class ProgressStore {
     this.#persist()
   }
 
+  /** Whether a one-time device acknowledgement is set. */
+  hasFlag(name: string): boolean {
+    return this.#flags[name] === true
+  }
+
+  /** Set a one-time device acknowledgement (the coach flag, #15) and
+   * persist it. A persistence failure is swallowed. */
+  recordFlag(name: string): void {
+    this.#flags[name] = true
+    this.#persist()
+  }
+
+  /**
+   * Reset progress (spec: "Reset progress clears Mazes' results and the
+   * coach flag; theme and sound are kept"): every Maze's Bests go and
+   * the device flags bag clears wholesale (the coach flag among them),
+   * while the first-Hint acknowledgement — a preference, not progress —
+   * stays. Theme and sound live under the separate preferences key, so
+   * they survive structurally (ADR 0009). The gallery re-locks in the
+   * same stroke: unlocks are the Bests (ADR 0008).
+   */
+  resetProgress(): void {
+    this.#bestStars = {}
+    this.#bestSolveTimeMs = {}
+    this.#flags = {}
+    this.#persist()
+  }
+
   /**
    * A solved Attempt: raise the Maze's best Stars, lower its best Solve
    * Time, and persist. A persistence failure is swallowed — the in-memory
@@ -211,6 +275,7 @@ export class ProgressStore {
       bestStars: this.#bestStars,
       bestSolveTimeMs: this.#bestSolveTimeMs,
       hintConfirmed: this.#hintConfirmed,
+      flags: this.#flags,
     }
     try {
       this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))

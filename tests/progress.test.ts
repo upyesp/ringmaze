@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   InMemoryProgressAdapter,
+  PROGRESS_FLAG_COACH_SEEN,
   PROGRESS_STORAGE_KEY,
   PROGRESS_STORAGE_VERSION,
   ProgressStore,
   mazeStorageKey,
   type ProgressAdapter,
 } from '../src/session/progress'
+import { PREFERENCES_STORAGE_KEY, PreferencesStore } from '../src/session/preferences'
 
 /** An adapter whose read (or write) always throws, to prove no crash. */
 const throwingAdapter = (mode: 'read' | 'write'): ProgressAdapter => ({
@@ -73,6 +75,7 @@ describe('recording a solve', () => {
       bestStars: { 'warm-up:quiet-harbour': 3 },
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
       hintConfirmed: false,
+      flags: {},
     })
   })
 
@@ -196,5 +199,81 @@ describe('the first-Hint confirmation', () => {
     const store = new ProgressStore(throwingAdapter('write'))
     store.recordHintConfirmation()
     expect(store.hintConfirmationNeeded()).toBe(false)
+  })
+})
+
+describe('the device flags bag', () => {
+  it('reads unset flags as false, and records one durably', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const store = new ProgressStore(adapter)
+    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
+    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(true)
+    // A reload reads the flag back.
+    expect(new ProgressStore(adapter).hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(true)
+  })
+
+  it('drops implausible flag entries instead of crashing', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      bestStars: {},
+      bestSolveTimeMs: {},
+      hintConfirmed: false,
+      flags: { [PROGRESS_FLAG_COACH_SEEN]: 'yes', junk: 42 },
+    })
+    expect(new ProgressStore(seededAdapter(raw)).hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+  })
+
+  it('names the coach-seen seam for the coach ticket (#15)', () => {
+    expect(PROGRESS_FLAG_COACH_SEEN).toBe('coach-seen')
+  })
+})
+
+describe('resetting progress', () => {
+  it('clears every Maze\'s results, so nothing stays unlocked', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 3, 4000)
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 5000)
+    store.resetProgress()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+  })
+
+  it('clears the device flags (the coach flag among them), keeps the Hint acknowledgement', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordHintConfirmation()
+    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
+    store.resetProgress()
+    expect(store.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+    // A once-acknowledged cost stays acknowledged: a preference, not progress.
+    expect(store.hintConfirmationNeeded()).toBe(false)
+  })
+
+  it('persists the reset across a reload', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const store = new ProgressStore(adapter)
+    store.recordSolve(key, 3, 4000)
+    store.recordFlag(PROGRESS_FLAG_COACH_SEEN)
+    store.resetProgress()
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.bestStars(key)).toBeNull()
+    expect(reloaded.hasFlag(PROGRESS_FLAG_COACH_SEEN)).toBe(false)
+  })
+
+  it('keeps theme and sound structurally: it never touches the preferences key', () => {
+    const adapter = new InMemoryProgressAdapter()
+    new PreferencesStore(adapter).setTheme('dark')
+    new ProgressStore(adapter).resetProgress()
+    expect(adapter.read(PREFERENCES_STORAGE_KEY)).not.toBeNull()
+    expect(new PreferencesStore(adapter).theme).toBe('dark')
+  })
+
+  it('keeps its in-memory state when a write fails, without crashing', () => {
+    const store = new ProgressStore(throwingAdapter('write'))
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 3000)
+    store.resetProgress()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
   })
 })

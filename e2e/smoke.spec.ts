@@ -117,6 +117,8 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   await page.mouse.down()
   const to = clientPoint(canvasBox, stagePoint(band, theta1))
   await page.mouse.move(to.x, to.y, { steps: 12 })
+  // Pause before lifting: a human drag that stops still is not a flick.
+  await page.waitForTimeout(150)
   await page.mouse.up()
 
   const after = await debugSnapshot(page)
@@ -135,6 +137,7 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   await page.mouse.down()
   const innerTo = clientPoint(canvasBox, stagePoint(inside, innerTheta1))
   await page.mouse.move(innerTo.x, innerTo.y, { steps: 12 })
+  await page.waitForTimeout(150)
   await page.mouse.up()
 
   const final = await debugSnapshot(page)

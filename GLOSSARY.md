@@ -1,0 +1,97 @@
+# Ring Maze
+
+Ring Maze is a portrait-mobile puzzle game in which the player rotates two concentric
+ring mazes to guide a ball from the top of the screen to the centre. This glossary
+fixes the language used in design, code and content.
+
+## Language
+
+### The puzzle
+
+**Maze**:
+One complete puzzle: the layout of both **Rings**, their **Gates**, **Pockets** and **Traps**, and in later **Tiers** a **Timer**.
+_Avoid_: level, stage, board, labyrinth
+
+**Ring**:
+One of the two concentric, independently rotating circular mazes that make up a **Maze**. See **Outer Ring** and **Inner Ring**.
+_Avoid_: wheel, disc, layer, maze (on its own)
+
+**Outer Ring**:
+The **Ring** nearest the screen edge. The **Ball** enters it from the **Spout** through an **Entry Gate**.
+_Avoid_: outer maze, outer wheel
+
+**Inner Ring**:
+The **Ring** at the centre, which contains **Home**. The **Ball** enters it from the **Outer Ring** through a **Transfer Gate**.
+_Avoid_: inner maze, inner wheel
+
+**Ball**:
+The single object the player guides from the **Spout** to **Home**. It falls under gravity and climbs only when it carries enough momentum.
+_Avoid_: marble, player, puck
+
+**Spout**:
+The starting position at the top of the screen where the **Ball** waits before it is released into the **Outer Ring**.
+_Avoid_: start, start position, launcher
+
+**Home**:
+The target position at the centre of the **Inner Ring**. Reaching it solves the **Maze**.
+_Avoid_: goal, exit, finish, hole
+
+**Attempt**:
+One run of a **Maze**, from releasing the **Ball** from the **Spout** until it reaches **Home** or the **Attempt** fails.
+_Avoid_: run, try, life, turn
+
+**Tier**:
+One of three groups of ten **Mazes** of increasing difficulty. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
+_Avoid_: world, chapter, zone, difficulty level
+
+**Timer**:
+An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. Distinct from **Solve Time**, which is how long an **Attempt** took.
+_Avoid_: clock, time limit, countdown
+
+### Features of a Ring
+
+**Gate**:
+A gap in a **Ring**'s wall that the **Ball** can pass through.
+_Avoid_: gap, opening, hole, slot
+
+**Entry Gate**:
+A **Gate** in the rim of the **Outer Ring** that admits the **Ball** from the **Spout**.
+_Avoid_: entry point, entrance, drop point
+
+**Transfer Gate**:
+The alignment of a **Gate** in the **Outer Ring**'s inner wall with a **Gate** in the **Inner Ring**'s outer wall, through which the **Ball** passes from one **Ring** to the other.
+_Avoid_: drop-through, inner gate, crossover
+
+**Pocket**:
+A place inside a **Ring** where the **Ball** can rest under gravity.
+_Avoid_: slot, rest, ledge, cup
+
+**Trap**:
+A **Hazard**: an opening in a **Ring**'s floor that swallows the **Ball**.
+_Avoid_: hole, pit, spike
+
+**Hazard**:
+A feature of a **Maze** that fails the **Attempt** when the **Ball** meets it. At launch the only **Hazard** is a **Trap**.
+_Avoid_: obstacle, enemy, danger
+
+### Progress and scoring
+
+**Par**:
+The best **Solve Time** and **Rotation** the solver finds for a **Maze**. Beating them earns **Stars**.
+_Avoid_: target, benchmark, best
+
+**Solve Time**:
+How long a successful **Attempt** takes, from release to **Home**.
+_Avoid_: time, duration, elapsed
+
+**Rotation**:
+The total degrees turned across both **Rings** during an **Attempt**.
+_Avoid_: turns, spins, movement
+
+**Star**:
+One of the one to three awarded for solving a **Maze**, according to how many of its **Pars** the **Attempt** beat. The cumulative score is the total of **Stars** earned.
+_Avoid_: point, rating, medal
+
+**Hint**:
+A paid reveal of the next **Gate** the **Ball** must pass through, taken from the solver's route.
+_Avoid_: clue, help, assist, solution

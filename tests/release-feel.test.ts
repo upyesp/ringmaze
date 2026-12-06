@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze } from '../src/content/maze'
 import { GameSession, SPOUT_HIT_RADIUS, TAP_MAX_DISTANCE, TAP_MAX_DURATION_MS } from '../src/session/game-session'
+import { TICK_MS, runFor, tapSpout, turnRingTo } from './helpers/drive'
 
 const maze = createHandmadeMaze()
 const CX = maze.centre.x
@@ -124,5 +125,47 @@ describe('the Spout\'s generous hit area', () => {
     // Pinned so a silent shrink cannot slip through: 40 stage units is the
     // reviewed value (51.2 CSS px on the reference phone).
     expect(SPOUT_HIT_RADIUS).toBe(40)
+  })
+})
+
+describe('the misaligned tap: a wobble animation, and the Ball stays', () => {
+  /** Turn the Entry Gate away from the Spout so a tap cannot release. */
+  const misalignedSession = (): GameSession => {
+    const session = makeSession()
+    turnRingTo(session, 'outer', Math.PI / 6)
+    session.takeEvents()
+    return session
+  }
+
+  it('the wobble visibly sways the Ball before it settles back into the Spout', () => {
+    const session = misalignedSession()
+    session.pointerDown({ ...nearSpout(2), timestampMs: 0 })
+    session.pointerUp({ ...nearSpout(2), timestampMs: 80 })
+    expect(session.takeEvents()).toEqual([{ type: 'wobbled' }])
+
+    // The animation: over the next half-second the Ball's position sways
+    // well outside a still Ball's dead zone, then returns to the cup.
+    let maxExcursion = 0
+    for (let i = 0; i < 30; i++) {
+      session.tick(TICK_MS)
+      const ball = session.snapshot.ball
+      maxExcursion = Math.max(maxExcursion, Math.hypot(ball.x - maze.spout.x, ball.y - maze.spout.y))
+    }
+    expect(maxExcursion).toBeGreaterThan(1)
+    runFor(session, 600)
+    const settled = session.snapshot.ball
+    expect(settled.state).toBe('held')
+    expect(settled.region).toBe('spout')
+    expect(Math.hypot(settled.x - maze.spout.x, settled.y - maze.spout.y)).toBeLessThan(8)
+  })
+
+  it('a tap on the Spout after release does nothing: the Ball is already gone', () => {
+    const session = makeSession()
+    tapSpout(session)
+    expect(session.takeEvents()).toEqual([{ type: 'released' }])
+    tapSpout(session, 1000)
+    expect(session.takeEvents()).toEqual([])
+    expect(session.snapshot.phase).toBe('running')
+    expect(session.snapshot.ball.state).toBe('free')
   })
 })

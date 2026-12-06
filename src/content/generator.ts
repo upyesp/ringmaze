@@ -44,7 +44,11 @@ import { TIER_RULES, type Tier } from './tiers'
  * - One Entry Gate always starts under the Spout, so releasing at the
  *   initial angles always works — which keeps the "no straight drop"
  *   guarantee non-vacuous: the Ball can be released without turning, and
- *   still must never reach Home without further input.
+ *   still must never reach Home without further input. The generator
+ *   guarantees that for the initial angles and for every free alignment
+ *   that would drop the Ball straight into the chute (below); curation
+ *   completes it by rejecting any seed whose best route is a straight
+ *   drop, however it arises.
  * - No moat-wall Gate may sit within ±0.6 rad of the rim Pocket's angle
  *   at the initial Ring angles: that would let a released Ball drop
  *   inward immediately (part of a straight drop).

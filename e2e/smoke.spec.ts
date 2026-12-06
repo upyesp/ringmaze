@@ -1,11 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHandmadeMaze } from '../src/content/maze'
+import { PLAYED_MAZES } from '../src/content/played-mazes'
 import type { RingMazeDebugUiState } from '../src/game'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
 
 const APP_TITLE = 'Ring Maze'
 const maze = createHandmadeMaze()
+
+/** The gallery's lifetime-total element. */
+const lifetimeTotal = (page: Page) => page.locator('#gallery [data-lifetime-total]')
+
+/** The gallery card of the loaded Maze at an index. */
+const card = (page: Page, index: number) => page.locator('#gallery .maze-card').nth(index)
 
 test('the built Ring Maze app loads cleanly', async ({ page }) => {
   const consoleErrors: string[] = []
@@ -23,7 +30,37 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   await expect(page).toHaveTitle(APP_TITLE)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(APP_TITLE)
 
-  // Phaser is mounted: the placeholder scene rendered a canvas.
+  // The gallery is the home screen: real DOM buttons, one per loaded
+  // Maze, previews rendered as inline SVG from the model, never images.
+  const gallery = page.locator('#gallery')
+  await expect(gallery).toBeVisible()
+  const cards = page.locator('#gallery .maze-card')
+  await expect(cards).toHaveCount(PLAYED_MAZES.length)
+  for (let i = 0; i < PLAYED_MAZES.length; i++) {
+    await expect(cards.nth(i)).toHaveAttribute('data-seed', PLAYED_MAZES[i]!.seed)
+  }
+  await expect(page.locator('#gallery .maze-card svg.maze-preview').first()).toBeVisible()
+  expect(await page.locator('#gallery svg.maze-preview image').count()).toBe(0)
+  // A fresh device: the first Maze unlocked, everything else locked.
+  await expect(cards.first()).toBeEnabled()
+  for (let i = 1; i < PLAYED_MAZES.length; i++) {
+    await expect(cards.nth(i)).toBeDisabled()
+  }
+  // The header lifetime total over the loaded set, three Stars each.
+  await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
+
+  // Real buttons, keyboard operable: the first Tab stop is the first
+  // unlocked card, and focus is visible (the :focus-visible outline).
+  await page.keyboard.press('Tab')
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement
+    return el instanceof HTMLButtonElement ? { seed: el.dataset.seed, locked: el.disabled } : null
+  })
+  expect(focused).toEqual({ seed: PLAYED_MAZES[0]!.seed, locked: false })
+  const outline = await card(page, 0).evaluate((el) => getComputedStyle(el).outlineStyle)
+  expect(outline).not.toBe('none')
+
+  // Phaser is mounted behind the gallery: the attempt screen's canvas.
   await expect(page.locator('#game canvas')).toBeVisible()
 
   // Relative base: every referenced URL resolves from the page directory,
@@ -51,9 +88,10 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
 /** The read-only debug snapshot exposed by the running game. */
 const debugSnapshot = async (page: Page): Promise<SessionSnapshot> => {
   const snapshot = await page.evaluate(
-    (): SessionSnapshot | undefined => window.__ringmazeDebug?.getSnapshot(),
+    (): SessionSnapshot | null | undefined => window.__ringmazeDebug?.getSnapshot(),
   )
   expect(snapshot, 'the debug snapshot hook must be exposed').toBeDefined()
+  expect(snapshot, 'an Attempt must be open (the Gallery shows null)').not.toBeNull()
   return snapshot as SessionSnapshot
 }
 
@@ -62,6 +100,17 @@ const debugUiState = async (page: Page): Promise<RingMazeDebugUiState> => {
   const state = await page.evaluate((): RingMazeDebugUiState | undefined => window.__ringmazeDebug?.getUiState())
   expect(state, 'the debug UI-state hook must be exposed').toBeDefined()
   return state as RingMazeDebugUiState
+}
+
+/**
+ * Open a Maze the way a player does: click its card in the gallery. Only
+ * unlocked cards are clickable; this returns once the Attempt is live.
+ */
+const openMazeFromGallery = async (page: Page, index = 0): Promise<void> => {
+  await card(page, index).click()
+  await expect
+    .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
+    .toBe('ready')
 }
 
 /** Map a stage point to client coordinates on the canvas. */
@@ -130,6 +179,8 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   page.on('pageerror', (error) => consoleErrors.push(error.message))
 
   await page.goto('/')
+  // Enter the Maze through the gallery's real button, as a player does.
+  await openMazeFromGallery(page)
   const canvas = page.locator('#game canvas')
   await expect(canvas).toBeVisible()
 
@@ -207,6 +258,7 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   page.on('pageerror', (error) => consoleErrors.push(error.message))
 
   await page.goto('/')
+  await openMazeFromGallery(page)
   const canvas = page.locator('#game canvas')
   await expect(canvas).toBeVisible()
   const box = await canvas.boundingBox()
@@ -268,12 +320,11 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   expect(after.starPace).toBeGreaterThanOrEqual(1)
   expect(after.starPace).toBeLessThanOrEqual(3)
   expect(after.stars).toBeNull()
+  // The played Maze is a Warm-Up one: its Tier has no Timer, so no
+  // countdown exists anywhere end to end (content → Session → HUD).
+  expect(after.timerRemainingMs).toBeNull()
   expect(consoleErrors).toEqual([])
 })
-
-/** The stage rectangles the Hint UI is drawn in (the scene's layout). */
-const HINT_BUTTON_POINT = { x: 170 + 75, y: 16 + 32 }
-const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }
 
 test('the Hint button spends through the first-use cost confirmation', async ({ page }) => {
   const consoleErrors: string[] = []
@@ -285,6 +336,9 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
   await page.goto('/')
   const canvas = page.locator('#game canvas')
   await expect(canvas).toBeVisible()
+  // The gallery is the home screen: open the first Maze the way a
+  // player does, then the Attempt's HUD is on screen.
+  await openMazeFromGallery(page)
   const box = (await canvas.boundingBox()) as { x: number; y: number; width: number }
   const clickStage = async (stage: { x: number; y: number }): Promise<void> => {
     const point = clientPoint(box, stage)
@@ -337,3 +391,41 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
 
   expect(consoleErrors).toEqual([])
 })
+
+test('solved state and unlocks persist across reloads', async ({ page }) => {
+  const first = PLAYED_MAZES[0]!
+  const firstKey = `${first.tier}:${first.seed}`
+  // A device that has solved the first Maze: stored under the versioned
+  // progress key before the app boots, as a previous session left it.
+  await page.addInitScript(
+    (stored) => {
+      window.localStorage.setItem('ringmaze.progress.v1', stored)
+    },
+    JSON.stringify({
+      version: 1,
+      bestStars: { [firstKey]: 2 },
+      bestSolveTimeMs: { [firstKey]: 3210 },
+    }),
+  )
+
+  await page.goto('/')
+  const cards = page.locator('#gallery .maze-card')
+  // The solve persisted: its card shows the Stars and the best Solve Time.
+  await expect(cards.first()).toContainText('★★☆')
+  await expect(cards.first()).toContainText('best 3.2 s')
+  // ...and the unlock it earned: the second Maze opens, the third does not.
+  await expect(cards.nth(1)).toBeEnabled()
+  await expect(cards.nth(2)).toBeDisabled()
+  await expect(lifetimeTotal(page)).toHaveText(`★ 2 / ${PLAYED_MAZES.length * 3}`)
+
+  // Opening the unlocked Maze works through its real card button.
+  await card(page, 1).click()
+  await expect
+    .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
+    .toBe('ready')
+  expect(await page.evaluate(() => window.__ringmazeDebug?.getOpenIndex())).toBe(1)
+})
+
+/** The stage rectangles the Hint UI is drawn in (the scene's layout). */
+const HINT_BUTTON_POINT = { x: 170 + 75, y: 16 + 32 }
+const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }

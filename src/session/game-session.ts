@@ -34,8 +34,9 @@ export const SPOUT_HIT_RADIUS = 40
 /** Simulated milliseconds after a failed Attempt before the same Maze
  * restarts from the Spout (spec: "restarts... after about a second").
  * Exported: the presentation times its fail animation to it and tests pin
- * the boundary. The delay runs on fixed ticks: never on wall-clock time. */
-export const TRAP_RESTART_DELAY_MS = 1000
+ * the boundary. The delay runs on fixed ticks: never on wall-clock time.
+ * Shared by every fail: a Trap and an expired Timer alike. */
+export const FAIL_RESTART_DELAY_MS = 1000
 /** Hints available per Attempt (spec: "Hints — three per Attempt").
  * Exported: spending them is ticket #10; the counter and its reset on
  * every restart are lifecycle state. */
@@ -62,6 +63,12 @@ export interface GameSessionOptions {
   /** The Maze's storage key (tier:seed); bests are recorded only when a
    * store, a key and pars are all present. */
   mazeKey?: string | null
+  /** The Maze's Timer duration in milliseconds (content data: the
+   * curated entry's `timerMs`, which the pipeline derives with
+   * `timerFor` from the same pars this Session scores against — one
+   * source of truth; the Session never recomputes it). Null or omitted:
+   * the Maze has no Timer and the countdown never runs. */
+  timerMs?: number | null
 }
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
@@ -142,6 +149,13 @@ export class GameSession {
   #failElapsedMs = 0
   /** The Stars awarded at the solve; null until then. */
   #stars: number | null = null
+  /** The Maze's Timer duration, injected (content data — the curated
+   * entry's `timerMs`, derived once by `timerFor` from the same pars the
+   * Session scores against). Null when the Maze has no Timer. */
+  readonly #timerDurationMs: number | null
+  /** Timer remaining in this Attempt; full until the release, ticking
+   * down with the Solve Time clock, reset on every restart. */
+  #timerRemainingMs: number | null
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -151,6 +165,8 @@ export class GameSession {
     this.#route = options.route ?? null
     this.#progress = options.progress ?? null
     this.#mazeKey = options.mazeKey ?? null
+    this.#timerDurationMs = options.timerMs ?? null
+    this.#timerRemainingMs = this.#timerDurationMs
     this.#world = new PhysicsWorld(maze)
   }
 
@@ -263,7 +279,7 @@ export class GameSession {
         // restart instant (spec: "restarts the same Maze from the Spout
         // after about a second").
         this.#failElapsedMs += TICK_STEP_MS
-        if (this.#failElapsedMs >= TRAP_RESTART_DELAY_MS) {
+        if (this.#failElapsedMs >= FAIL_RESTART_DELAY_MS) {
           this.#resetAttempt()
         }
       }
@@ -290,6 +306,7 @@ export class GameSession {
     this.#stars = null
     this.#ballState = 'held'
     this.#region = 'spout'
+    this.#timerRemainingMs = this.#timerDurationMs
     this.#angles.inner = 0
     this.#angles.outer = 0
     this.#flick.inner = 0
@@ -304,7 +321,12 @@ export class GameSession {
     const seconds = substepMs / 1000
     if (this.#attemptLive) {
       // Both clocks run on fixed ticks only: never on wall-clock time.
+      // The Timer shares the Solve Time clock's ticks, so the same input
+      // sequence expires at the same substep every run.
       this.#solveTimeMs += substepMs
+      if (this.#timerRemainingMs !== null) {
+        this.#timerRemainingMs -= substepMs
+      }
     }
     for (const ring of ['inner', 'outer'] as const) {
       const velocity = this.#flick[ring]
@@ -322,6 +344,17 @@ export class GameSession {
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
     this.#observeBall(outcome)
+    // Expiry is checked after the Ball's own outcome this substep, so a
+    // Ball that reached Home — or a Trap that caught it — in the same
+    // substep the clock ran out wins the tie (ADR 0007); the failure the
+    // substep observed first stands. An expired Timer fails the Attempt
+    // through the same fail path as a Trap (spec: "A Trap or an expired
+    // Timer fails the Attempt"), sharing its fail animation, its restart
+    // delay and the full reset below.
+    if (this.#attemptLive && this.#timerRemainingMs !== null && this.#timerRemainingMs <= 0) {
+      this.#timerRemainingMs = 0
+      this.#failAttempt({ type: 'timerExpired' })
+    }
     // A Hint whose Gate (or, for a carry, whose seated Ball) the Ball has
     // now passed stops showing — even without a region event behind it.
     this.#clearPassedHint()
@@ -329,9 +362,15 @@ export class GameSession {
     this.#invalidate()
   }
 
-  /** Region and sensor rules: events fire as the Ball crosses boundaries. */
+  /**
+   * Region and sensor rules: events fire as the Ball crosses boundaries.
+   * Runs only while the Attempt is live: once it has ended — by Trap, by
+   * Timer or by Home — the fail window's ticks observe nothing, so a Ball
+   * left rolling (a Timer expiry freezes nothing) can neither solve the
+   * failed Attempt nor fail it again.
+   */
   #observeBall(outcome: { trapHit: boolean; homeReached: boolean }): void {
-    if (this.#ballState !== 'free') {
+    if (!this.#attemptLive) {
       return
     }
     const { x, y } = this.#world.ball
@@ -359,12 +398,7 @@ export class GameSession {
     if (outcome.trapHit) {
       this.#world.swallowBall()
       this.#ballState = 'trapped'
-      this.#phase = 'results'
-      this.#result = 'failed'
-      this.#attemptLive = false
-      // The Attempt has ended: no Hint stays on screen.
-      this.#activeHintStep = null
-      this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
+      this.#failAttempt({ type: 'trapEntered' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
@@ -381,6 +415,24 @@ export class GameSession {
       }
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
     }
+    this.#invalidate()
+  }
+
+  /**
+   * The fail path every hazard shares (spec: "A Trap or an expired Timer
+   * fails the Attempt"): the Attempt ends failed, the fail animation's
+   * window opens, and the same Maze restarts from the Spout after about
+   * a second, everything reset. `firstEvent` names the hazard: the
+   * Trap's swallow or the Timer's expiry.
+   */
+  #failAttempt(firstEvent: SessionEvent): void {
+    this.#phase = 'results'
+    this.#result = 'failed'
+    this.#attemptLive = false
+    // The Attempt has ended: no Hint stays on screen (the same rule the
+    // solve applies).
+    this.#activeHintStep = null
+    this.#events.push(firstEvent, { type: 'attemptFailed' })
     this.#invalidate()
   }
 
@@ -435,6 +487,7 @@ export class GameSession {
       hintsRemaining: this.#hintsRemaining,
       hint: this.#reveal(),
       hintConfirmationNeeded: this.#progress?.hintConfirmationNeeded() ?? false,
+      timerRemainingMs: this.#timerRemainingMs,
       pars: this.#pars,
       starPace: this.#starPace(),
       stars: this.#stars,

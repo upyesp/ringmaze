@@ -10,10 +10,10 @@ import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/s
 import { replayRoute } from '../src/content/simulate'
 
 /**
- * Nine seeded solves and nine physical replays, so the budget below
- * allows for all of them.
+ * Sixteen seeded solves and sixteen physical replays, so the budget
+ * below allows for all of them.
  */
-const REPLAY_MS = 240_000
+const REPLAY_MS = 480_000
 
 /**
  * The executable form of a verified route: the driver's plan, rebuilt
@@ -40,7 +40,7 @@ function planFromRoute(route: Route): RoutePlan {
 
 describe('the played Mazes play end to end, scored', () => {
   it(
-    'each of the nine replays its solver route to Home through the Session and earns its three Stars',
+    'each of the sixteen replays its solver route to Home through the Session and earns its three Stars',
     { timeout: REPLAY_MS },
     () => {
       for (const played of playedMazes()) {
@@ -55,7 +55,13 @@ describe('the played Mazes play end to end, scored', () => {
         let session: GameSession | undefined
         const result = replayRoute(maze, planFromRoute(verified!.route), {
           createSession: (model: MazeModel) => {
-            session = new GameSession(model, { pars: curated.pars, progress: store, mazeKey: key })
+            session = new GameSession(model, {
+              pars: curated.pars,
+              // The Maze's own Timer, where its Tier has one.
+              timerMs: curated.timerMs,
+              progress: store,
+              mazeKey: key,
+            })
             return session
           },
         })
@@ -74,6 +80,13 @@ describe('the played Mazes play end to end, scored', () => {
         // The bests rose, and they persisted.
         expect(snapshot.bestStars).toBe(3)
         expect(snapshot.bestSolveTimeMs).toBe(snapshot.solveTimeMs)
+        // Against the Clock, the replay beats the clock itself: the
+        // Timer (three times the Solve Time par) is still running when
+        // the Ball reaches Home (ticket #12).
+        if (curated.timerMs !== null) {
+          expect(snapshot.timerRemainingMs).not.toBeNull()
+          expect(snapshot.timerRemainingMs).toBeGreaterThan(0)
+        }
         const payload = JSON.parse(adapter.read('ringmaze.progress.v1') ?? '{}') as {
           bestStars?: Record<string, number>
           bestSolveTimeMs?: Record<string, number>

@@ -10,4 +10,8 @@ const mount = document.querySelector<HTMLElement>('#game')
 if (!mount) {
   throw new Error('#game mount point missing from index.html')
 }
-createGame(mount)
+const gallery = document.querySelector<HTMLElement>('#gallery')
+if (!gallery) {
+  throw new Error('#gallery mount point missing from index.html')
+}
+createGame(mount, gallery)

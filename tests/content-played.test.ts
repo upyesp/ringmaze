@@ -7,17 +7,18 @@ import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
 
 /**
  * Solving simulates physics for real (a replay per Maze), so the
- * verification pin below allows for it — nine seeded solves.
+ * verification pin below allows for it — sixteen seeded solves.
  */
-const SOLVING_MS = 240_000
+const SOLVING_MS = 420_000
 
 describe('the played set of Mazes', () => {
-  it('is the first three curated Mazes of each Tier, in progression order', () => {
-    expect(PLAYED_MAZES).toHaveLength(9)
+  it('is the full ten Warm-Up Mazes, then the first three of each other Tier, in progression order', () => {
+    expect(PLAYED_MAZES).toHaveLength(16)
+    const perTier = { 'warm-up': 10, traps: 3, 'against-the-clock': 3 } as const
     let index = 0
     for (const tier of TIERS) {
       const ofTier = PLAYED_MAZES.filter((maze) => maze.tier === tier)
-      expect(ofTier, tier).toHaveLength(3)
+      expect(ofTier, tier).toHaveLength(perTier[tier])
       ofTier.forEach((maze, position) => {
         expect(maze.number, `${tier} #${position + 1}`).toBe(position + 1)
         expect(PLAYED_MAZES[index++]?.tier, `entry ${index - 1} follows its Tier's block`).toBe(tier)

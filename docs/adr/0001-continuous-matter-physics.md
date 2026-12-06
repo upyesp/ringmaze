@@ -84,7 +84,7 @@ repositioned each substep; Matter.js has no kinematic body type, so the original
 
 | Measure | Result |
 | --- | --- |
-| Headless step, 600 ticks with both Rings flicked and the Ball carried | ≈0.39 ms average, ≈0.77 ms slowest (budget: 2 ms) |
+| Headless step, 600 ticks with both Rings flicked and the Ball carried | ≈0.4 ms average, <0.8 ms slowest across runs (budget: 2 ms) |
 | Ball at rest after release | 767 ms (speed below 5 stage units/s) |
 | Aligned Transfer | Inner Ring entered through both Gates; `transferPassed` |
 | Misaligned drops (-2.54, -2.74, -2.94 rad) | Returned to the Outer Ring; never lost or stuck |

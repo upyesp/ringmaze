@@ -174,26 +174,24 @@ describe('release: only with an Entry Gate under the Spout', () => {
 describe('the Ball comes to rest in the Outer Ring (bounded time)', () => {
   const REST_TIMEOUT_MS = 3000
 
-  const releaseAndRun = (): { session: GameSession; settled: SessionSnapshot } => {
+  const releaseAndRun = (): { session: GameSession; settled: SessionSnapshot; restMs: number } => {
     const session = makeSession()
     tapSpout(session)
-    let settled: SessionSnapshot | null = null
-    for (let elapsed = 0; elapsed < REST_TIMEOUT_MS; elapsed += TICK_MS) {
+    const ticks = Math.round(REST_TIMEOUT_MS / TICK_MS)
+    for (let i = 0; i < ticks; i++) {
       session.tick(TICK_MS)
       const snapshot = session.snapshot
-      if (settled === null && snapshot.ball.region === 'outer' && speedOf(snapshot) < 5) {
-        settled = snapshot
-        break
+      if (snapshot.ball.region === 'outer' && speedOf(snapshot) < 5) {
+        return { session, settled: snapshot, restMs: (i + 1) * TICK_MS }
       }
     }
-    if (settled === null) {
-      throw new Error(`the Ball never came to rest within ${REST_TIMEOUT_MS} ms`)
-    }
-    return { session, settled }
+    throw new Error(`the Ball never came to rest within ${REST_TIMEOUT_MS} ms`)
   }
 
   it('rests in the Outer Ring within a bounded time after release', () => {
-    const { session, settled } = releaseAndRun()
+    const { session, settled, restMs } = releaseAndRun()
+    console.info(`rest after release: ${restMs.toFixed(0)} ms`)
+    expect(restMs).toBeLessThan(2000)
     expect(session.snapshot.phase).toBe('running')
     expect(settled.ball.region).toBe('outer')
     expect(speedOf(settled)).toBeLessThan(5)

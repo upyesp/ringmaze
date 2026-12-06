@@ -17,9 +17,9 @@ const VERSION = 1
 const PINS: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
   ['quiet-harbour', 'warm-up', 'dedae81ad24072dcacfb934576d68b6606963c7435cc5ab5d244debe171930d5'],
   ['bramble', 'warm-up', '9e97282543a3293b3321e14c14c22880600e5326548495d60f3a91239cf0f9b3'],
-  ['aldford', 'traps', 'febe943824ab1ea52f36d729b85f9aaf58d8d81ffb50e01155f54d9d17e00790'],
+  ['aldford', 'traps', 'af2811377a7d10717af49d5e041f8f141a621b91319c7765004889c054c22ac9'],
   ['sassafras', 'traps', '0a2832b50cb6d0a9aee193ba2e2e0e96ff346ab20ec0a9bd96813dfe14b9d232'],
-  ['9-volt', 'against-the-clock', 'd089e1aae175a475fcfd7870b386084a994dc21dd1904e06bec3b9bea6143fc8'],
+  ['9-volt', 'against-the-clock', 'a40558e9867bd99425d170c2a1fcac9cae8299b7337a266d9572e2328f3cedc6'],
   ['zephyr-42', 'against-the-clock', '3c77e2845dde543c7fa21649d1edff2786548ecd8dd3142f1b74566da51bc0d4'],
 ]
 

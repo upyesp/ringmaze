@@ -60,14 +60,21 @@ import { TIER_RULES, type Tier } from './tiers'
  * - Transfer Gates coincide exactly with moat-wall Gates (and are
  *   narrower): a Ball sliding down the moat must never find a way into
  *   the Inner Ring on its own (the spike's invariant).
+ * - No home Gate may sit within reach of the hub chute while any
+ *   Transfer Gate sits under the rim Pocket. Alignments before the
+ *   release are free, so without this a player could line everything up,
+ *   release, and watch the Ball fall Home: a route of zero Rotation,
+ *   a Par nobody could beat. The guarantee holds for every Transfer
+ *   Gate, not only the one the standard route uses.
  *
  * ## RNG discipline
  *
  * Draws are consumed in one fixed order (rim Gates, moat Gates, Transfer
- * Gates, Home Gates, Paddles, Traps, extra Pocket). Rejection sampling
- * is bounded and falls back to a deterministic grid scan, so every seed
- * terminates with the same Maze. Any change here is a generator version
- * bump; version 1's output is pinned by golden tests.
+ * Gates, the Inner Paddle's offset past the bottom, Home Gates, the
+ * Outer Paddle, Traps, extra Pocket). Rejection sampling is bounded and
+ * falls back to a deterministic grid scan, so every seed terminates with
+ * the same Maze. Any change here is a generator version bump; version
+ * 1's output is pinned by golden tests.
  */
 
 /** The version of the generator implemented in this module. */
@@ -104,6 +111,12 @@ const FRAME = {
 
 /** Minimum separation of Home Gates (there are at most two). */
 const HOME_GATE_SEPARATION = 0.9
+/**
+ * How far (radians) a home Gate's edge must stay from the chute's apex
+ * at every Transfer alignment. A Ball at rest in the chute leans on a
+ * lip 0.23 rad from the apex and is 0.09 rad wide there; 0.3 clears it.
+ */
+const HOME_GATE_CHUTE_CLEARANCE = 0.3
 /**
  * Where a carried Ball comes to rest in the hub Pocket's chute: against
  * the chute's counter-clockwise lip (a free Ball never rests at the
@@ -276,19 +289,34 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     innerRadius: FRAME.innerPaddle.innerRadius,
     outerRadius: FRAME.innerPaddle.outerRadius,
   }
+  // A home Gate within reach of the chute at any Transfer alignment
+  // would let a released Ball drop straight Home once the Rings are
+  // lined up before the release (which is free).
+  const transferAlignments = transferGates.map((transfer) => wrapToPi(POCKET_ANGLE_DROP_ZONE - transfer.angle))
+  const underChute = (angle: number, halfAngle: number): boolean =>
+    transferAlignments.some(
+      (alignment) => Math.abs(wrapToPi(angle + alignment - HUB_POCKET_ANGLE)) <= halfAngle + HOME_GATE_CHUTE_CLEARANCE,
+    )
   const homeGates: GateModel[] = []
   const homeCount = rng.int(rules.homeGates.min, rules.homeGates.max)
   for (let i = 0; i < homeCount; i++) {
     if (i === 0) {
       const halfAngle = rng.range(0.26, 0.32)
-      const lead = rng.range(0.15, 0.5)
-      homeGates.push(gate(CARRIED_BALL_REST_ANGLE - lead - transferAlignment - plannedCarry, halfAngle))
+      const angle = wrapToPi(CARRIED_BALL_REST_ANGLE - rng.range(0.15, 0.5) - transferAlignment - plannedCarry)
+      // Should another Transfer alignment put it under the chute, slide
+      // it counter-clockwise past that alignment's reach: the home turn
+      // lengthens, but never to nothing.
+      let slid = angle
+      while (underChute(slid, halfAngle)) {
+        slid = wrapToPi(slid - 0.1)
+      }
+      homeGates.push(gate(slid, halfAngle))
       continue
     }
     const { angle, halfAngle } = placeGate(
       rng,
       { min: 0.26, max: 0.32 },
-      (angle) => separated(angle, homeGates, HOME_GATE_SEPARATION),
+      (angle, halfAngle) => separated(angle, homeGates, HOME_GATE_SEPARATION) && !underChute(angle, halfAngle),
       'home gate',
     )
     homeGates.push(gate(angle, halfAngle))

@@ -63,6 +63,28 @@ describe('the content pipeline across many seeds', () => {
     expect(checked).toBeGreaterThan(200)
   })
 
+  it('never leaves a home Gate within reach of the chute at a Transfer alignment, in 30 seeds per Tier', () => {
+    // Alignments before the release are free. If a home Gate sat under
+    // the hub chute while a Transfer Gate sat under the rim Pocket, a
+    // player could line the Rings up, release, and watch the Ball fall
+    // Home: no counted turn at all.
+    let checked = 0
+    for (const tier of TIERS) {
+      for (const seed of SEEDS) {
+        const maze = generateMaze(seed, tier)
+        for (const transfer of maze.inner.outerWall.gates) {
+          const alignment = wrapToPi(POCKET_ANGLE_DROP_ZONE - transfer.angle)
+          for (const home of maze.inner.innerWall.gates) {
+            const offset = Math.abs(wrapToPi(home.angle + alignment - HUB_POCKET_ANGLE))
+            expect(offset, `${tier} ${seed}`).toBeGreaterThan(home.halfAngle + 0.23)
+            checked += 1
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(150)
+  })
+
   it('gives sampled seeds of every Tier a validated route, priced with the one margin', () => {
     for (const tier of TIERS) {
       for (const seed of SAMPLES[tier]) {
@@ -74,6 +96,8 @@ describe('the content pipeline across many seeds', () => {
         expect(timer).toBe(TIER_RULES[tier].timer)
         // Release, drop, (carry,) home: two free alignments, then the
         // counted steps, the last of which is a home Gate's arrival.
+        // Some turning after the release is always needed.
+        expect(route.rotation).toBeGreaterThan(0)
         expect(route.steps[0]?.wall).toBe('entry')
         expect(route.steps[1]?.wall).toBe('transfer')
         expect(route.steps[route.steps.length - 1]).toMatchObject({ wall: 'home', role: 'align' })

@@ -87,6 +87,11 @@ export class SoundEngine {
     return this.#unlocked
   }
 
+  /** The underlying context's state, 'unavailable' before it exists. */
+  contextState(): AudioContextState {
+    return this.#backend.contextState()
+  }
+
   /** Whether the rolling loop is playing. */
   get rolling(): boolean {
     return this.#rolling
@@ -104,9 +109,21 @@ export class SoundEngine {
     }
   }
 
-  /** Stub until the gesture-unlock slice. */
+  /**
+   * Unlock audio from inside a user gesture (the composition root wires
+   * the document's first pointerdown here; the settings sheet's
+   * sound-on click joins too). Before it, nothing plays — a browser
+   * would keep a context created earlier suspended and warn about
+   * blocked autoplay (spec: "started on the first user gesture"). While
+   * sound is off the unlock waits: there is nothing to hear, and the
+   * toggle's next click is itself a gesture. Idempotent.
+   */
   unlock(): void {
+    if (!this.#enabled || this.#unlocked) {
+      return
+    }
     this.#unlocked = true
+    this.#backend.unlock()
   }
 
   /**
@@ -114,7 +131,7 @@ export class SoundEngine {
    * drains once per frame) and play the mapped cues in order.
    */
   handleEvents(events: readonly SessionEvent[]): void {
-    if (!this.#enabled) {
+    if (!this.#enabled || !this.#unlocked) {
       return
     }
     let gateCued = false
@@ -146,10 +163,41 @@ export class SoundEngine {
     }
   }
 
-  /** Stub until the rolling slice. */
-  updateBall(_ball: BallSnapshot | null): void {}
+  /**
+   * One frame of the rolling rule (the scene passes the open Attempt's
+   * Ball, or null at the Gallery): the loop plays continuously while the
+   * Ball moves quickly and stops when it rests (spec: "rolling is
+   * continuous while the Ball moves quickly and stops when it rests").
+   * The start/stop speeds differ by a hysteresis gap so a Ball sitting
+   * at the threshold cannot flap the loop; the speed in between rides
+   * the loop's intensity, so a fall roars and a crawl murmurs. Muted,
+   * locked, or a Ball that is not free: the loop is off.
+   */
+  updateBall(ball: BallSnapshot | null): void {
+    const eligible = this.#enabled && this.#unlocked && ball !== null && ball.state === 'free'
+    if (!eligible) {
+      this.#stopRolling()
+      return
+    }
+    const speed = Math.hypot(ball.vx, ball.vy)
+    if (this.#rolling) {
+      if (speed <= ROLL_STOP_SPEED) {
+        this.#stopRolling()
+      } else {
+        const intensity = Math.min(1, Math.max(0, (speed - ROLL_STOP_SPEED) / (ROLL_MAX_SPEED - ROLL_STOP_SPEED)))
+        this.#backend.setRollingIntensity(intensity)
+      }
+    } else if (speed >= ROLL_START_SPEED) {
+      this.#rolling = true
+      this.#backend.startRolling()
+    }
+  }
 
   #stopRolling(): void {
+    if (!this.#rolling) {
+      return
+    }
     this.#rolling = false
+    this.#backend.stopRolling()
   }
 }

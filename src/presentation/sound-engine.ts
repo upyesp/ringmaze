@@ -32,7 +32,8 @@ export interface AudioBackend {
 /** The one-shot moments (spec: "release, rolling, passing a Gate, Trap, fail and solve"). */
 export type SoundCue = 'release' | 'gate' | 'trap' | 'fail' | 'solve'
 
-export type AudioContextState = 'running' | 'suspended' | 'closed' | 'unavailable'
+/** The underlying context's state ('interrupted' is Safari's, for a context paused by the OS). */
+export type AudioContextState = 'running' | 'suspended' | 'closed' | 'interrupted' | 'unavailable'
 
 export interface SoundEngineOptions {
   /** The persisted sound toggle's state (PreferencesStore.sound). Default: on. */

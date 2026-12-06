@@ -209,10 +209,9 @@ export class ProgressStore {
   /** Whether the first-run coach has been completed on this device
    * (ticket #15): the coach shows until both gestures have been
    * performed once, then never again — including after a reload.
-   * Progress, not a preference: resetting progress clears it (spec:
-   * "Reset progress clears Mazes' results and the coach flag") — the
-   * settings ticket (#13) must include coachSeen in whatever its reset
-   * API clears alongside the Bests. */
+   * Progress, not a preference: resetting progress clears it
+   * ({@link resetProgress}, and spec: "Reset progress clears Mazes'
+   * results and the coach flag"). */
   coachSeen(): boolean {
     return this.#coachSeen
   }
@@ -222,6 +221,22 @@ export class ProgressStore {
    * stays done for the running session. */
   recordCoachSeen(): void {
     this.#coachSeen = true
+    this.#persist()
+  }
+
+  /**
+   * Reset progress (spec: "Reset progress clears Mazes' results and the
+   * coach flag; theme and sound are kept"): every Maze's Bests go and
+   * the coach-seen flag clears (the first-run coach shows again), while
+   * the first-Hint acknowledgement — a preference, not progress — stays.
+   * Theme and sound live under the separate preferences key, so they
+   * survive structurally (ADR 0011). The gallery re-locks in the same
+   * stroke: unlocks are the Bests (ADR 0008).
+   */
+  resetProgress(): void {
+    this.#bestStars = {}
+    this.#bestSolveTimeMs = {}
+    this.#coachSeen = false
     this.#persist()
   }
 

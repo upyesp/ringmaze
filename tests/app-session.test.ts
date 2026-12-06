@@ -180,3 +180,44 @@ describe('the Next button of the results screen', () => {
     expect(fresh.openIndex).toBe(11)
   })
 })
+
+describe('resetting progress from the app', () => {
+  it('clears every Maze\'s results and re-locks the gallery', () => {
+    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 3 }])
+    fresh.openMaze(0)
+    fresh.toGallery()
+    expect(fresh.lifetime()).toEqual({ earned: 3, total: mazes.length * 3 })
+    fresh.resetProgress()
+    expect(fresh.lifetime()).toEqual({ earned: 0, total: mazes.length * 3 })
+    // The re-lock is coherent in the same stroke: unlocks are the Bests.
+    expect(fresh.cards()[1]!.unlocked).toBe(false)
+    expect(progress.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+  })
+
+  it('announces the reset through onChange, so screens refresh', () => {
+    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 }])
+    let changes = 0
+    fresh.onChange = () => {
+      changes++
+    }
+    fresh.resetProgress()
+    expect(changes).toBe(1)
+    expect(progress.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+  })
+})
+
+describe('the open Maze\u2019s Tier', () => {
+  it('answers the open Maze\u2019s Tier for the accent a scene draws with', () => {
+    const { app: fresh } = app()
+    expect(fresh.openTier).toBeNull()
+    fresh.openMaze(0)
+    expect(fresh.openTier).toBe('warm-up')
+  })
+
+  it('answers the Tier across a Tier boundary', () => {
+    const fixture = progressionFixture()
+    const { app: fresh } = app(starsThrough(fixture, 10), fixture)
+    fresh.openMaze(10)
+    expect(fresh.openTier).toBe('traps')
+  })
+})

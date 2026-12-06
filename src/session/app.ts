@@ -1,4 +1,5 @@
 import type { PlayedMaze } from '../content/played-mazes'
+import type { Tier } from '../content/tiers'
 import { CoachController } from './coach'
 import { galleryCards, isUnlocked, lifetimeStars, type GalleryCard, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
@@ -54,6 +55,12 @@ export class RingMazeApp {
   /** The open Maze's position in the played set, or null at the Gallery. */
   get openIndex(): number | null {
     return this.#openIndex
+  }
+
+  /** The open Maze's Tier, or null at the Gallery — the accent a scene
+   * draws the Attempt with (spec: the Tier's accent applies on top). */
+  get openTier(): Tier | null {
+    return this.#openIndex === null ? null : this.#mazes[this.#openIndex]!.curated.tier
   }
 
   /** The open Attempt's coach, when the first-run prompts are due, or null. */
@@ -167,6 +174,17 @@ export class RingMazeApp {
     // The coach is the Attempt's: abandoned with it (an uncompleted
     // coach simply shows again next time the first Maze opens).
     this.#coach = null
+    this.#emitChange()
+  }
+
+  /**
+   * The settings sheet's reset (spec: "Reset progress clears Mazes'
+   * results and the coach flag; theme and sound are kept"): the store's
+   * rule does the wiping; the announcement refreshes every screen, so
+   * the gallery re-locks and the lifetime total falls to zero at once.
+   */
+  resetProgress(): void {
+    this.#progress.resetProgress()
     this.#emitChange()
   }
 

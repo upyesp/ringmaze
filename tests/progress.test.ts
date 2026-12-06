@@ -7,6 +7,7 @@ import {
   mazeStorageKey,
   type ProgressAdapter,
 } from '../src/session/progress'
+import { PREFERENCES_STORAGE_KEY, PreferencesStore } from '../src/session/preferences'
 
 /** An adapter whose read (or write) always throws, to prove no crash. */
 const throwingAdapter = (mode: 'read' | 'write'): ProgressAdapter => ({
@@ -252,5 +253,54 @@ describe('the coach-seen flag (ticket #15)', () => {
     const store = new ProgressStore(throwingAdapter('write'))
     store.recordCoachSeen()
     expect(store.coachSeen()).toBe(true)
+  })
+})
+
+describe('resetting progress', () => {
+  it('clears every Maze\'s results, so nothing stays unlocked', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 3, 4000)
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 5000)
+    store.resetProgress()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+  })
+
+  it('clears the coach flag, keeps the Hint acknowledgement', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordHintConfirmation()
+    store.recordCoachSeen()
+    store.resetProgress()
+    expect(store.coachSeen()).toBe(false)
+    // A once-acknowledged cost stays acknowledged: a preference, not progress.
+    expect(store.hintConfirmationNeeded()).toBe(false)
+  })
+
+  it('persists the reset across a reload', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const store = new ProgressStore(adapter)
+    store.recordSolve(key, 3, 4000)
+    store.recordCoachSeen()
+    store.resetProgress()
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.bestStars(key)).toBeNull()
+    expect(reloaded.coachSeen()).toBe(false)
+  })
+
+  it('keeps theme and sound structurally: it never touches the preferences key', () => {
+    const adapter = new InMemoryProgressAdapter()
+    new PreferencesStore(adapter).setTheme('dark')
+    new ProgressStore(adapter).resetProgress()
+    expect(adapter.read(PREFERENCES_STORAGE_KEY)).not.toBeNull()
+    expect(new PreferencesStore(adapter).theme).toBe('dark')
+  })
+
+  it('keeps its in-memory state when a write fails, without crashing', () => {
+    const store = new ProgressStore(throwingAdapter('write'))
+    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 3000)
+    store.resetProgress()
+    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
   })
 })

@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import type { MazeModel, RingId } from '../content/maze'
+import type { Tier } from '../content/tiers'
 import { polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
 import type { RingMazeApp } from '../session/app'
@@ -7,12 +8,23 @@ import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
+import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
+import type { ThemeController } from './theme'
 
 /** The HUD's Hint button and first-use dialog, as drawn (read-only, for
- * the smoke check's debug hook). */
+ * the smoke check's debug hook), plus the theme the scene is drawing
+ * with and its reduced-motion flag (ticket #13). */
 export interface RingMazeDebugUiState {
   hintButton: { label: string; disabled: boolean; visible: boolean }
   hintDialog: { visible: boolean; confirmLabel: string; cancelLabel: string }
+  /** The effective theme the scene draws with ('light' | 'dark'). */
+  theme: EffectiveTheme
+  /** The accent the scene currently draws the open Maze with: its
+   * Tier's accent from the active palette; the theme accent at the
+   * Gallery. */
+  accent: string
+  /** The OS reduced-motion preference, as the scene honours it. */
+  reducedMotion: boolean
   /** The completion celebration, as drawn (spec: "A completion
    * celebration after the thirtieth Maze"). */
   celebration: { visible: boolean }
@@ -20,35 +32,18 @@ export interface RingMazeDebugUiState {
 
 const TAU = Math.PI * 2
 
-/** Palette carried over from the placeholder shell, plus the physics cues. */
-const COLOR_WALL = 0x3a4d55
-const COLOR_ACCENT = 0x2dd4bf
-const COLOR_GUIDE = 0x1d2b30
-const COLOR_SPOUT = 0x2dd4bf
-const COLOR_PADDLE = 0x7dd3fc
-const COLOR_POCKET = 0xfbbf24
-const COLOR_TRAP = 0xef4444
-const COLOR_BALL = 0xf8fafc
-const COLOR_HOME = 0x22c55e
-/** The Hint highlight (spec: "a Hint button that highlights the next Gate
- * the Ball must pass through"): distinct from the walls, the accent and
- * the Pocket amber so a Hint is never mistaken for the Maze itself. */
-const COLOR_HINT = 0xc084fc
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
 
-/** HUD and results text colours, matching the shell palette. */
-const CSS_HUD = '#9fb3ba'
-const CSS_ACCENT = '#2dd4bf'
-const CSS_FAIL = '#ef4444'
 /** The results Stars' reveal: one Star appears every so many ms. */
 const STAR_REVEAL_MS = 350
-const STAR_COLOR_EARNED = '#fbbf24'
 /** The completion celebration's star burst: the ring of stars grows from
  * this radius to its full spread over the duration, then holds with a
  * gentle twinkle (one shot, then still — spec: "a completion celebration
- * after the thirtieth Maze"). */
+ * after the thirtieth Maze"). Reduced motion draws it landed and still
+ * (ADR 0011): the flourish is the animation, the banner is the message.
+ */
 const CELEBRATION_BURST_INNER_RADIUS = 26
 const CELEBRATION_BURST_OUTER_RADIUS = 150
 const CELEBRATION_BURST_MS = 900
@@ -108,6 +103,12 @@ export class DebugScene extends Phaser.Scene {
   #dialogBodyText: Phaser.GameObjects.Text | undefined
   #dialogConfirmText: Phaser.GameObjects.Text | undefined
   #dialogCancelText: Phaser.GameObjects.Text | undefined
+  /** The theme controller: the palette the scene draws with, the
+   * reduced-motion flag, and live re-applications (a theme switch
+   * restyles the scene without a reload — the snapshot drawing reads
+   * the current palette every frame; the text objects re-colour here). */
+  #controller: ThemeController
+  #palette: ThemePalette
   /** True while the first-use Hint dialog is on screen: it owns every
    * gesture until it is answered. */
   #hintDialogOpen = false
@@ -121,43 +122,89 @@ export class DebugScene extends Phaser.Scene {
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
 
-  constructor(app: RingMazeApp) {
+  constructor(app: RingMazeApp, controller: ThemeController) {
     super('debug')
     this.#app = app
+    this.#controller = controller
+    this.#palette = controller.palette
+    controller.onApplied(({ palette }) => {
+      this.#palette = palette
+      this.#applyTheme()
+    })
+  }
+
+  /** The accent the open Maze draws with: its Tier's accent (spec: each
+   * Tier contributes an accent palette applied on top of the theme),
+   * falling back to the theme's own accent when nothing is open. */
+  #accent(openTier?: Tier): string {
+    return openTier === undefined ? this.#palette.accent : this.#palette.tiers[openTier]
+  }
+
+  /** The open Attempt's Tier, or null at the Gallery. */
+  #openTier(): Tier | undefined {
+    return this.#app.openTier ?? undefined
+  }
+
+  /** Re-colour the text objects and the camera: everything that is not
+   * redrawn from scratch every frame. */
+  #applyTheme(): void {
+    const palette = this.#palette
+    const accent = this.#accent(this.#openTier())
+    this.cameras.main.setBackgroundColor(palette.bg)
+    this.#solveTimeText?.setColor(accent)
+    this.#timerText?.setColor(palette.fail)
+    this.#starPaceText?.setColor(palette.star)
+    this.#backText?.setColor(palette.muted)
+    this.#resultStarsText?.setColor(palette.star)
+    this.#resultTitleText?.setColor(accent)
+    this.#resultDetailText?.setColor(palette.muted)
+    this.#resultBestText?.setColor(accent)
+    this.#nextText?.setColor(palette.muted)
+    this.#replayText?.setColor(palette.muted)
+    this.#galleryText?.setColor(palette.muted)
+    this.#failText?.setColor(palette.fail)
+    this.#hintText?.setColor(palette.muted)
+    this.#dialogTitleText?.setColor(accent)
+    this.#dialogBodyText?.setColor(palette.muted)
+    this.#dialogConfirmText?.setColor(palette.muted)
+    this.#dialogCancelText?.setColor(palette.muted)
+    this.#celebrationTitleText?.setColor(palette.star)
+    this.#celebrationBodyText?.setColor(palette.muted)
   }
 
   create(): void {
     this.#graphics = this.add.graphics()
-    const textStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: CSS_HUD }
+    const palette = this.#palette
+    const textStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: palette.muted }
     this.#solveTimeText = this.add
-      .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: CSS_ACCENT })
+      .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: this.#accent(this.#openTier()) })
       .setOrigin(1, 0)
     this.#timerText = this.add
-      .text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: CSS_FAIL })
+      .text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: palette.fail })
       .setOrigin(1, 0)
     this.#starPaceText = this.add
-      .text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: STAR_COLOR_EARNED })
+      .text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: palette.star })
       .setOrigin(1, 0)
     this.#backText = this.add.text(BACK_RECT.x + 16, BACK_RECT.y + 14, '← Back', textStyle)
     this.#resultStarsText = this.add
       .text(STAGE_WIDTH / 2, 548, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '56px',
-        color: STAR_COLOR_EARNED,
+        color: palette.star,
       })
       .setOrigin(0.5)
     this.#resultTitleText = this.add
       .text(STAGE_WIDTH / 2, 620, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '48px',
-        color: CSS_ACCENT,
+        color: this.#accent(this.#openTier()),
       })
       .setOrigin(0.5)
     this.#resultDetailText = this.add
       .text(STAGE_WIDTH / 2, 676, '', textStyle)
       .setOrigin(0.5)
     this.#resultBestText = this.add
-      .text(STAGE_WIDTH / 2, 706, '', { ...textStyle, color: CSS_ACCENT })
+      .text(STAGE_WIDTH / 2, 706, '', { ...textStyle, color: this.#accent(this.#openTier()) })
       .setOrigin(0.5)
     this.#replayText = this.add
       .text(REPLAY_RECT.x + REPLAY_RECT.width / 2, REPLAY_RECT.y + 14, 'Replay', textStyle)
@@ -172,14 +219,14 @@ export class DebugScene extends Phaser.Scene {
       .text(STAGE_WIDTH / 2, 640, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '44px',
-        color: CSS_FAIL,
+        color: palette.fail,
       })
       .setOrigin(0.5)
     this.#celebrationTitleText = this.add
       .text(CELEBRATION_TITLE_POINT.x, CELEBRATION_TITLE_POINT.y, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '56px',
-        color: STAR_COLOR_EARNED,
+        color: palette.star,
       })
       .setOrigin(0.5)
     this.#celebrationBodyText = this.add
@@ -190,7 +237,7 @@ export class DebugScene extends Phaser.Scene {
       .text(STAGE_WIDTH / 2, DIALOG_RECT.y + 30, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '34px',
-        color: CSS_ACCENT,
+        color: this.#accent(this.#openTier()),
       })
       .setOrigin(0.5, 0)
     this.#dialogBodyText = this.add
@@ -213,6 +260,9 @@ export class DebugScene extends Phaser.Scene {
       textStyle,
     )
     this.#setDialogVisible(false)
+    // The camera background and the text colours: one path, so a theme
+    // application that lands after boot restyles the scene too.
+    this.#applyTheme()
 
     this.input.on(
       Phaser.Input.Events.POINTER_DOWN,
@@ -399,6 +449,7 @@ export class DebugScene extends Phaser.Scene {
     if (g === undefined) {
       return
     }
+    const palette = this.#palette
     const maze = snapshot.maze
     g.clear()
 
@@ -409,7 +460,7 @@ export class DebugScene extends Phaser.Scene {
     this.#drawRing(maze, 'inner', snapshot.rings.inner.angle, snapshot.activeRing)
 
     // Home at the centre: the fixed hub post the Ball rests on.
-    g.fillStyle(COLOR_HOME, 1)
+    g.fillStyle(hexToInt(palette.home), 1)
     g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius)
 
     this.#drawSpout(snapshot, timeMs)
@@ -469,8 +520,15 @@ export class DebugScene extends Phaser.Scene {
       }
       // The Stars, revealed one by one (a replay of the reveal resets the
       // animation clock, so a fresh solve always animates from zero).
+      // Reduced motion shows all three at once: the count is the message,
+      // the stagger is the decoration (spec: reduced motion suppresses
+      // non-essential animation).
       const stars = snapshot.stars ?? 0
-      const shown = this.#solvedAtMs === null ? 0 : Math.min(stars, Math.floor((timeMs - this.#solvedAtMs) / STAR_REVEAL_MS) + 1)
+      const shown = this.#controller.reducedMotion
+        ? stars
+        : this.#solvedAtMs === null
+          ? 0
+          : Math.min(stars, Math.floor((timeMs - this.#solvedAtMs) / STAR_REVEAL_MS) + 1)
       this.#resultStarsText?.setText(
         '★'.repeat(shown) + '☆'.repeat(Math.max(0, 3 - shown)),
       )
@@ -489,8 +547,10 @@ export class DebugScene extends Phaser.Scene {
     }
     if (failed) {
       // The fail animation: a red pulse for the second the Session gives
-      // before the same Maze restarts from the Spout.
-      const pulse = 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
+      // before the same Maze restarts from the Spout. Reduced motion
+      // keeps the banner steady — the red text itself is the feedback,
+      // its oscillation is the non-essential part (ADR 0011).
+      const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * Math.PI * 2)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }
   }
@@ -513,20 +573,31 @@ export class DebugScene extends Phaser.Scene {
     if (g === undefined) {
       return
     }
-    const elapsed = this.#solvedAtMs === null ? CELEBRATION_BURST_MS : timeMs - this.#solvedAtMs
+    // Reduced motion draws the burst landed and still (ADR 0011): the
+    // banner carries the message, the grow-and-twinkle is the flourish.
+    const elapsed =
+      this.#controller.reducedMotion || this.#solvedAtMs === null
+        ? CELEBRATION_BURST_MS
+        : timeMs - this.#solvedAtMs
     const grow = Math.min(1, elapsed / CELEBRATION_BURST_MS)
     const radius = CELEBRATION_BURST_INNER_RADIUS + (CELEBRATION_BURST_OUTER_RADIUS - CELEBRATION_BURST_INNER_RADIUS) * grow
     // Before the burst lands it fades in; after, a gentle twinkle.
-    const alpha = grow < 1 ? 0.3 + 0.7 * grow : 0.75 + 0.25 * Math.sin((timeMs / 500) * Math.PI * 2)
+    const alpha =
+      this.#controller.reducedMotion
+        ? 0.85
+        : grow < 1
+          ? 0.3 + 0.7 * grow
+          : 0.75 + 0.25 * Math.sin((timeMs / 500) * Math.PI * 2)
     const centre = { x: CELEBRATION_TITLE_POINT.x, y: CELEBRATION_TITLE_POINT.y + 10 }
+    const star = hexToInt(this.#palette.star)
     for (let i = 0; i < CELEBRATION_BURST_STARS; i++) {
       const angle = (i / CELEBRATION_BURST_STARS) * TAU + Math.PI / CELEBRATION_BURST_STARS
       const x = centre.x + radius * Math.cos(angle)
       const y = centre.y + radius * Math.sin(angle)
-      g.fillStyle(0xfbbf24, alpha)
+      g.fillStyle(star, alpha)
       g.fillCircle(x, y, 6)
     }
-    g.lineStyle(2, 0xfbbf24, alpha * 0.5)
+    g.lineStyle(2, star, alpha * 0.5)
     g.strokeCircle(centre.x, centre.y, radius)
   }
 
@@ -536,7 +607,7 @@ export class DebugScene extends Phaser.Scene {
     if (g === undefined) {
       return
     }
-    g.lineStyle(2, COLOR_ACCENT, 0.7)
+    g.lineStyle(2, hexToInt(this.#accent(this.#openTier())), 0.7)
     g.strokeRect(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
     label?.setAlpha(1)
   }
@@ -568,9 +639,9 @@ export class DebugScene extends Phaser.Scene {
     }
     g.fillStyle(0x000000, 0.55)
     g.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT)
-    g.fillStyle(0x0b1317, 1)
+    g.fillStyle(hexToInt(this.#palette.bg), 1)
     g.fillRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
-    g.lineStyle(2, COLOR_ACCENT, 0.9)
+    g.lineStyle(2, hexToInt(this.#accent(this.#openTier())), 0.9)
     g.strokeRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
     this.#drawButton(this.#dialogConfirmText, DIALOG_CONFIRM_RECT)
     this.#drawButton(this.#dialogCancelText, DIALOG_CANCEL_RECT)
@@ -600,7 +671,7 @@ export class DebugScene extends Phaser.Scene {
         return
       }
       const angle = paddle.angle + ringAngle
-      g.lineStyle(9, COLOR_HINT, 0.95)
+      g.lineStyle(9, hexToInt(this.#palette.hint), 0.95)
       const inner = polarPoint(maze.centre, paddle.innerRadius, angle)
       const outer = polarPoint(maze.centre, paddle.outerRadius, angle)
       g.beginPath()
@@ -613,7 +684,7 @@ export class DebugScene extends Phaser.Scene {
     const wall = this.#wallOf(maze, hint.wall)
     const start = hint.gateAngle - hint.gateHalfAngle + ringAngle
     const end = hint.gateAngle + hint.gateHalfAngle + ringAngle
-    g.lineStyle(9, COLOR_HINT, 0.95)
+    g.lineStyle(9, hexToInt(this.#palette.hint), 0.95)
     g.beginPath()
     g.arc(maze.centre.x, maze.centre.y, wall.radius, start, end)
     g.strokePath()
@@ -663,7 +734,7 @@ export class DebugScene extends Phaser.Scene {
     const length = 30
     const toX = fromX + tangentX * length
     const toY = fromY + tangentY * length
-    g.lineStyle(4, COLOR_HINT, 0.95)
+    g.lineStyle(4, hexToInt(this.#palette.hint), 0.95)
     g.beginPath()
     g.moveTo(fromX, fromY)
     g.lineTo(toX, toY)
@@ -678,7 +749,8 @@ export class DebugScene extends Phaser.Scene {
     }
   }
 
-  /** The HUD's Hint UI as drawn, for the smoke check's debug hook. */
+  /** The HUD's Hint UI as drawn, for the smoke check's debug hook, with
+   * the theme the scene draws with and its reduced-motion flag. */
   uiDebugState(): RingMazeDebugUiState {
     const snapshot = this.#app.session?.snapshot
     return {
@@ -692,6 +764,9 @@ export class DebugScene extends Phaser.Scene {
         confirmLabel: this.#dialogConfirmText?.text ?? '',
         cancelLabel: this.#dialogCancelText?.text ?? '',
       },
+      theme: this.#palette.name,
+      accent: this.#accent(this.#openTier()),
+      reducedMotion: this.#controller.reducedMotion,
       celebration: { visible: snapshot?.celebratesCompletion === true },
     }
   }
@@ -702,7 +777,7 @@ export class DebugScene extends Phaser.Scene {
     if (g === undefined) {
       return
     }
-    g.lineStyle(4, COLOR_POCKET, 1)
+    g.lineStyle(4, hexToInt(this.#palette.pocket), 1)
     for (const pocket of maze.pockets) {
       for (const side of [-1, 1] as const) {
         const angle = pocket.angle + side * pocket.halfAngle
@@ -728,13 +803,13 @@ export class DebugScene extends Phaser.Scene {
       for (const trap of maze[ring].traps) {
         const start = trap.angle - trap.halfAngle + ringAngle
         const end = trap.angle + trap.halfAngle + ringAngle
-        g.fillStyle(COLOR_TRAP, 0.35)
+        g.fillStyle(hexToInt(this.#palette.trap), 0.35)
         g.beginPath()
         g.arc(maze.centre.x, maze.centre.y, trap.outerRadius, start, end)
         g.arc(maze.centre.x, maze.centre.y, trap.innerRadius, end, start, true)
         g.closePath()
         g.fillPath()
-        g.lineStyle(2, COLOR_TRAP, 0.9)
+        g.lineStyle(2, hexToInt(this.#palette.trap), 0.9)
         g.beginPath()
         g.arc(maze.centre.x, maze.centre.y, (trap.innerRadius + trap.outerRadius) / 2, start, end)
         g.strokePath()
@@ -749,10 +824,11 @@ export class DebugScene extends Phaser.Scene {
       return
     }
     const ball = snapshot.ball
-    const color = ball.state === 'home' ? COLOR_HOME : ball.state === 'trapped' ? COLOR_TRAP : COLOR_BALL
+    const palette = this.#palette
+    const color = ball.state === 'home' ? hexToInt(palette.home) : ball.state === 'trapped' ? hexToInt(palette.trap) : hexToInt(palette.ball)
     g.fillStyle(color, ball.state === 'trapped' ? 0.4 : 1)
     g.fillCircle(ball.x, ball.y, ball.radius)
-    g.lineStyle(1.5, 0x0b1317, 0.9)
+    g.lineStyle(1.5, hexToInt(palette.ballStroke), 0.9)
     g.strokeCircle(ball.x, ball.y, ball.radius)
   }
 
@@ -762,12 +838,12 @@ export class DebugScene extends Phaser.Scene {
     if (g === undefined) {
       return
     }
-    g.lineStyle(1, COLOR_GUIDE, 1)
+    g.lineStyle(1, hexToInt(this.#palette.guide), 1)
     g.strokeCircle(maze.centre.x, maze.centre.y, maze.inner.outerWall.radius)
     g.strokeCircle(maze.centre.x, maze.centre.y, maze.outer.outerWall.radius)
     // The Spout's generous tap target (spec: "a generous tap target around
     // the Spout and Ball"), drawn so it can be checked by hand.
-    g.lineStyle(1, COLOR_GUIDE, 1)
+    g.lineStyle(1, hexToInt(this.#palette.guide), 1)
     g.strokeCircle(maze.spout.x, maze.spout.y, SPOUT_HIT_RADIUS)
   }
 
@@ -777,13 +853,13 @@ export class DebugScene extends Phaser.Scene {
       return
     }
     const ringModel = maze[ring]
-    const color = activeRing === ring ? COLOR_ACCENT : COLOR_WALL
+    const color = activeRing === ring ? hexToInt(this.#accent(this.#openTier())) : hexToInt(this.#palette.wall)
     this.#drawWall(maze.centre, ringModel.outerWall, angle, 5, color)
     this.#drawWall(maze.centre, ringModel.innerWall, angle, 5, color)
     for (const paddle of ringModel.paddles) {
       const inner = polarPoint(maze.centre, paddle.innerRadius, paddle.angle + angle)
       const outer = polarPoint(maze.centre, paddle.outerRadius, paddle.angle + angle)
-      g.lineStyle(5, COLOR_PADDLE, 0.9)
+      g.lineStyle(5, hexToInt(this.#palette.paddle), 0.9)
       g.beginPath()
       g.moveTo(inner.x, inner.y)
       g.lineTo(outer.x, outer.y)
@@ -828,6 +904,8 @@ export class DebugScene extends Phaser.Scene {
    * release. Readiness and phase come from the snapshot; the scene owns
    * only the animation (spec: "Spout ready signal"). A ready-looking but
    * steady Spout is drawn once the Ball is running or the gate is away.
+   * Reduced motion holds the ready Spout steady at its full radius —
+   * readiness still reads (bright, ringed), it just does not breathe.
    */
   #drawSpout(snapshot: SessionSnapshot, timeMs: number): void {
     const g = this.#graphics
@@ -835,19 +913,20 @@ export class DebugScene extends Phaser.Scene {
       return
     }
     const { spout } = snapshot.maze
+    const accent = hexToInt(this.#accent(this.#openTier()))
     const pulsing = snapshot.phase === 'ready' && snapshot.spoutReady
-    const breathing = pulsing
+    const breathing = pulsing && !this.#controller.reducedMotion
       ? Math.sin((timeMs / SPOUT_PULSE_PERIOD_MS) * Math.PI * 2)
       : 0
     const radius = 12 + (pulsing ? SPOUT_PULSE_AMPLITUDE * (breathing + 1) * 0.5 : 0)
-    g.lineStyle(4, COLOR_SPOUT, 1)
+    g.lineStyle(4, accent, 1)
     g.beginPath()
     g.moveTo(spout.x, spout.y)
     g.lineTo(spout.x, snapshot.maze.centre.y - snapshot.maze.outer.outerWall.radius + 6)
     g.strokePath()
-    g.fillStyle(COLOR_SPOUT, pulsing ? 0.75 + 0.25 * breathing : 0.85)
+    g.fillStyle(accent, pulsing ? 0.75 + 0.25 * breathing : 0.85)
     g.fillCircle(spout.x, spout.y, radius)
-    g.lineStyle(1.5, COLOR_SPOUT, 0.9)
+    g.lineStyle(1.5, accent, 0.9)
     g.strokeCircle(spout.x, spout.y, radius)
   }
 }

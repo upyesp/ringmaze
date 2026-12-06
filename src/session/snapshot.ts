@@ -1,4 +1,5 @@
 import type { MazeModel, RingId } from '../content/maze'
+import type { Pars } from '../content/pars'
 
 /**
  * Attempt phases (spec: "Attempt rules"). The Session starts a Maze in
@@ -61,5 +62,25 @@ export interface SessionSnapshot {
   /** Hints remaining in this Attempt (three at the start; spending them
    * arrives with the Hints ticket). Every restart restores the count. */
   readonly hintsRemaining: number
+  /** The Maze's margined pars (content data, identical for the live
+   * star-pace, the results screen and the Timer). Null for an unscored
+   * Maze — the dev fixture — which never earns Stars. */
+  readonly pars: Pars | null
+  /** The live star-pace: the Stars the Attempt would earn if it ended
+   * (as a solve) at this instant, after Hints. Once solved this IS the
+   * final award; after a failed Attempt there is nothing to earn and it
+   * is null, as it is for an unscored Maze. */
+  readonly starPace: number | null
+  /** The Stars awarded for a solved Attempt (1–3); null until then —
+   * failures and unfinished Attempts earn none. */
+  readonly stars: number | null
+  /** The best Stars ever recorded for this Maze (maximum ever); null
+   * when nothing is recorded yet or no store was injected. A worse
+   * replay never lowers it. */
+  readonly bestStars: number | null
+  /** The best Solve Time ever recorded for this Maze (minimum ever, ms);
+   * null when nothing is recorded yet or no store was injected. A worse
+   * replay never lowers it. */
+  readonly bestSolveTimeMs: number | null
   readonly ball: BallSnapshot
 }

@@ -32,8 +32,9 @@ export const SPOUT_HIT_RADIUS = 40
 /** Simulated milliseconds after a failed Attempt before the same Maze
  * restarts from the Spout (spec: "restarts... after about a second").
  * Exported: the presentation times its fail animation to it and tests pin
- * the boundary. The delay runs on fixed ticks: never on wall-clock time. */
-export const TRAP_RESTART_DELAY_MS = 1000
+ * the boundary. The delay runs on fixed ticks: never on wall-clock time.
+ * Shared by every fail: a Trap and an expired Timer alike. */
+export const FAIL_RESTART_DELAY_MS = 1000
 /** Hints available per Attempt (spec: "Hints — three per Attempt").
  * Exported: spending them is ticket #10; the counter and its reset on
  * every restart are lifecycle state. */
@@ -266,7 +267,7 @@ export class GameSession {
         // restart instant (spec: "restarts the same Maze from the Spout
         // after about a second").
         this.#failElapsedMs += TICK_STEP_MS
-        if (this.#failElapsedMs >= TRAP_RESTART_DELAY_MS) {
+        if (this.#failElapsedMs >= FAIL_RESTART_DELAY_MS) {
           this.#resetAttempt()
         }
       }
@@ -292,6 +293,7 @@ export class GameSession {
     this.#stars = null
     this.#ballState = 'held'
     this.#region = 'spout'
+    this.#timerRemainingMs = this.#timerDurationMs
     this.#angles.inner = 0
     this.#angles.outer = 0
     this.#flick.inner = 0
@@ -329,13 +331,30 @@ export class GameSession {
     this.#world.setRingTargets(this.#angles.inner, this.#angles.outer)
     const outcome = this.#world.step(substepMs)
     this.#observeBall(outcome)
+    // Expiry is checked after the Ball's own outcome this substep, so a
+    // Ball that reached Home — or a Trap that caught it — in the same
+    // substep the clock ran out wins the tie (ADR 0007); the failure the
+    // substep observed first stands. An expired Timer fails the Attempt
+    // through the same fail path as a Trap (spec: "A Trap or an expired
+    // Timer fails the Attempt"), sharing its fail animation, its restart
+    // delay and the full reset below.
+    if (this.#attemptLive && this.#timerRemainingMs !== null && this.#timerRemainingMs <= 0) {
+      this.#timerRemainingMs = 0
+      this.#failAttempt({ type: 'timerExpired' })
+    }
     // Invalidated even while the Ball is held: the Rings still move.
     this.#invalidate()
   }
 
-  /** Region and sensor rules: events fire as the Ball crosses boundaries. */
+  /**
+   * Region and sensor rules: events fire as the Ball crosses boundaries.
+   * Runs only while the Attempt is live: once it has ended — by Trap, by
+   * Timer or by Home — the fail window's ticks observe nothing, so a Ball
+   * left rolling (a Timer expiry freezes nothing) can neither solve the
+   * failed Attempt nor fail it again.
+   */
   #observeBall(outcome: { trapHit: boolean; homeReached: boolean }): void {
-    if (this.#ballState !== 'free') {
+    if (!this.#attemptLive) {
       return
     }
     const { x, y } = this.#world.ball
@@ -363,10 +382,7 @@ export class GameSession {
     if (outcome.trapHit) {
       this.#world.swallowBall()
       this.#ballState = 'trapped'
-      this.#phase = 'results'
-      this.#result = 'failed'
-      this.#attemptLive = false
-      this.#events.push({ type: 'trapEntered' }, { type: 'attemptFailed' })
+      this.#failAttempt({ type: 'trapEntered' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
@@ -382,6 +398,21 @@ export class GameSession {
       }
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })
     }
+    this.#invalidate()
+  }
+
+  /**
+   * The fail path every hazard shares (spec: "A Trap or an expired Timer
+   * fails the Attempt"): the Attempt ends failed, the fail animation's
+   * window opens, and the same Maze restarts from the Spout after about
+   * a second, everything reset. `firstEvent` names the hazard: the
+   * Trap's swallow or the Timer's expiry.
+   */
+  #failAttempt(firstEvent: SessionEvent): void {
+    this.#phase = 'results'
+    this.#result = 'failed'
+    this.#attemptLive = false
+    this.#events.push(firstEvent, { type: 'attemptFailed' })
     this.#invalidate()
   }
 

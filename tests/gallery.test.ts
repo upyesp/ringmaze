@@ -104,7 +104,9 @@ describe('the gallery cards', () => {
     expect(cards.map((card) => card.curated.seed)).toEqual(mazes.map((played) => played.curated.seed))
     expect(cards[0]).toMatchObject({ index: 0, unlocked: true, bestStars: 2, bestSolveTimeMs: 1000 })
     expect(cards[1]).toMatchObject({ index: 1, unlocked: true, bestStars: 3, bestSolveTimeMs: 4321 })
-    expect(cards[2]).toMatchObject({ index: 2, unlocked: false, bestStars: null, bestSolveTimeMs: null })
+    expect(cards[2]).toMatchObject({ index: 2, unlocked: true, bestStars: null, bestSolveTimeMs: null })
+    // The solve reached two ahead only: the rest stay locked.
+    expect(cards[3]).toMatchObject({ index: 3, unlocked: false, bestStars: null, bestSolveTimeMs: null })
   })
 
   it('carries the Maze model each preview renders from', () => {

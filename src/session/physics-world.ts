@@ -1,5 +1,6 @@
 import * as Matter from 'matter-js'
 import type { MazeModel, RingId } from '../content/maze'
+import { BALL_RADIUS } from '../content/generator'
 import { TAU, polarPoint, wrapToPi } from './geometry'
 
 /**
@@ -10,10 +11,6 @@ import { TAU, polarPoint, wrapToPi } from './geometry'
  * and reports raw sensor hits; the Session turns those into rules.
  */
 
-/** The Ball's radius, in stage units. The moat is 16 wide between its wall
- * faces; a radius of 7 leaves 2 units of clearance so the Ball slides
- * through it instead of being wedged between both walls. */
-export const BALL_RADIUS = 7
 /** Home: the Ball reaching this distance from the centre solves the Maze. */
 export const HOME_SENSOR_RADIUS = 34
 

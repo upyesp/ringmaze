@@ -79,12 +79,17 @@ describe('the hand-made Maze\'s spike geometry', () => {
     expect(maze.homeRadius).toBeLessThan(maze.inner.innerWall.radius)
   })
 
-  it('has a Paddle in the Outer Ring: a radial wall that spans its channel', () => {
-    const paddle = maze.outer.paddles[0]
-    expect(paddle).toBeDefined()
-    expect(paddle?.innerRadius).toBeGreaterThanOrEqual(maze.outer.innerWall.radius)
-    expect(paddle?.outerRadius).toBeGreaterThanOrEqual(maze.outer.outerWall.radius)
-    expect(maze.inner.paddles.length).toBe(0)
+  it('has a Paddle in each Ring: radial walls that span their channels', () => {
+    const outerPaddle = maze.outer.paddles[0]
+    expect(outerPaddle).toBeDefined()
+    expect(outerPaddle?.innerRadius).toBeGreaterThanOrEqual(maze.outer.innerWall.radius)
+    expect(outerPaddle?.outerRadius).toBeGreaterThanOrEqual(maze.outer.outerWall.radius)
+    const innerPaddle = maze.inner.paddles[0]
+    expect(innerPaddle).toBeDefined()
+    expect(innerPaddle?.innerRadius).toBeGreaterThanOrEqual(maze.inner.innerWall.radius)
+    // The tip stops short of the wall band so a Ball pressed against the
+    // wall can never be pinched between the Paddle's corner and the wall.
+    expect(innerPaddle?.outerRadius).toBeGreaterThanOrEqual(maze.inner.outerWall.radius - 6)
   })
 
   it('has a Trap in the Outer Ring inside its channel', () => {
@@ -95,10 +100,11 @@ describe('the hand-made Maze\'s spike geometry', () => {
     expect(maze.inner.traps.length).toBe(0)
   })
 
-  it('has a return Gate at the bottom of the moat\'s outer wall', () => {
+  it('has a return Gate in the moat\'s outer wall', () => {
     // The moat (the gap between the Rings) returns a misaligned drop to the
-    // Outer Ring through this Gate once the Ball reaches the moat's bottom.
+    // Outer Ring through this Gate. It is ring-relative 0, so turning the
+    // Outer Ring to π/2 brings it to the moat's bottom.
     const angles = maze.outer.innerWall.gates.map((gate) => gate.angle)
-    expect(angles).toContain(Math.PI / 2)
+    expect(angles).toContain(0)
   })
 })

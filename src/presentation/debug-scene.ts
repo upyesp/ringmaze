@@ -55,7 +55,8 @@ export class DebugScene extends Phaser.Scene {
     )
   }
 
-  override update(): void {
+  override update(_time: number, deltaMs: number): void {
+    this.#session.tick(deltaMs)
     this.#draw(this.#session.snapshot)
   }
 

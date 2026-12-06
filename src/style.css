@@ -526,7 +526,7 @@ h1 {
 }
 
 .coach-prompt {
-  background: #101d23;
+  background: var(--surface);
   border: 1px solid var(--accent);
   border-radius: 999px;
   color: var(--text);

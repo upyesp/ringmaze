@@ -12,99 +12,28 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="RingMaze">
-  <title>RingMaze</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg: #0b1317;
-      --text: #dfe7ea;
-      --muted: #8fa3a8;
-      --accent: #2dd4bf;
-    }
-
-    html, body { height: 100%; overscroll-behavior: none; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      text-align: center;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    main {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-    }
-
-    .rings {
-      width: min(46vw, 190px);
-      height: auto;
-      animation: drift 90s linear infinite;
-    }
-
-    @keyframes drift {
-      to { transform: rotate(360deg); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .rings { animation: none; }
-    }
-
-    h1 {
-      font-size: clamp(28px, 6vw, 40px);
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-
-    .tagline { color: var(--text); font-size: 16px; }
-
-    .status { color: var(--muted); font-size: 13px; }
-
-    .dot {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--accent);
-      margin-right: 8px;
-      vertical-align: 1px;
-    }
-  </style>
+  <meta name="apple-mobile-web-app-title" content="Ring Maze">
+  <title>Ring Maze</title>
 </head>
 <body>
   <main>
-    <svg class="rings" viewBox="0 0 512 512" aria-hidden="true">
-      <g fill="none" stroke-linecap="round" stroke-width="20">
-        <circle cx="256" cy="256" r="210" stroke="#3a4d55" stroke-dasharray="1134.7 184.7" transform="rotate(25 256 256)"/>
-        <circle cx="256" cy="256" r="168" stroke="#2dd4bf" stroke-dasharray="907.8 147.8" transform="rotate(205 256 256)"/>
-        <circle cx="256" cy="256" r="126" stroke="#3a4d55" stroke-dasharray="680.8 110.8" transform="rotate(120 256 256)"/>
-        <circle cx="256" cy="256" r="86" stroke="#2dd4bf" stroke-dasharray="464.7 75.6" transform="rotate(300 256 256)"/>
-        <circle cx="256" cy="256" r="48" stroke="#3a4d55" stroke-dasharray="259.4 42.2" transform="rotate(70 256 256)"/>
-      </g>
-      <circle cx="256" cy="256" r="17" fill="#2dd4bf"/>
-    </svg>
-    <h1>RingMaze</h1>
-    <p class="tagline">A maze of concentric rings.</p>
-    <p class="status"><span class="dot"></span>Under construction &mdash; game design and implementation to follow.</p>
+    <section id="gallery" hidden aria-label="Maze gallery">
+      <h1>Ring Maze</h1>
+      <p class="tagline">A maze of concentric rings.</p>
+    </section>
+    <div id="game"></div>
+    <!-- The coach: a one-time overlay on the first Maze (ticket #15).
+         pointer-events pass through to the play surface; its steps
+         complete through the player's real gestures. -->
+    <div id="coach" hidden></div>
+    <!-- The rotate prompt: shown instead of the game on phones held
+         landscape (ticket #15); mounted by rotate-screen.ts. -->
+    <div id="rotate" hidden aria-live="polite">
+      <span class="rotate-icon" aria-hidden="true">↻</span>
+      <p class="rotate-title">Rotate your phone</p>
+      <p class="rotate-detail">Ring Maze is played portrait.</p>
+    </div>
   </main>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js');
-      });
-    }
-  </script>
+  <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

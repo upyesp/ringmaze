@@ -1,0 +1,591 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * The theme variables are written here only as no-JS / first-paint
+ * fallbacks (the Dark shell): the theme controller overwrites them with
+ * the active palette's values at boot and on every change (ADR 0011 —
+ * the palette module is the single source of truth, never this sheet).
+ */
+:root {
+  --bg: #0b1317;
+  --surface: #101d23;
+  --border: #22343c;
+  --text: #dfe7ea;
+  --muted: #8fa3a8;
+  --accent: #2dd4bf;
+  --fail: #ef4444;
+  --star: #fbbf24;
+  --hint: #c084fc;
+  --wall: #526d78;
+  --paddle: #7dd3fc;
+  --pocket: #fbbf24;
+  --trap: #ef4444;
+  --home: #22c55e;
+  --tier-warm-up: #4ade80;
+  --tier-traps: #fb923c;
+  --tier-against-the-clock: #60a5fa;
+}
+
+/* A Tier section carries its accent; every card inside inherits it
+   (spec: "each Tier has its own accent palette within each theme"). */
+.tier-section[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+.tier-section[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+.tier-section[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px 24px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  /* Safe-area insets (ticket #15, spec: "the stage respects notches"):
+     the stage box — and so the canvas and the HUD drawn inside it —
+     keeps clear of the notch on every side. The insets live HERE, on
+     the container above Phaser's parent: Phaser letterboxes against its
+     parent's border box, so padding below this point would shift the
+     stage off-centre instead of shrinking it. The gallery, coach and
+     rotate prompt carry their own insets; they are position:fixed. */
+  padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+}
+
+h1 {
+  font-size: clamp(28px, 6vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The stage box: Phaser scales the 9:16 logical stage uniformly into
+   whatever room is left below the heading and letterboxes the rest.
+   The notch safe area is respected by main's insets above, which shrink
+   this box on notched devices (ticket #15). */
+#game {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+#game canvas {
+  display: block;
+  max-width: 100%;
+  /* The play surface owns every gesture (ticket #15): touch-action none
+     kills double-tap zoom and scroll gestures on the canvas, and
+     selection stays off (the body's user-select alone is not enough —
+     it does not inherit into every engine's hit testing). */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The gallery: the app's DOM home screen, laid over the canvas (spec:
+   "Presentation — Gallery"; DOM UI with real buttons). */
+#gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+/* The app hides the screen by toggling hidden; this restores it against
+   the display:flex rule above. */
+#gallery[hidden] {
+  display: none;
+}
+
+.gallery-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gallery-total {
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The settings entry in the gallery header: a real button, like every
+   control (spec: "buttons are real DOM buttons"). */
+.settings-button {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* Tier sections in order (spec: "Gallery — Tier sections in order, each
+   with its name"): one section per Tier, a named heading over its ten
+   cards' list. The section carries the Tier's accent; cards inherit. */
+.tier-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tier-name {
+  margin: 0;
+  color: var(--tier-accent, var(--accent));
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.maze-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  width: 100%;
+  padding-bottom: 8px;
+}
+
+.maze-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--surface);
+  /* The Tier accent tints the card's edge; the fill keeps the surface. */
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.maze-card:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.maze-card:disabled {
+  /* Locked Mazes are dimmed and cannot be opened (ADR 0011: disabled,
+     not aria-disabled — the browser refuses and announces the state). */
+  opacity: 0.45;
+  cursor: default;
+}
+
+.maze-preview-frame {
+  width: 100%;
+  line-height: 0;
+}
+
+.maze-preview {
+  width: 100%;
+  height: auto;
+}
+
+/* The previews draw the Maze from the same named colours the scene uses:
+   the theme controller's variables, so previews restyle live. */
+.maze-preview .wall {
+  fill: none;
+  stroke: var(--wall);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.maze-preview .paddle {
+  stroke: var(--paddle);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .pocket-lip {
+  stroke: var(--pocket);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .trap {
+  fill: var(--trap);
+  fill-opacity: 0.35;
+  stroke: var(--trap);
+  stroke-width: 2;
+}
+
+.maze-preview .home {
+  fill: var(--home);
+}
+
+/* The preview's Spout wears the Maze's Tier accent, like the stage's. */
+.maze-preview .spout {
+  fill: var(--tier-accent, var(--accent));
+}
+
+.maze-preview .spout-stem {
+  stroke: var(--tier-accent, var(--accent));
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .timer-badge circle {
+  fill: none;
+  stroke: var(--star);
+  stroke-width: 2.5;
+}
+
+.maze-preview .timer-badge line {
+  stroke: var(--star);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.maze-name {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.maze-stars {
+  color: var(--star);
+  font-size: 16px;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.maze-best {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.maze-lock {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The settings sheet: a real dialog over the gallery (spec: "a settings
+   sheet from the gallery"). Its controls are real buttons; the native
+   dialog gives focus trapping and Escape for free. */
+.settings-sheet {
+  width: min(92vw, 420px);
+  max-height: min(80dvh, 640px);
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+.settings-sheet::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.settings-sheet h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.settings-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 16px 0 8px;
+}
+
+.theme-picker {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-choice {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* The picked theme is pressed: marked for AT with aria-pressed, shown
+   with the accent edge. */
+.theme-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The sound toggle (ticket #14): a full-width pressed-state button like
+   the theme choices, reusing the same variables — no new colours. */
+.settings-sound-toggle {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* Pressed (sound on) reads like the picked theme: the accent edge. */
+.settings-sound-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-reset {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--fail);
+  border-radius: 10px;
+  color: var(--fail);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-close {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-confirm-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.settings-confirm-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.settings-cancel,
+.settings-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.settings-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: #ffffff;
+}
+
+/* Every control is keyboard focusable with a visible focus (spec:
+   "controls are real DOM buttons, keyboard focusable with visible focus
+   styles"): the accent outline, same as the cards. */
+.settings-button:focus-visible,
+.theme-choice:focus-visible,
+.settings-sound-toggle:focus-visible,
+.settings-reset:focus-visible,
+.settings-close:focus-visible,
+.settings-cancel:focus-visible,
+.settings-confirm:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: the scene honours the preference through its flag; the
+   DOM keeps no essential animation, so it simply has none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The rotate-to-portrait prompt (ticket #15): shown INSTEAD of the game
+   on a phone held landscape — opaque, above every other surface, and
+   swallowing touches so nothing behind it is reachable. Its content
+   keeps clear of the notch like every other screen. */
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#rotate[hidden] {
+  display: none;
+}
+
+.rotate-icon {
+  font-size: 64px;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.rotate-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.rotate-detail {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The first-run coach (ticket #15): two prompts over the play surface,
+   at the bottom where the controls live. pointer-events none — every
+   touch reaches the play surface, because the coach's steps complete
+   through the player's REAL gestures. Its content keeps clear of the
+   home indicator via the safe-area inset. */
+#coach {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#coach[hidden] {
+  display: none;
+}
+
+.coach-prompt {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 20px;
+}
+
+/* The coach's bob is non-essential animation: it exists only while the
+   player has NOT asked for reduced motion (spec: "reduced-motion
+   preferences respected"). The JS half (motion.ts, data-reduced-motion)
+   is the named seam for the settings ticket's canvas-side work. */
+@media (prefers-reduced-motion: no-preference) {
+  .coach-prompt {
+    animation: coach-bob 1.6s ease-in-out infinite;
+  }
+
+  @keyframes coach-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+}

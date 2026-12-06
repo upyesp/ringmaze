@@ -1,6 +1,6 @@
 {
-  "name": "RingMaze",
-  "short_name": "RingMaze",
+  "name": "Ring Maze",
+  "short_name": "Ring Maze",
   "description": "A maze of concentric rings — a circular maze game.",
   "start_url": "./",
   "scope": "./",

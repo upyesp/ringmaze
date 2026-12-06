@@ -1,1 +1,26 @@
 .DS_Store
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-cli/
+dist-probe/
+
+# Vite / Vitest
+.vite/
+coverage/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Environment and logs
+.env
+.env.*
+!.env.example
+*.log
+pnpm-debug.log*

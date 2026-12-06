@@ -95,12 +95,6 @@ const FRAME = {
   trap: { innerRadius: 160, outerRadius: 210 },
 } as const
 
-/** Minimum centre-to-centre separation of Gates in the same wall. The
- * rim and moat walls carry up to five Gates each, so the separation
- * leaves room for the placement windows around the Pocket and the
- * entry corridor while keeping solid wall arcs (≥ 0.55 rad ≈ 120
- * stage units at the rim). */
-const GATE_SEPARATION = 0.55
 /** Minimum separation of Home Gates (there are at most two). */
 const HOME_GATE_SEPARATION = 0.9
 
@@ -198,7 +192,6 @@ const placeGate = (
 function generateV1(seed: string, tier: Tier): MazeModel {
   const rng = createRng(seed)
   const rules = TIER_RULES[tier]
-  const TAU = Math.PI * 2
 
   // 1. Entry Gates: one forced under the Spout, the rest sampled. Extras
   //    avoid the rim Pocket's zone (no outward escape at the drop point)

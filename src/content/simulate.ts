@@ -56,8 +56,10 @@ export interface ReplayResult {
   readonly solved: boolean
   /** Simulated ms from release to Home (only when solved). */
   readonly durationMs: number
-  /** Post-release rotation actually executed, radians. */
+  /** Post-release rotation actually executed, radians (the sum of `phases`). */
   readonly rotation: number
+  /** Executed post-release rotation per phase, radians. */
+  readonly phases: { readonly drop: number; readonly carry: number; readonly home: number }
   /** Null when solved; otherwise the phase that failed. */
   readonly failure: ReplayFailure | null
 }
@@ -155,7 +157,13 @@ const ballPolar = (driver: Driver, maze: MazeModel): number =>
  */
 export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeoutMs?: number } = {}): ReplayResult {
   const driver: Driver = { session: new GameSession(maze), now: 0, ticks: 0 }
-  const fail = (failure: ReplayFailure): ReplayResult => ({ solved: false, durationMs: 0, rotation: 0, failure })
+  const fail = (failure: ReplayFailure): ReplayResult => ({
+    solved: false,
+    durationMs: 0,
+    rotation: 0,
+    phases: { drop: 0, carry: 0, home: 0 },
+    failure,
+  })
   const snap = () => driver.session.snapshot
 
   // Pre-release (free, uncounted): align the Entry Gate under the Spout,
@@ -208,7 +216,7 @@ export function replayRoute(maze: MazeModel, plan: RoutePlan, _options: { timeou
     return fail('transfer')
   }
   if (snap().ball.state === 'home') {
-    return finish(driver, releaseTick, rotation)
+    return finish(driver, releaseTick, phases)
   }
 
   // Carry: the Inner Paddle sweeps the Ball to the hub Pocket (both

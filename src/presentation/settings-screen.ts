@@ -13,14 +13,21 @@ import type { ThemeController } from './theme'
  * confirmation"): the sheet swaps to a confirmation view whose Cancel
  * closes the sheet and whose Reset wipes progress, then closes.
  *
- * Sound has no row yet: its storage seam exists (PreferencesStore.sound,
- * persisted), and ticket #14 adds the audio and this sheet's toggle.
+ * The sound row (ticket #14) is a single on/off button under the Theme
+ * picker: pressed means on, and the click goes through the injected
+ * sound adapter (which persists the preference and toggles the audio
+ * engine) — the sheet decides nothing.
  */
 
 /** What the sheet needs from the composition root. */
 export interface SettingsDeps {
   /** The theme controller: choices persist and apply immediately. */
   readonly controller: ThemeController
+  /** The sound toggle: reads the live state, flips it (persist + engine). */
+  readonly sound: {
+    readonly enabled: () => boolean
+    readonly setEnabled: (on: boolean) => void
+  }
   /** The reset, wired to the app (which owns the progress store). */
   readonly resetProgress: () => void
 }
@@ -92,6 +99,19 @@ export function mountSettings(root: HTMLElement, deps: SettingsDeps): SettingsSc
     choiceButtons.set(choice, element)
   }
 
+  const soundLabel = document.createElement('p')
+  soundLabel.className = 'settings-label'
+  soundLabel.textContent = 'Sound'
+  main.appendChild(soundLabel)
+
+  const soundButton = button('sound', 'On', 'settings-sound-toggle')
+  soundButton.setAttribute('aria-pressed', 'false')
+  soundButton.addEventListener('click', () => {
+    deps.sound.setEnabled(!deps.sound.enabled())
+    syncSoundButton()
+  })
+  main.appendChild(soundButton)
+
   const progressLabel = document.createElement('p')
   progressLabel.className = 'settings-label'
   progressLabel.textContent = 'Progress'
@@ -132,6 +152,12 @@ export function mountSettings(root: HTMLElement, deps: SettingsDeps): SettingsSc
     }
   }
 
+  const syncSoundButton = (): void => {
+    const on = deps.sound.enabled()
+    soundButton.setAttribute('aria-pressed', on ? 'true' : 'false')
+    soundButton.textContent = on ? 'On' : 'Off'
+  }
+
   const showView = (view: 'main' | 'reset-confirm'): void => {
     main.hidden = view !== 'main'
     confirm.hidden = view !== 'reset-confirm'
@@ -159,6 +185,7 @@ export function mountSettings(root: HTMLElement, deps: SettingsDeps): SettingsSc
   return {
     open(): void {
       syncThemeButtons()
+      syncSoundButton()
       showView('main')
       dialog.showModal()
     },

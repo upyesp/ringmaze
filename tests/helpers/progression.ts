@@ -1,8 +1,6 @@
 import type { Tier } from '../../src/content/tiers'
 import { playedMazes } from '../../src/content/played-mazes'
-
-/** One played-like entry: a curated key and a (reusable) Maze model. */
-export type PlayedLike = ReturnType<typeof playedMazes>[number]
+import type { PlayedLike } from './routes'
 
 /**
  * A synthetic progression (10 Warm-Up, then 2 Traps) for the rules that

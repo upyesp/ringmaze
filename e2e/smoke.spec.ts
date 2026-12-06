@@ -721,3 +721,92 @@ test('the reduced-motion preference reaches the scene as a flag', async ({ page 
     .poll(async () => (await debugUiState(page)).reducedMotion, { timeout: 3000 })
     .toBe(false)
 })
+
+/** The settings sheet's sound row (ticket #14). */
+const soundToggle = (page: Page) => settingsSheet(page).locator('[data-settings-action="sound"]')
+
+test('sound unlocks on the first gesture and the toggle persists', async ({ page }) => {
+  const consoleProblems: string[] = []
+  page.on('console', (msg) => {
+    // The autoplay acceptance criterion: no blocked-autoplay or audio
+    // warnings of any kind, alongside the usual clean-console bar.
+    if (msg.type() === 'error' || /autoplay|audiocontext|play\(\)/i.test(msg.text())) {
+      consoleProblems.push(`${msg.type()}: ${msg.text()}`)
+    }
+  })
+  page.on('pageerror', (error) => consoleProblems.push(error.message))
+
+  await page.goto('/')
+  // A fresh device: sound is on, but no AudioContext exists yet — audio
+  // waits for the first user gesture (spec), so no browser could warn
+  // about blocked autoplay.
+  let sound = (await debugUiState(page)).sound
+  expect(sound.enabled).toBe(true)
+  expect(sound.unlocked).toBe(false)
+  expect(sound.contextState).toBe('unavailable')
+
+  // The first gesture (a drag on the canvas, coach showing as on a
+  // fresh device): the context is created inside the gesture and runs.
+  await openMazeFromGallery(page)
+  const canvas = page.locator('#game canvas')
+  const box = (await canvas.boundingBox()) as { x: number; y: number; width: number }
+  const band = (maze.inner.outerWall.radius + maze.outer.outerWall.radius) / 2
+  const from = clientPoint(box, stagePoint(band, -Math.PI / 6))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  const to = clientPoint(box, stagePoint(band, Math.PI / 3))
+  await page.mouse.move(to.x, to.y, { steps: 10 })
+  await page.mouse.up()
+  await expect
+    .poll(async () => (await debugUiState(page)).sound.contextState, { timeout: 3000 })
+    .toBe('running')
+  sound = (await debugUiState(page)).sound
+  expect(sound.enabled).toBe(true)
+  expect(sound.unlocked).toBe(true)
+
+  // Release the Ball (aligning an Entry Gate first, as a player does):
+  // the release cue and the rolling loop's start and stop now run for
+  // real through the Web Audio backend — any synthesis error would
+  // surface as a page error below.
+  await alignSpout(page)
+  const spout = clientPoint(box, { x: maze.spout.x, y: maze.spout.y })
+  await page.mouse.click(spout.x, spout.y)
+  await expect
+    .poll(async () => (await debugSnapshot(page)).ball.state, { timeout: 3000 })
+    .toBe('free')
+  // The loop played while the Ball moved quickly…
+  await expect
+    .poll(async () => (await debugUiState(page)).sound.rolling, { timeout: 3000 })
+    .toBe(true)
+  // …and stopped when it rested.
+  await expect
+    .poll(
+      async () => {
+        const ball = (await debugSnapshot(page)).ball
+        return { speed: Math.hypot(ball.vx, ball.vy), rolling: (await debugUiState(page)).sound.rolling }
+      },
+      { timeout: 8000 },
+    )
+    .toMatchObject({ rolling: false })
+
+  // Back out to the Gallery through the HUD back button, then flip the
+  // toggle in the settings sheet: pressed means on, the click persists
+  // the preference, and the engine mutes live.
+  const back = clientPoint(box, { x: 75, y: 32 })
+  await page.mouse.click(back.x, back.y)
+  await expect
+    .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
+    .toBe('gallery')
+  await settingsButton(page).click()
+  await expect(soundToggle(page)).toBeVisible()
+  await expect(soundToggle(page)).toHaveAttribute('aria-pressed', 'true')
+  await soundToggle(page).click()
+  await expect(soundToggle(page)).toHaveAttribute('aria-pressed', 'false')
+  expect((await debugUiState(page)).sound.enabled).toBe(false)
+  const stored = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem('ringmaze.preferences.v1') ?? '{}'),
+  )
+  expect(stored.sound).toBe(false)
+
+  expect(consoleProblems).toEqual([])
+})

@@ -83,6 +83,19 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   }
 
   expect(consoleErrors).toEqual([])
+
+  // Phones held landscape (ticket #15): a phone-sized landscape viewport
+  // shows the rotate prompt instead of the game; portrait shows the
+  // game; desktop-sized landscape letterboxes with no prompt. The
+  // representative sizes are the same ones the headless classifier
+  // tests pin (tests/viewport.test.ts); here the real overlay answers.
+  const rotate = page.locator('#rotate')
+  await expect(rotate).toBeHidden() // Desktop-sized landscape: the letterboxed game, no prompt.
+  await page.setViewportSize({ width: 667, height: 375 }) // iPhone SE landscape.
+  await expect(rotate).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 667 }) // iPhone SE portrait.
+  await expect(rotate).toBeHidden()
+  await expect(page.locator('#game canvas')).toBeVisible()
 })
 
 /** The read-only debug snapshot exposed by the running game. */

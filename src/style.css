@@ -57,16 +57,29 @@ h1 {
 }
 
 /* The stage box: Phaser scales the 9:16 logical stage uniformly into
-   whatever room is left below the heading and letterboxes the rest. */
+   whatever room is left below the heading and letterboxes the rest.
+   Safe-area insets (spec: "the stage respects notches", ticket #15)
+   pad the box, so the letterboxed stage — canvas and the HUD drawn in
+   it — stays clear of the notch on every side; env() resolves through
+   viewport-fit=cover on the viewport meta. */
 #game {
   flex: 1;
   width: 100%;
   min-height: 0;
+  padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
 }
 
 #game canvas {
   display: block;
   max-width: 100%;
+  /* The play surface owns every gesture (ticket #15): touch-action none
+     kills double-tap zoom and scroll gestures on the canvas, and
+     selection stays off (the body's user-select alone is not enough —
+     it does not inherit into every engine's hit testing). */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* The gallery: the app's DOM home screen, laid over the canvas (spec:
@@ -228,4 +241,46 @@ h1 {
 .maze-lock {
   color: var(--muted);
   font-size: 13px;
+}
+
+/* The rotate-to-portrait prompt (ticket #15): shown INSTEAD of the game
+   on a phone held landscape — opaque, above every other surface, and
+   swallowing touches so nothing behind it is reachable. Its content
+   keeps clear of the notch like every other screen. */
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#rotate[hidden] {
+  display: none;
+}
+
+.rotate-icon {
+  font-size: 64px;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.rotate-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.rotate-detail {
+  color: var(--muted);
+  font-size: 15px;
 }

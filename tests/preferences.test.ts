@@ -3,9 +3,8 @@ import {
   PREFERENCES_STORAGE_KEY,
   PREFERENCES_STORAGE_VERSION,
   PreferencesStore,
-  type ProgressAdapter,
 } from '../src/session/preferences'
-import { InMemoryProgressAdapter } from '../src/session/progress'
+import { InMemoryProgressAdapter, type ProgressAdapter } from '../src/session/progress'
 
 /** An adapter pre-seeded with a raw payload under the preferences key. */
 const seededAdapter = (raw: string | null): ProgressAdapter => {

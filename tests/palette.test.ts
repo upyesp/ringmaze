@@ -8,7 +8,6 @@ import {
   type EffectiveTheme,
   type ThemePalette,
 } from '../src/presentation/palette'
-import type { ThemeChoice } from '../src/session/preferences'
 
 /** The named colours a palette must define (GLOSSARY: Palette). */
 const NAMED_COLOURS = [
@@ -47,7 +46,9 @@ const luminance = (hex: string): number => {
 }
 
 const contrast = (a: string, b: string): number => {
-  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  const sorted = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  const lighter = sorted[0]!
+  const darker = sorted[1]!
   return (lighter + 0.05) / (darker + 0.05)
 }
 

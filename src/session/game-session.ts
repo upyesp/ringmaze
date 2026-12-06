@@ -5,10 +5,26 @@ import type { SessionSnapshot } from './snapshot'
 /** The drag chosen at pointer-down: locked to its Ring until pointer-up. */
 interface Drag {
   readonly ring: RingId
-  /** Pointer polar angle at pointer-down, radians. */
-  readonly startPolar: number
+  /** The previous pointer polar angle, for unwrapping atan2's ±π seam. */
+  previousPolar: number
+  /** Accumulated pointer turn since pointer-down, radians. */
+  turn: number
   /** The Ring's angle at pointer-down, radians. */
   readonly startRingAngle: number
+}
+
+const TAU = Math.PI * 2
+
+/** Wrap an angle to [-π, π), the range atan2 returns. */
+function wrapToPi(angle: number): number {
+  let wrapped = angle % TAU
+  if (wrapped >= Math.PI) {
+    wrapped -= TAU
+  }
+  if (wrapped < -Math.PI) {
+    wrapped += TAU
+  }
+  return wrapped
 }
 
 /**
@@ -54,7 +70,8 @@ export class GameSession {
     }
     this.#drag = {
       ring,
-      startPolar: this.#polarAngle(pointer.x, pointer.y),
+      previousPolar: this.#polarAngle(pointer.x, pointer.y),
+      turn: 0,
       startRingAngle: this.#angles[ring],
     }
     this.#invalidate()
@@ -66,8 +83,12 @@ export class GameSession {
     if (drag === null) {
       return
     }
-    const delta = this.#polarAngle(pointer.x, pointer.y) - drag.startPolar
-    this.#angles[drag.ring] = drag.startRingAngle + delta
+    // Accumulate each move's shortest angular step so a drag that crosses
+    // atan2's ±π seam keeps turning in the same direction, one-to-one.
+    const polar = this.#polarAngle(pointer.x, pointer.y)
+    drag.turn += wrapToPi(polar - drag.previousPolar)
+    drag.previousPolar = polar
+    this.#angles[drag.ring] = drag.startRingAngle + drag.turn
     this.#invalidate()
   }
 

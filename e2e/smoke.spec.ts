@@ -164,6 +164,9 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   const before = await debugSnapshot(page)
   expect(before.phase).toBe('ready')
   expect(before.ball.state).toBe('held')
+  // The hand-made Maze opens aligned: the Spout advertises readiness in
+  // the snapshot (it pulses in the scene), and a tap will release.
+  expect(before.spoutReady).toBe(true)
 
   // The hand-made Maze starts with an Entry Gate under the Spout, so a tap
   // releases the Ball. This exercises the real pointer path: Phaser ->

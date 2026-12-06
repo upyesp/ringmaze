@@ -78,6 +78,13 @@ export const GENERATOR_VERSION = 1
 export const POCKET_ANGLE_DROP_ZONE = -Math.PI / 2 + 0.355
 /** Absolute angle of the hub Pocket at 12 o'clock around Home. */
 export const HUB_POCKET_ANGLE = -Math.PI / 2
+/** Stage angle of a Ring channel's lowest point (6 o'clock), where the Ball comes to rest. */
+export const BOTTOM_ANGLE = Math.PI / 2
+
+/** Half the chute lips' thickness, stage units (the physics world's). */
+const LIP_HALF_THICKNESS = 2.5
+/** The Ball's radius, stage units (the physics world's). */
+const BALL_RADIUS = 7
 
 /** The spike's fixed frame: radii, centre, Spout, hub, Paddle spans. */
 const FRAME = {
@@ -97,6 +104,14 @@ const FRAME = {
 
 /** Minimum separation of Home Gates (there are at most two). */
 const HOME_GATE_SEPARATION = 0.9
+/**
+ * Where a carried Ball comes to rest in the hub Pocket's chute: against
+ * the chute's counter-clockwise lip (a free Ball never rests at the
+ * apex), at the lip's face plus the Ball's radius, measured at the
+ * radius where the Ball rides the hub wall (70 + 7).
+ */
+const CARRIED_BALL_REST_ANGLE =
+  HUB_POCKET_ANGLE - (FRAME.hubPocket.halfAngle - (LIP_HALF_THICKNESS + BALL_RADIUS) / (FRAME.innermostWall + BALL_RADIUS))
 
 const gate = (angle: number, halfAngle: number): GateModel => ({
   angle: wrapToPi(angle),
@@ -237,10 +252,39 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     transferGates.push(gate(host.angle, Math.min(rng.range(0.18, 0.22), host.halfAngle - 0.04)))
   }
 
-  // 4. Home Gates in the innermost wall.
+  // 4. Home Gates in the innermost wall, and 5. the Inner Paddle —
+  //    placed together, from the route every Maze has in common. After
+  //    a turned drop the Ball comes to rest at the bottom of the Inner
+  //    Ring; the Inner Paddle is set just clockwise of that bottom once
+  //    the first Transfer Gate sits under the rim Pocket, so it reaches
+  //    the Ball at once and carries it counter-clockwise up to the hub
+  //    Pocket in about half a turn — the carry a route cannot avoid,
+  //    kept near its floor. The carried Ball then rests against the
+  //    chute's counter-clockwise lip, the Paddle just clockwise of the
+  //    apex; the first home Gate is set a little counter-clockwise of
+  //    that resting place, so the home turn is a short nudge clockwise
+  //    that carries the Gate to the Ball while the Paddle moves away —
+  //    it cannot pin the Ball against the lip first. Later home Gates
+  //    are free.
+  const firstTransfer = transferGates[0]
+  const transferAlignment =
+    firstTransfer === undefined ? 0 : wrapToPi(POCKET_ANGLE_DROP_ZONE - firstTransfer.angle)
+  const carryOffset = rng.range(0.15, 0.6)
+  const plannedCarry = -(Math.PI + carryOffset)
+  const innerPaddle: PaddleModel = {
+    angle: wrapToPi(BOTTOM_ANGLE + carryOffset - transferAlignment),
+    innerRadius: FRAME.innerPaddle.innerRadius,
+    outerRadius: FRAME.innerPaddle.outerRadius,
+  }
   const homeGates: GateModel[] = []
   const homeCount = rng.int(rules.homeGates.min, rules.homeGates.max)
   for (let i = 0; i < homeCount; i++) {
+    if (i === 0) {
+      const halfAngle = rng.range(0.26, 0.32)
+      const lead = rng.range(0.15, 0.5)
+      homeGates.push(gate(CARRIED_BALL_REST_ANGLE - lead - transferAlignment - plannedCarry, halfAngle))
+      continue
+    }
     const { angle, halfAngle } = placeGate(
       rng,
       { min: 0.26, max: 0.32 },
@@ -250,16 +294,11 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     homeGates.push(gate(angle, halfAngle))
   }
 
-  // 5. Paddle angles: free rotation of the spike's proven spans.
+  // The Outer Paddle is free (the spike's proven span).
   const outerPaddle: PaddleModel = {
     angle: rng.range(-Math.PI, Math.PI),
     innerRadius: FRAME.outerPaddle.innerRadius,
     outerRadius: FRAME.outerPaddle.outerRadius,
-  }
-  const innerPaddle: PaddleModel = {
-    angle: rng.range(-Math.PI, Math.PI),
-    innerRadius: FRAME.innerPaddle.innerRadius,
-    outerRadius: FRAME.innerPaddle.outerRadius,
   }
 
   // 6. Traps (Outer Ring only, per the module constraints).

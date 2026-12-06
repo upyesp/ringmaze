@@ -9,7 +9,7 @@
  *   pnpm curation --count 3                keep fewer per Tier
  *   pnpm curation --seeds aldford,rye      try these candidate words, in order
  *   pnpm curation --details                also print each accepted Maze, route and Pars
- *   pnpm curation --json                   the curated list as content data
+ *   pnpm curation --json                   the curated list as content data, routes included
  *
  * A candidate is accepted only when the solver finds a route for its Maze,
  * the route is not a straight drop, and both Pars lie in the Tier's band.
@@ -18,7 +18,7 @@
  */
 import { GENERATOR_VERSION } from '../src/content/generator'
 import type { MazeModel } from '../src/content/maze'
-import type { RouteStep } from '../src/content/solver'
+import type { Route, RouteStep } from '../src/content/solver'
 import { TIERS, type Tier } from '../src/content/tiers'
 import { type CuratedMaze, type Rejection, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
 import { wrapToPi } from '../src/session/geometry'
@@ -87,7 +87,9 @@ solver finds a route for its Maze (Traps included), the route is not a
 straight drop, and both Pars lie in the Tier's band. The first n (default
 10) kept per Tier form the curated list. --details prints each accepted
 Maze with its route, Pars and a plan view; --json prints the list as
-content data. Exit code 1 when a Tier runs out of candidates first.`
+content data with each Maze's checked-in Route (ADR 0002: the Routes are
+content, pinned by a test against fresh solves). Exit code 1 when a Tier
+runs out of candidates first.`
 
 const rad = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)} rad`
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
@@ -264,11 +266,21 @@ function main(argv: readonly string[]): number {
     .map((tier) => ({ tier, missing: options.count - curated.filter((maze: CuratedMaze) => maze.tier === tier).length }))
     .filter((entry) => entry.missing > 0)
   if (options.json) {
+    // The Routes travel with the curated list (ADR 0002's amendment: the
+    // solver's Routes are checked in as content, so runtime never
+    // re-solves). Keyed tier:seed, the same key the played content uses.
+    const routes: Record<string, Route> = {}
+    for (const verdict of verdicts) {
+      if (verdict.rejection === null && verdict.verified !== null) {
+        routes[`${verdict.tier}:${verdict.seed}`] = verdict.verified.route
+      }
+    }
     console.log(
       JSON.stringify(
         {
           generatorVersion: GENERATOR_VERSION,
           curated,
+          routes,
           rejected: verdicts
             .filter((verdict) => verdict.rejection !== null)
             .map((verdict) => ({ seed: verdict.seed, tier: verdict.tier, rejection: verdict.rejection })),

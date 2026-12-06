@@ -102,8 +102,8 @@ describe('the lifetime total', () => {
     expect(lifetimeStars(progress, mazes)).toEqual({ earned: 3, total: mazes.length * 3 })
   })
 
-  it('reads "0 / 48" on a fresh device with sixteen Mazes loaded', () => {
-    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe(`0 / ${mazes.length * 3}`)
+  it('reads "0 / 90" on a fresh device with the thirty Mazes loaded', () => {
+    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe('0 / 90')
   })
 
   it('reads "n / 90" when thirty Mazes are loaded', () => {

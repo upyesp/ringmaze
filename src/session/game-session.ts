@@ -56,7 +56,7 @@ export const SPOUT_HIT_RADIUS = 48
  * restarts from the Spout (spec: "restarts... after about a second").
  * Exported: the presentation times its fail animation to it and tests pin
  * the boundary. The delay runs on fixed ticks: never on wall-clock time.
- * Shared by every fail: a Trap and an expired Timer alike. */
+ * Shared by every fail: a Trap, an expired Timer and a Lost Ball alike. */
 export const FAIL_RESTART_DELAY_MS = 1000
 /** Hints available per Attempt (spec: "Hints — three per Attempt").
  * Exported: spending them is ticket #10; the counter and its reset on
@@ -385,12 +385,13 @@ export class GameSession {
     const outcome = this.#world.step(substepMs)
     this.#observeBall(outcome)
     // Expiry is checked after the Ball's own outcome this substep, so a
-    // Ball that reached Home — or a Trap that caught it — in the same
-    // substep the clock ran out wins the tie (ADR 0007); the failure the
-    // substep observed first stands. An expired Timer fails the Attempt
-    // through the same fail path as a Trap (spec: "A Trap or an expired
-    // Timer fails the Attempt"), sharing its fail animation, its restart
-    // delay and the full reset below.
+    // Ball that reached Home — or a Trap that caught it, or a rim Gate
+    // that let it out — in the same substep the clock ran out wins the tie
+    // (ADR 0007); the failure the substep observed first stands. An expired
+    // Timer fails the Attempt through the same fail path as a Trap or a
+    // Lost Ball (spec: "A Trap or an expired Timer fails the Attempt"),
+    // sharing its fail animation, its restart delay and the full reset
+    // below.
     if (this.#attemptLive && this.#timerRemainingMs !== null && this.#timerRemainingMs <= 0) {
       this.#timerRemainingMs = 0
       this.#failAttempt({ type: 'timerExpired' })
@@ -405,11 +406,11 @@ export class GameSession {
   /**
    * Region and sensor rules: events fire as the Ball crosses boundaries.
    * Runs only while the Attempt is live: once it has ended — by Trap, by
-   * Timer or by Home — the fail window's ticks observe nothing, so a Ball
-   * left rolling (a Timer expiry freezes nothing) can neither solve the
-   * failed Attempt nor fail it again.
+   * Timer, by a Lost Ball or by Home — the fail window's ticks observe
+   * nothing, so a Ball left rolling (a Timer expiry freezes nothing) can
+   * neither solve the failed Attempt nor fail it again.
    */
-  #observeBall(outcome: { trapHit: boolean; homeReached: boolean }): void {
+  #observeBall(outcome: { trapHit: boolean; homeReached: boolean; beyondRim: boolean }): void {
     if (!this.#attemptLive) {
       return
     }
@@ -439,6 +440,12 @@ export class GameSession {
       this.#world.swallowBall()
       this.#ballState = 'trapped'
       this.#failAttempt({ type: 'trapEntered' })
+    } else if (outcome.beyondRim) {
+      // Out of the Maze for good (GLOSSARY: Lost). The Ball is left in
+      // the world: the Enclosure holds it in view, resting past the rim,
+      // for the fail window — the consequence on screen.
+      this.#ballState = 'lost'
+      this.#failAttempt({ type: 'ballLost' })
     } else if (outcome.homeReached) {
       this.#ballState = 'home'
       this.#phase = 'results'
@@ -466,11 +473,12 @@ export class GameSession {
   }
 
   /**
-   * The fail path every hazard shares (spec: "A Trap or an expired Timer
-   * fails the Attempt"): the Attempt ends failed, the fail animation's
-   * window opens, and the same Maze restarts from the Spout after about
-   * a second, everything reset. `firstEvent` names the hazard: the
-   * Trap's swallow or the Timer's expiry.
+   * The fail path every fail shares (spec: "A Trap or an expired Timer
+   * fails the Attempt"; a Lost Ball alike — ADR 0014): the Attempt ends
+   * failed, the fail animation's window opens, and the same Maze restarts
+   * from the Spout after about a second, everything reset. `firstEvent`
+   * names the cause: the Trap's swallow, the Timer's expiry or the Ball
+   * slipping out past the rim.
    */
   #failAttempt(firstEvent: SessionEvent): void {
     this.#phase = 'results'

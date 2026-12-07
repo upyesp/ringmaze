@@ -10,6 +10,11 @@ export type SessionEvent =
   | { readonly type: 'transferPassed' }
   | { readonly type: 'returnedToOuterRing' }
   | { readonly type: 'trapEntered' }
+  /** The Ball is Lost (GLOSSARY: Lost): its centre passed the rim below
+   * the Maze's centre, so it is out of the Maze for good and the Attempt
+   * fails — like `trapEntered`, it names the cause right before
+   * `attemptFailed` (ADR 0014). */
+  | { readonly type: 'ballLost' }
   | { readonly type: 'homeReached' }
   | { readonly type: 'timerExpired' }
   | { readonly type: 'hintShown' }

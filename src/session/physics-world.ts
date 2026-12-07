@@ -48,6 +48,11 @@ interface PieceSpec {
 export interface StepOutcome {
   readonly trapHit: boolean
   readonly homeReached: boolean
+  /** The Ball's centre is past the rim and below the Maze's centre: the
+   * lower half of the rim, where gravity pulls an escaped Ball away
+   * from the Maze instead of back in. A raw geometric fact; the Session
+   * rules it Lost. */
+  readonly beyondRim: boolean
 }
 
 export interface BallReading {
@@ -115,9 +120,11 @@ export class PhysicsWorld {
     statics.push(Matter.Bodies.circle(cx, cy, maze.homeRadius, { isStatic: true, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC }))
 
     // The enclosure: a fixed arc just outside the rim with a gap under the
-    // Spout. A real ring maze is enclosed — a Ball pressed outward at any
-    // rim Gate slides a little into the Gate's mouth (the enclosure stops
-    // it) where the Paddles can still plough it back out. It never leaves.
+    // Spout. A real ring maze is enclosed — a Ball pressed outward at a
+    // rim Gate slides into the Gate's mouth and the enclosure stops it; it
+    // never leaves the screen. Above the Maze's centre the Paddles can
+    // still plough it back out; below it the Session rules the Ball Lost
+    // (ADR 0014), and the enclosure keeps that Ball in view past the rim.
     this.#addEnclosure(maze)
 
     // The Spout cup: a ramped floor sloping down toward +θ and a wall at
@@ -308,7 +315,7 @@ export class PhysicsWorld {
       Matter.Engine.update(this.#engine, dtMs)
       this.#rememberBall()
     }
-    return { trapHit: this.#trapHit(), homeReached: this.#homeReached() }
+    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), beyondRim: this.#beyondRim() }
   }
 
   /** The Ball's radius, for snapshots and rendering. */
@@ -395,5 +402,20 @@ export class PhysicsWorld {
   /** True when the Ball's centre is within Home's sensor radius. */
   #homeReached(): boolean {
     return !this.#ballRemoved && this.#radiusOfBall() <= HOME_SENSOR_RADIUS
+  }
+
+  /**
+   * True when the Ball's centre is past the rim, in the rim's lower half.
+   * The Entry drop is the one passage through the rim that keeps the
+   * Ball in play, and it crosses the rim right under the Spout at the
+   * top — so a Ball past the rim anywhere below the Maze's centre came
+   * out through a rim Gate and, with gravity pulling it away from the
+   * Maze there, is not coming back.
+   */
+  #beyondRim(): boolean {
+    if (this.#ballRemoved) {
+      return false
+    }
+    return this.#ball.position.y > this.#maze.centre.y && this.#radiusOfBall() > this.#maze.outer.outerWall.radius
   }
 }

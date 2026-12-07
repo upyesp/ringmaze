@@ -58,8 +58,9 @@ export const ROLL_MAX_SPEED = 400
  * Mapping (spec: six moments). A Transfer crosses a Gate in each Ring
  * within one tick — one perceivable moment, one gate cue: at most one
  * gate cue plays per drain. `trapEntered` names the Trap moment and
- * `attemptFailed` the fail moment (the Timer failure has only the
- * latter), so a Trap failure plays its thunk and then the fail sting.
+ * `attemptFailed` the fail moment (the Timer failure and a Lost Ball —
+ * out past the rim, ADR 0014 — have only the latter), so a Trap failure
+ * plays its thunk and then the fail sting.
  * `attemptSolved` carries the solve moment; `gameCompleted` adds the
  * celebration's visuals, not a second sound. Reduced motion gates the
  * scene's animations (ADR 0011), never audio — the spec's sound toggle

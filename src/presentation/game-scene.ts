@@ -12,13 +12,51 @@ import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import type { ThemeController } from './theme'
 import type { AudioContextState, SoundEngine } from './sound-engine'
+import {
+  HUD,
+  HINT_DIALOG_PADDING,
+  HINT_DIALOG_WIDTH,
+  MAZE_DRAW_OFFSET_Y,
+  MAZE_TITLE_FONT_SIZE,
+  MAZE_TITLE_POINT,
+  RESULTS,
+  RESULTS_CARD,
+  RESULT_ROWS,
+  RESULT_TEXT,
+  centreOf,
+  frameOf,
+  hintDialogLayout,
+  inMaze,
+  onStage,
+  pointInRect,
+  type HintDialogLayout,
+  type StagePoint,
+  type StageRect,
+} from './layout'
+
+type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
 
 /** The HUD's Hint button and first-use dialog, as drawn (read-only, for
  * the smoke check's debug hook), plus the theme the scene is drawing
  * with and its reduced-motion flag (ticket #13). */
 export interface RingMazeDebugUiState {
   hintButton: { label: string; disabled: boolean; visible: boolean }
-  hintDialog: { visible: boolean; confirmLabel: string; cancelLabel: string }
+  /** The first-use Hint dialog as drawn: its labels, and where its parts
+   * ended up on the stage. The panel is sized from its text as the
+   * browser really renders it, so the smoke check can pin that the body
+   * clears the buttons and the buttons the panel. Null while it is closed. */
+  hintDialog: {
+    visible: boolean
+    confirmLabel: string
+    cancelLabel: string
+    panel: { readonly top: number; readonly bottom: number } | null
+    bodyBottom: number | null
+    confirm: StageRect | null
+    cancel: StageRect | null
+  }
+  /** The open Maze's name as drawn under the HUD — "Warm-Up 1", its
+   * Gallery card's label. Empty at the Gallery. */
+  mazeTitle: string
   /** The effective theme the scene draws with ('light' | 'dark'). */
   theme: EffectiveTheme
   /** The accent the scene currently draws the open Maze with: its
@@ -27,7 +65,7 @@ export interface RingMazeDebugUiState {
   accent: string
   /** The OS reduced-motion preference, as the scene honours it. */
   reducedMotion: boolean
-  /** The completion celebration, as drawn (spec: "A completion
+  /** The completion celebration, as drawn (spec: "a completion
    * celebration after the thirtieth Maze"). */
   celebration: { visible: boolean }
   /** The sound engine's live state (ticket #14): the toggle, the
@@ -58,46 +96,65 @@ const CELEBRATION_BURST_INNER_RADIUS = 26
 const CELEBRATION_BURST_OUTER_RADIUS = 150
 const CELEBRATION_BURST_MS = 900
 const CELEBRATION_BURST_STARS = 8
-/** Where the celebration banner sits: over the Maze square, above the
- * results summary (which keeps its own Stars and Pars). */
+/** Where the celebration banner sits, in the Maze's own coordinates: over
+ * the Maze's lower half, above the results card (which keeps its own
+ * Stars and Pars). It moves with the Maze. */
 const CELEBRATION_TITLE_POINT = { x: STAGE_WIDTH / 2, y: 430 }
 const CELEBRATION_BODY_POINT = { x: STAGE_WIDTH / 2, y: 480 }
+/** Where the fail banner sits, in the Maze's own coordinates: under the
+ * rim, where no results card is drawn (a failed Attempt shows no card). */
+const FAIL_POINT = { x: STAGE_WIDTH / 2, y: 640 }
 
-/** The HUD's back button (spec: "HUD — Solve Time, back button"), in
- * stage units. Top-left corner: outside the rim, so it can never be
- * mistaken for play-area input; the hit rect is generous for a thumb. */
-const BACK_RECT = { x: 0, y: 0, width: 150, height: 64 }
-/** The HUD's Hint button with its remaining count (spec: "HUD — Hint
- * button with remaining count"). In the HUD band between the back
- * button and the Solve Time read-out, outside the rim. */
-const HINT_RECT = { x: 170, y: 16, width: 150, height: 64 }
-/** The results summary's three buttons (spec: "Results — Next, Replay
- * and Gallery"), one row under the summary text. Next sits first: the
- * common path after a solve. Gallery hides while no next Maze exists. */
-const NEXT_RECT = { x: 40, y: 726, width: 150, height: 64 }
-const REPLAY_RECT = { x: 206, y: 726, width: 150, height: 64 }
-const GALLERY_RECT = { x: 372, y: 726, width: 150, height: 64 }
-/** The first-use Hint dialog (spec: "asks for confirmation the first
- * time it is used, explaining the cost"): a modal panel over the Maze
- * with two buttons. Nothing behind it takes input while it is open. */
-const DIALOG_RECT = { x: STAGE_WIDTH / 2 - 210, y: 360, width: 420, height: 260 }
-const DIALOG_CONFIRM_RECT = { x: STAGE_WIDTH / 2 - 180, y: 540, width: 170, height: 64 }
-const DIALOG_CANCEL_RECT = { x: STAGE_WIDTH / 2 + 10, y: 540, width: 170, height: 64 }
+/** The first-use Hint dialog's copy (spec: "asks for confirmation the
+ * first time it is used, explaining the cost"). The panel is sized from
+ * it as it really renders, so it can say what it needs to. */
+const HINT_DIALOG_TITLE = 'Use a Hint?'
+const HINT_DIALOG_BODY =
+  'A Hint shows the next Gate to pass and which way to turn.\n\nEach costs a Star (three per Attempt, never below one).'
+
+/**
+ * How often the scene makes sure Phaser's pointer mapping still matches
+ * the canvas, in ms (see the scene's `keepPointerMappingTrue`).
+ */
+const POINTER_BOUNDS_REFRESH_MS = 100
+
+/** How a button is drawn: an outline, or filled — the one primary action
+ * on screen. */
+type ButtonLook = 'outline' | 'primary'
+
 /**
  * The game scene: draws the open Attempt's Maze (arc walls with Gates, Paddles,
  * fixed Pockets, Traps, Home and the Spout) and the Ball, reflecting the
  * Session's snapshot. It holds no rules: it forwards pointer events to the
- * Session in stage coordinates and redraws from the snapshot every frame;
- * the gallery's screens and the results' navigation are the app's — this
- * scene only calls it (back → Gallery, Next → the following Maze).
+ * Session in the Maze's own coordinates and redraws from the snapshot every
+ * frame; the gallery's screens and the results' navigation are the app's —
+ * this scene only calls it (back → Gallery, Next → the following Maze).
+ *
+ * The Maze is drawn lower than its coordinates say (ADR 0013): everything
+ * in the Maze's coordinates goes in `#mazeLayer`, which carries the offset,
+ * and every Maze gesture is mapped back through `inMaze`. The layout —
+ * where the Maze sits, and every rectangle the player taps around it — is
+ * `./layout`, headless-tested; the scene only draws from it.
  */
 export class GameScene extends Phaser.Scene {
   readonly #app: RingMazeApp
-  #graphics: Phaser.GameObjects.Graphics | undefined
+  /** The Maze's own drawing, in the Maze's coordinates. */
+  #mazeGraphics: Phaser.GameObjects.Graphics | undefined
+  /** The Maze's layer: its graphics and the texts that belong to the Maze
+   * (the fail banner, the celebration), set {@link MAZE_DRAW_OFFSET_Y}
+   * lower than their coordinates. */
+  #mazeLayer: Phaser.GameObjects.Container | undefined
+  /** The stage's chrome, which does not move with the Maze: the HUD's
+   * button frames and the results card. */
+  #hudGraphics: Phaser.GameObjects.Graphics | undefined
+  /** The first-use Hint dialog's dim and panel, above every text object,
+   * so it covers all of them. */
+  #dialogGraphics: Phaser.GameObjects.Graphics | undefined
   #solveTimeText: Phaser.GameObjects.Text | undefined
   #timerText: Phaser.GameObjects.Text | undefined
   #starPaceText: Phaser.GameObjects.Text | undefined
   #backText: Phaser.GameObjects.Text | undefined
+  #mazeTitleText: Phaser.GameObjects.Text | undefined
   #resultStarsText: Phaser.GameObjects.Text | undefined
   #resultTitleText: Phaser.GameObjects.Text | undefined
   #resultDetailText: Phaser.GameObjects.Text | undefined
@@ -126,6 +183,8 @@ export class GameScene extends Phaser.Scene {
   /** True while the first-use Hint dialog is on screen: it owns every
    * gesture until it is answered. */
   #hintDialogOpen = false
+  /** The open first-use Hint dialog's layout; null while it is closed. */
+  #dialog: HintDialogLayout | null = null
   /** The scene time (ms) the Attempt was seen solving: the Stars
    * animation's start. Null while no solve is on screen. */
   #solvedAtMs: number | null = null
@@ -135,6 +194,9 @@ export class GameScene extends Phaser.Scene {
   /** True between a pointer-down on a HUD button and its pointer-up: the
    * events in between are the button's, not the Maze's. */
   #buttonPointerActive = false
+  /** When the scene last re-read the canvas's place on the page (scene
+   * time, ms). */
+  #boundsReadAtMs = Number.NEGATIVE_INFINITY
   /** The Ball's fading trail and the passed Gates' glow (spec story:
    * "Ball trail, Gate glow"): the buffers and their update rules live in
    * scene-fx, headless-tested; the scene only feeds and draws them.
@@ -176,11 +238,14 @@ export class GameScene extends Phaser.Scene {
     this.#timerText?.setColor(palette.fail)
     this.#starPaceText?.setColor(palette.star)
     this.#backText?.setColor(palette.muted)
+    this.#mazeTitleText?.setColor(palette.muted)
     this.#resultStarsText?.setColor(palette.star)
     this.#resultTitleText?.setColor(accent)
     this.#resultDetailText?.setColor(palette.muted)
     this.#resultBestText?.setColor(accent)
-    this.#nextText?.setColor(palette.muted)
+    // Next is the one filled button, so its label takes the body colour
+    // the filled surface is measured against.
+    this.#nextText?.setColor(palette.text)
     this.#replayText?.setColor(palette.muted)
     this.#galleryText?.setColor(palette.muted)
     this.#failText?.setColor(palette.fail)
@@ -194,92 +259,78 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.#graphics = this.add.graphics()
+    // Three drawing layers, in display-list order. The Maze's layer draws
+    // in the Maze's own coordinates, inside a container that sets it
+    // MAZE_DRAW_OFFSET_Y lower: what belongs to the Maze moves with it,
+    // the fail banner and the celebration included. The stage's chrome —
+    // the HUD's button frames, the results card — does not move. The
+    // first-use Hint dialog's panel is a layer of its own, created after
+    // every other text so its dim covers all of them.
+    this.#mazeGraphics = this.add.graphics()
+    this.#mazeLayer = this.add.container(0, MAZE_DRAW_OFFSET_Y, [this.#mazeGraphics])
+    this.#hudGraphics = this.add.graphics()
     const palette = this.#palette
-    const textStyle = { fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: palette.muted }
-    this.#solveTimeText = this.add
-      .text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: this.#accent(this.#openTier()) })
-      .setOrigin(1, 0)
-    this.#timerText = this.add
-      .text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: palette.fail })
-      .setOrigin(1, 0)
-    this.#starPaceText = this.add
-      .text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: palette.star })
-      .setOrigin(1, 0)
-    this.#backText = this.add.text(BACK_RECT.x + 16, BACK_RECT.y + 14, '← Back', textStyle)
-    this.#resultStarsText = this.add
-      .text(STAGE_WIDTH / 2, 548, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '56px',
-        color: palette.star,
-      })
-      .setOrigin(0.5)
-    this.#resultTitleText = this.add
-      .text(STAGE_WIDTH / 2, 620, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '48px',
-        color: this.#accent(this.#openTier()),
-      })
-      .setOrigin(0.5)
-    this.#resultDetailText = this.add
-      .text(STAGE_WIDTH / 2, 676, '', textStyle)
-      .setOrigin(0.5)
-    this.#resultBestText = this.add
-      .text(STAGE_WIDTH / 2, 706, '', { ...textStyle, color: this.#accent(this.#openTier()) })
-      .setOrigin(0.5)
-    this.#replayText = this.add
-      .text(REPLAY_RECT.x + REPLAY_RECT.width / 2, REPLAY_RECT.y + 14, 'Replay', textStyle)
-      .setOrigin(0.5, 0)
-    this.#nextText = this.add
-      .text(NEXT_RECT.x + NEXT_RECT.width / 2, NEXT_RECT.y + 14, 'Next', textStyle)
-      .setOrigin(0.5, 0)
-    this.#galleryText = this.add
-      .text(GALLERY_RECT.x + GALLERY_RECT.width / 2, GALLERY_RECT.y + 14, 'Gallery', textStyle)
-      .setOrigin(0.5, 0)
-    this.#failText = this.add
-      .text(STAGE_WIDTH / 2, 640, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '44px',
-        color: palette.fail,
-      })
-      .setOrigin(0.5)
-    this.#celebrationTitleText = this.add
-      .text(CELEBRATION_TITLE_POINT.x, CELEBRATION_TITLE_POINT.y, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '56px',
-        color: palette.star,
-      })
-      .setOrigin(0.5)
-    this.#celebrationBodyText = this.add
-      .text(CELEBRATION_BODY_POINT.x, CELEBRATION_BODY_POINT.y, '', textStyle)
-      .setOrigin(0.5)
-    this.#hintText = this.add.text(HINT_RECT.x + 16, HINT_RECT.y + 14, '', textStyle)
-    this.#dialogTitleText = this.add
-      .text(STAGE_WIDTH / 2, DIALOG_RECT.y + 30, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '34px',
-        color: this.#accent(this.#openTier()),
-      })
-      .setOrigin(0.5, 0)
-    this.#dialogBodyText = this.add
-      .text(STAGE_WIDTH / 2, DIALOG_RECT.y + 90, '', {
-        ...textStyle,
-        align: 'center',
-        wordWrap: { width: DIALOG_RECT.width - 60 },
-      })
-      .setOrigin(0.5, 0)
-    this.#dialogConfirmText = this.add.text(
-      DIALOG_CONFIRM_RECT.x + 26,
-      DIALOG_CONFIRM_RECT.y + 14,
-      'Use Hint',
-      textStyle,
+    const fontFamily = 'system-ui, sans-serif'
+    const textStyle: TextStyle = { fontFamily, fontSize: '28px', color: palette.muted }
+    const text = (x: number, y: number, content: string, style: TextStyle, origin: [number, number] = [0, 0]): Phaser.GameObjects.Text =>
+      this.add.text(x, y, content, style).setOrigin(origin[0], origin[1])
+    /** A button's label, centred in the frame drawn inside its hit area. */
+    const buttonLabel = (hit: StageRect, content: string, style: TextStyle = textStyle): Phaser.GameObjects.Text => {
+      const centre = centreOf(frameOf(hit))
+      return text(centre.x, centre.y, content, style, [0.5, 0.5])
+    }
+    /** A results row, centred, its top at `top`. */
+    const row = (top: number, style: TextStyle): Phaser.GameObjects.Text => text(STAGE_WIDTH / 2, top, '', style, [0.5, 0])
+
+    const accent = this.#accent(this.#openTier())
+    // The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
+    // countdown"), top-right.
+    this.#solveTimeText = text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: accent }, [1, 0])
+    this.#starPaceText = text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: palette.star }, [1, 0])
+    this.#timerText = text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: palette.fail }, [1, 0])
+    this.#backText = buttonLabel(HUD.back, '← Back')
+    this.#hintText = buttonLabel(HUD.hint, '')
+    // The open Maze's name, under the HUD: which Maze this is, without
+    // going back to the Gallery to look.
+    this.#mazeTitleText = text(MAZE_TITLE_POINT.x, MAZE_TITLE_POINT.y, '', {
+      ...textStyle,
+      fontSize: `${MAZE_TITLE_FONT_SIZE}px`,
+    })
+
+    // The results, a row each (spec: "Results — animated Stars, Solve
+    // Time and Rotation against Pars, Hints used, best markers").
+    this.#resultStarsText = row(RESULT_ROWS.stars, { fontFamily, fontSize: `${RESULT_TEXT.stars}px`, color: palette.star })
+    this.#resultTitleText = row(RESULT_ROWS.title, {
+      fontFamily,
+      fontSize: `${RESULT_TEXT.title}px`,
+      fontStyle: 'bold',
+      color: accent,
+    })
+    this.#resultDetailText = row(RESULT_ROWS.detail, { ...textStyle, fontSize: `${RESULT_TEXT.detail}px` })
+    this.#resultBestText = row(RESULT_ROWS.best, { ...textStyle, fontSize: `${RESULT_TEXT.best}px`, color: accent })
+    this.#nextText = buttonLabel(RESULTS.next, 'Next', { ...textStyle, fontStyle: 'bold', color: palette.text })
+    this.#replayText = buttonLabel(RESULTS.replay, 'Replay')
+    this.#galleryText = buttonLabel(RESULTS.gallery, 'Gallery')
+
+    // What belongs to the Maze: the fail banner and the celebration, in
+    // the Maze's coordinates, moving with it.
+    this.#failText = text(FAIL_POINT.x, FAIL_POINT.y, '', { fontFamily, fontSize: '44px', color: palette.fail }, [0.5, 0.5])
+    this.#celebrationTitleText = text(
+      CELEBRATION_TITLE_POINT.x,
+      CELEBRATION_TITLE_POINT.y,
+      '',
+      { fontFamily, fontSize: '56px', color: palette.star },
+      [0.5, 0.5],
     )
-    this.#dialogCancelText = this.add.text(
-      DIALOG_CANCEL_RECT.x + 30,
-      DIALOG_CANCEL_RECT.y + 14,
-      'Not now',
-      textStyle,
-    )
+    this.#celebrationBodyText = text(CELEBRATION_BODY_POINT.x, CELEBRATION_BODY_POINT.y, '', textStyle, [0.5, 0.5])
+    this.#mazeLayer.add([this.#failText, this.#celebrationTitleText, this.#celebrationBodyText])
+
+    // The first-use Hint dialog's panel and its texts; placed when it opens.
+    this.#dialogGraphics = this.add.graphics()
+    this.#dialogTitleText = text(0, 0, '', { fontFamily, fontSize: '34px', color: accent }, [0.5, 0])
+    this.#dialogBodyText = text(0, 0, '', { ...textStyle, align: 'center', wordWrap: { width: HINT_DIALOG_WIDTH - 2 * HINT_DIALOG_PADDING } }, [0.5, 0])
+    this.#dialogConfirmText = text(0, 0, 'Use Hint', textStyle, [0.5, 0.5])
+    this.#dialogCancelText = text(0, 0, 'Not now', textStyle, [0.5, 0.5])
     this.#setDialogVisible(false)
     // The camera background and the text colours: one path, so a theme
     // application that lands after boot restyles the scene too.
@@ -292,23 +343,23 @@ export class GameScene extends Phaser.Scene {
         if (session === null) {
           return
         }
-        const sample = this.#sample(pointer)
+        // The HUD is drawn on the stage, so its hit tests read the stage
+        // point; the Maze's gestures are converted below.
+        const stage = { x: pointer.x, y: pointer.y }
         if (this.#hintDialogOpen) {
           // The dialog owns every gesture while it is open: nothing
           // behind it turns a Ring or releases the Ball.
-          const dialogButton = this.#dialogButtonAt(sample.x, sample.y)
+          const dialogButton = this.#dialogButtonAt(stage)
           if (dialogButton === 'confirm-hint') {
-            this.#hintDialogOpen = false
-            this.#setDialogVisible(false)
+            this.#closeHintDialog()
             session.confirmHintCost()
             session.useHint()
           } else if (dialogButton === 'cancel-hint') {
-            this.#hintDialogOpen = false
-            this.#setDialogVisible(false)
+            this.#closeHintDialog()
           }
           return
         }
-        const button = this.#buttonAt(sample.x, sample.y)
+        const button = this.#buttonAt(stage)
         if (button !== null) {
           // The HUD button owns this gesture: navigate (or replay) on the
           // press and keep the Maze from reading the drag.
@@ -324,6 +375,7 @@ export class GameScene extends Phaser.Scene {
           }
           return
         }
+        const sample = this.#sample(pointer)
         session.pointerDown(sample)
         // The first-run coach watches the same gestures the Session gets
         // (ticket #15): its steps complete through real interaction.
@@ -339,57 +391,72 @@ export class GameScene extends Phaser.Scene {
         this.#app.session!.pointerMove(this.#sample(pointer))
       },
     )
-    this.input.on(
-      Phaser.Input.Events.POINTER_UP,
-      (pointer: Phaser.Input.Pointer) => {
-        const wasButton = this.#buttonPointerActive
-        this.#buttonPointerActive = false
-        const session = this.#app.session
-        if (wasButton || session === null) {
-          return
-        }
-        session.pointerUp(this.#sample(pointer))
-        // The coach classifies the completed gesture alongside the
-        // Session, with the same tap-versus-drag rule.
-        this.#app.coach?.pointerUp(this.#sample(pointer))
-      },
-    )
+    /**
+     * The end of a gesture, wherever the pointer was lifted: over the
+     * canvas (POINTER_UP) or off it (POINTER_UP_OUTSIDE — a mouse released
+     * over the Gallery the Back press just opened, or past the canvas's
+     * edge). Either way a HUD button's gesture is over: a press flag left
+     * set would swallow the next gesture, and the Maze's own gestures must
+     * end too, or a Ring would keep following a mouse that is no longer
+     * held down.
+     */
+    const endGesture = (pointer: Phaser.Input.Pointer): void => {
+      const wasButton = this.#buttonPointerActive
+      this.#buttonPointerActive = false
+      const session = this.#app.session
+      if (wasButton || session === null) {
+        return
+      }
+      const sample = this.#sample(pointer)
+      session.pointerUp(sample)
+      // The coach classifies the completed gesture alongside the
+      // Session, with the same tap-versus-drag rule.
+      this.#app.coach?.pointerUp(sample)
+    }
+    this.input.on(Phaser.Input.Events.POINTER_UP, endGesture)
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, endGesture)
+    // The pointer leaving the canvas altogether ends any button press
+    // just the same: nothing is being pressed on the game any more.
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => {
+      this.#buttonPointerActive = false
+    })
   }
 
-  /** A live button at the point, if any: 'back', 'hint', or one of the results' three. */
-  #buttonAt(x: number, y: number): 'back' | 'hint' | 'next' | 'replay' | 'gallery' | null {
-    const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
-      x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
-    if (inRect(BACK_RECT)) {
+  /** A live button at the stage point, if any: 'back', 'hint', or one of the results' three. */
+  #buttonAt(stage: StagePoint): 'back' | 'hint' | 'next' | 'replay' | 'gallery' | null {
+    if (pointInRect(stage, HUD.back)) {
       return 'back'
     }
-    if (inRect(HINT_RECT)) {
+    if (pointInRect(stage, HUD.hint)) {
       return 'hint'
     }
     const snapshot = this.#app.session?.snapshot
     if (snapshot?.phase !== 'results' || snapshot.result !== 'solved') {
       return null
     }
-    if (inRect(NEXT_RECT) && this.#app.nextIndex() !== null) {
+    if (pointInRect(stage, RESULTS.next) && this.#app.nextIndex() !== null) {
       return 'next'
     }
-    if (inRect(REPLAY_RECT)) {
+    if (pointInRect(stage, RESULTS.replay)) {
       return 'replay'
     }
-    if (inRect(GALLERY_RECT)) {
+    if (pointInRect(stage, RESULTS.gallery)) {
       return 'gallery'
     }
     return null
   }
 
-  /** 'confirm-hint' or 'cancel-hint' when the point sits in the dialog's buttons. */
-  #dialogButtonAt(x: number, y: number): 'confirm-hint' | 'cancel-hint' | null {
-    const inRect = (rect: { x: number; y: number; width: number; height: number }): boolean =>
-      x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
-    if (inRect(DIALOG_CONFIRM_RECT)) {
+  /** 'confirm-hint' or 'cancel-hint' when the stage point sits in the
+   * open dialog's buttons. */
+  #dialogButtonAt(stage: StagePoint): 'confirm-hint' | 'cancel-hint' | null {
+    const layout = this.#dialog
+    if (layout === null) {
+      return null
+    }
+    if (pointInRect(stage, layout.confirm)) {
       return 'confirm-hint'
     }
-    if (inRect(DIALOG_CANCEL_RECT)) {
+    if (pointInRect(stage, layout.cancel)) {
       return 'cancel-hint'
     }
     return null
@@ -408,28 +475,58 @@ export class GameScene extends Phaser.Scene {
       return
     }
     if (snapshot.hintConfirmationNeeded) {
-      this.#hintDialogOpen = true
-      this.#setDialogVisible(true)
+      this.#openHintDialog(snapshot)
       return
     }
     session.useHint()
   }
 
-  /** The dialog's texts and the dim panel behind them. */
+  /**
+   * Open the first-use Hint dialog over the drawn Maze: its texts are set
+   * first, then the panel is laid out from the heights they really
+   * render at — so the body can never run over the buttons, nor the
+   * buttons out of the panel, whatever the device's font.
+   */
+  #openHintDialog(snapshot: SessionSnapshot): void {
+    const title = this.#dialogTitleText
+    const body = this.#dialogBodyText
+    if (title === undefined || body === undefined) {
+      return
+    }
+    this.#hintDialogOpen = true
+    title.setText(HINT_DIALOG_TITLE)
+    body.setText(HINT_DIALOG_BODY)
+    const layout = hintDialogLayout({ titleHeight: title.height, bodyHeight: body.height }, onStage(snapshot.maze.centre))
+    this.#dialog = layout
+    title.setPosition(layout.title.x, layout.title.y)
+    body.setPosition(layout.body.x, layout.body.y)
+    this.#placeDialogButton(this.#dialogConfirmText, layout.confirm)
+    this.#placeDialogButton(this.#dialogCancelText, layout.cancel)
+    this.#setDialogVisible(true)
+  }
+
+  #closeHintDialog(): void {
+    this.#hintDialogOpen = false
+    this.#dialog = null
+    this.#setDialogVisible(false)
+  }
+
+  /** A dialog button's label, centred in the frame drawn inside its hit area. */
+  #placeDialogButton(label: Phaser.GameObjects.Text | undefined, hit: StageRect): void {
+    const centre = centreOf(frameOf(hit))
+    label?.setPosition(centre.x, centre.y)
+  }
+
+  /** The dialog's four texts. */
   #setDialogVisible(visible: boolean): void {
     this.#dialogTitleText?.setVisible(visible)
     this.#dialogBodyText?.setVisible(visible)
     this.#dialogConfirmText?.setVisible(visible)
     this.#dialogCancelText?.setVisible(visible)
-    if (visible) {
-      this.#dialogTitleText?.setText('Use a Hint?')
-      this.#dialogBodyText?.setText(
-        'A Hint reveals the next Gate to pass — the Gate, its Ring and the way to turn.\n\nEach Hint costs one Star (three Hints per Attempt, never below one Star).',
-      )
-    }
   }
 
   override update(time: number, deltaMs: number): void {
+    this.#keepPointerMappingTrue(time)
     const session = this.#app.session
     if (session !== this.#drawnSession) {
       // A fresh Attempt (opened, Next-ed or replayed): its solve, if any,
@@ -438,13 +535,15 @@ export class GameScene extends Phaser.Scene {
       this.#solvedAtMs = null
       this.#trail.clear()
       this.#gateGlow.clear()
+      // Its name goes under the HUD; none at the Gallery.
+      this.#mazeTitleText?.setText(this.#app.openLabel ?? '')
     }
     if (session === null) {
       // The Gallery is showing (the DOM screen covers the canvas): no
       // Ball exists, so the rolling loop (already running, say, from an
       // Attempt abandoned mid-roll) has to stop.
       this.#sound.updateBall(null)
-      this.#graphics?.clear()
+      this.#clearLayers()
       return
     }
     session.tick(deltaMs)
@@ -482,57 +581,102 @@ export class GameScene extends Phaser.Scene {
     // An Attempt that ended under an open dialog takes the dialog with
     // it: there is no Hint left to confirm.
     if (snapshot.phase === 'results' && this.#hintDialogOpen) {
-      this.#hintDialogOpen = false
-      this.#setDialogVisible(false)
+      this.#closeHintDialog()
     }
     this.#draw(snapshot, time)
   }
 
-  /** Phaser input coordinates are already stage coordinates (game size). */
+  /**
+   * Keep Phaser's pointer mapping true to where the canvas really is.
+   * Phaser caches the canvas's place on the page and the scale to map a
+   * page point onto the stage, and only redoes both on a window resize
+   * and when its half-secondly check finds the parent box changed size.
+   * A canvas moved or resized any other way — a transition the page or a
+   * browser extension animates, which Phaser measures before it has
+   * run — takes every gesture where the canvas was, until the game itself
+   * notices. This notices: the place is re-read this often, and a canvas
+   * that is no longer the size Phaser last made it is made again, which
+   * recomputes the scale with it.
+   */
+  #keepPointerMappingTrue(time: number): void {
+    if (time - this.#boundsReadAtMs < POINTER_BOUNDS_REFRESH_MS) {
+      return
+    }
+    this.#boundsReadAtMs = time
+    const canvas = this.scale.canvas
+    if (canvas === null) {
+      return
+    }
+    const rect = canvas.getBoundingClientRect()
+    const bounds = this.scale.canvasBounds
+    if (rect.width !== bounds.width || rect.height !== bounds.height) {
+      this.scale.refresh()
+    } else {
+      this.scale.updateBounds()
+    }
+  }
+
+  /**
+   * A pointer as the Session, the coach and the Maze's hit tests expect
+   * it: in the Maze's own coordinates. Phaser's input coordinates are
+   * stage coordinates, and the Maze is drawn {@link MAZE_DRAW_OFFSET_Y}
+   * lower than its own coordinates, so a Maze gesture arrives shifted
+   * back by as much.
+   */
   #sample(pointer: Phaser.Input.Pointer): { x: number; y: number; timestampMs: number } {
     const event = pointer.event as PointerEvent | undefined
-    return { x: pointer.x, y: pointer.y, timestampMs: event?.timeStamp ?? 0 }
+    const mazePoint = inMaze(pointer)
+    return { x: mazePoint.x, y: mazePoint.y, timestampMs: event?.timeStamp ?? 0 }
+  }
+
+  #clearLayers(): void {
+    this.#mazeGraphics?.clear()
+    this.#hudGraphics?.clear()
+    this.#dialogGraphics?.clear()
   }
 
   #draw(snapshot: SessionSnapshot, timeMs: number): void {
-    const g = this.#graphics
-    if (g === undefined) {
+    const g = this.#mazeGraphics
+    if (g === undefined || this.#hudGraphics === undefined || this.#dialogGraphics === undefined) {
       return
     }
-    const palette = this.#palette
     const maze = snapshot.maze
-    g.clear()
+    this.#clearLayers()
 
+    // The Maze, in its own coordinates (the layer carries the offset).
     this.#drawHitAreaGuides(maze)
     this.#drawTraps(snapshot)
     this.#drawPockets(maze)
     this.#drawRing(maze, 'outer', snapshot.rings.outer.angle, snapshot.activeRing)
     this.#drawRing(maze, 'inner', snapshot.rings.inner.angle, snapshot.activeRing)
     this.#drawGateGlow(snapshot)
-
     // Home at the centre: the fixed hub post the Ball rests on.
-    g.fillStyle(hexToInt(palette.home), 1)
+    g.fillStyle(hexToInt(this.#palette.home), 1)
     g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius)
-
     this.#drawSpout(snapshot, timeMs)
     this.#drawTrail(snapshot)
     this.#drawBall(snapshot)
+
+    // The stage's chrome around it, then what overlays the Maze.
     this.#drawHud(snapshot, timeMs)
     this.#drawHintReveal(snapshot)
     this.#drawCelebration(snapshot, timeMs)
   }
 
   /**
-   * Minimal HUD and results (spec: "HUD — Solve Time, live star-pace,
+   * The HUD and the results (spec: "HUD — Solve Time, live star-pace,
    * back button", "Results — animated Stars, Solve Time and Rotation
    * against Pars, Hints used, best markers, Replay"), read from the
    * snapshot, no rules here. The fail animation is the red pulse; the
    * restart itself is the Session's, one simulated second after the Trap.
    */
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
-    this.#drawButton(this.#backText, BACK_RECT)
+    const hud = this.#hudGraphics
+    if (hud === undefined) {
+      return
+    }
+    this.#drawButton(hud, this.#backText, HUD.back)
     this.#drawHintButton(snapshot)
-    this.#drawHintDialog()
     this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
     // The Timer countdown, only for Mazes whose Maze data hasTimer
     // (snapshot.timerRemainingMs is null otherwise, so the text stays
@@ -565,10 +709,12 @@ export class GameScene extends Phaser.Scene {
     this.#nextText?.setVisible(solved && this.#app.nextIndex() !== null)
     this.#failText?.setVisible(failed)
     if (solved) {
-      this.#drawButton(this.#replayText, REPLAY_RECT)
-      this.#drawButton(this.#galleryText, GALLERY_RECT)
+      this.#drawResultsCard()
+      this.#drawButton(hud, this.#replayText, RESULTS.replay)
+      this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
       if (this.#app.nextIndex() !== null) {
-        this.#drawButton(this.#nextText, NEXT_RECT)
+        // The common path after a solve is the one filled button.
+        this.#drawButton(hud, this.#nextText, RESULTS.next, 'primary')
       }
       // The Stars, revealed one by one (a replay of the reveal resets the
       // animation clock, so a fresh solve always animates from zero).
@@ -581,21 +727,20 @@ export class GameScene extends Phaser.Scene {
         : this.#solvedAtMs === null
           ? 0
           : Math.min(stars, Math.floor((timeMs - this.#solvedAtMs) / STAR_REVEAL_MS) + 1)
-      this.#resultStarsText?.setText(
-        '★'.repeat(shown) + '☆'.repeat(Math.max(0, 3 - shown)),
-      )
+      this.#resultStarsText?.setText('★'.repeat(shown) + '☆'.repeat(Math.max(0, 3 - shown)))
       this.#resultTitleText?.setText('Solved!')
+      // This Attempt against the Maze's Pars, on one line each.
+      const seconds = (snapshot.solveTimeMs / 1000).toFixed(1)
       const degrees = Math.round((snapshot.rotation * 180) / Math.PI)
       const pars = snapshot.pars
-      const parDegrees = pars === null ? '?' : Math.round((pars.rotationPar * 180) / Math.PI)
-      const parSeconds = pars === null ? '?' : (pars.solveTimeParMs / 1000).toFixed(1)
+      const parSeconds = pars === null ? '—' : (pars.solveTimeParMs / 1000).toFixed(1)
+      const parDegrees = pars === null ? '—' : Math.round((pars.rotationPar * 180) / Math.PI)
+      this.#resultDetailText?.setText(`${seconds} s (par ${parSeconds} s) · ${degrees}° (par ${parDegrees}°)`)
+      // Hints used, and the best markers from the snapshot's
+      // never-regressing bests.
       const hintsUsed = HINTS_PER_ATTEMPT - snapshot.hintsRemaining
-      this.#resultDetailText?.setText(
-        `Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} / ${parSeconds} s — Rotation ${degrees}° / ${parDegrees}° — Hints ${hintsUsed}`,
-      )
-      // Best markers, from the snapshot's never-regressing bests.
       const bestTime = snapshot.bestSolveTimeMs === null ? '—' : `${(snapshot.bestSolveTimeMs / 1000).toFixed(1)} s`
-      this.#resultBestText?.setText(`Best ★ ${snapshot.bestStars ?? '—'} · ${bestTime}`)
+      this.#resultBestText?.setText(`${hintsUsed} ${hintsUsed === 1 ? 'Hint' : 'Hints'} · Best ★ ${snapshot.bestStars ?? '—'} · ${bestTime}`)
     }
     if (failed) {
       // The fail animation: a red pulse for the second the Session gives
@@ -605,13 +750,28 @@ export class GameScene extends Phaser.Scene {
       const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * TAU)
       this.#failText?.setText('Swallowed!').setAlpha(pulse)
     }
+    this.#drawHintDialog()
+  }
+
+  /** The results card: a panel of its own under the Maze, so the results
+   * never sit on the rim. */
+  #drawResultsCard(): void {
+    const hud = this.#hudGraphics
+    if (hud === undefined) {
+      return
+    }
+    hud.fillStyle(hexToInt(this.#palette.surface), 1)
+    hud.fillRect(RESULTS_CARD.x, RESULTS_CARD.y, RESULTS_CARD.width, RESULTS_CARD.height)
+    hud.lineStyle(2, hexToInt(this.#palette.border), 1)
+    hud.strokeRect(RESULTS_CARD.x, RESULTS_CARD.y, RESULTS_CARD.width, RESULTS_CARD.height)
   }
 
   /** The completion celebration (spec: "A completion celebration after
    * the thirtieth Maze"): a banner over the Maze and a one-shot ring of
    * stars, drawn only while the snapshot says this Attempt is a solved
    * one on the played set's last Maze. The state is the snapshot's; the
-   * scene owns only the animation, like the Spout's pulse. */
+   * scene owns only the animation, like the Spout's pulse. Drawn in the
+   * Maze's coordinates: it moves with the Maze. */
   #drawCelebration(snapshot: SessionSnapshot, timeMs: number): void {
     const celebrating = snapshot.celebratesCompletion
     this.#celebrationTitleText?.setVisible(celebrating)
@@ -621,7 +781,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.#celebrationTitleText?.setText('Game Complete!')
     this.#celebrationBodyText?.setText(`All ${this.#app.cards().length} Mazes solved`)
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -653,14 +813,24 @@ export class GameScene extends Phaser.Scene {
     g.strokeCircle(centre.x, centre.y, radius)
   }
 
-  /** A thin box around a HUD button's hit rect, plus its label. */
-  #drawButton(label: Phaser.GameObjects.Text | undefined, rect: typeof BACK_RECT): void {
-    const g = this.#graphics
-    if (g === undefined) {
-      return
+  /** A button: the outline of the frame drawn inside its hit area (or a
+   * filled frame for the primary action), plus its label. */
+  #drawButton(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined, hit: StageRect, look: ButtonLook = 'outline'): void {
+    const frame = frameOf(hit)
+    const accent = hexToInt(this.#accent(this.#openTier()))
+    if (look === 'primary') {
+      // A wash of the accent, so the one primary action reads as filled
+      // against the card's own surface in either theme (the surface alone
+      // is the card's colour — no fill at all — and the thicker outline
+      // alone was too quiet at this size).
+      g.fillStyle(accent, 0.18)
+      g.fillRect(frame.x, frame.y, frame.width, frame.height)
+      g.lineStyle(3, accent, 0.95)
+      g.strokeRect(frame.x + 1.5, frame.y + 1.5, frame.width - 3, frame.height - 3)
+    } else {
+      g.lineStyle(2, accent, 0.7)
+      g.strokeRect(frame.x, frame.y, frame.width, frame.height)
     }
-    g.lineStyle(2, hexToInt(this.#accent(this.#openTier())), 0.7)
-    g.strokeRect(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
     label?.setAlpha(1)
   }
 
@@ -678,25 +848,29 @@ export class GameScene extends Phaser.Scene {
     const disabled = snapshot.hintsRemaining <= 0
     this.#hintText?.setText(`Hint ${snapshot.hintsRemaining}`)
     this.#hintText?.setAlpha(disabled ? 0.4 : 1)
-    if (!disabled) {
-      this.#drawButton(this.#hintText, HINT_RECT)
+    if (!disabled && this.#hudGraphics !== undefined) {
+      this.#drawButton(this.#hudGraphics, this.#hintText, HUD.hint)
     }
   }
 
-  /** The first-use Hint dialog: a dim backdrop, a panel, two buttons. */
+  /** The first-use Hint dialog: a dim backdrop, the panel laid out from
+   * its text, two buttons. Its layer is above every text, so the dim
+   * covers the HUD too: nothing behind the dialog looks pressable. */
   #drawHintDialog(): void {
-    const g = this.#graphics
-    if (g === undefined || !this.#hintDialogOpen) {
+    const g = this.#dialogGraphics
+    const layout = this.#dialog
+    if (g === undefined || layout === null || !this.#hintDialogOpen) {
       return
     }
+    const { panel } = layout
     g.fillStyle(0x000000, 0.55)
     g.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT)
     g.fillStyle(hexToInt(this.#palette.bg), 1)
-    g.fillRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
+    g.fillRect(panel.x, panel.y, panel.width, panel.height)
     g.lineStyle(2, hexToInt(this.#accent(this.#openTier())), 0.9)
-    g.strokeRect(DIALOG_RECT.x, DIALOG_RECT.y, DIALOG_RECT.width, DIALOG_RECT.height)
-    this.#drawButton(this.#dialogConfirmText, DIALOG_CONFIRM_RECT)
-    this.#drawButton(this.#dialogCancelText, DIALOG_CANCEL_RECT)
+    g.strokeRect(panel.x, panel.y, panel.width, panel.height)
+    this.#drawButton(g, this.#dialogConfirmText, layout.confirm)
+    this.#drawButton(g, this.#dialogCancelText, layout.cancel)
   }
 
   /**
@@ -709,7 +883,7 @@ export class GameScene extends Phaser.Scene {
    * the snapshot alone; no rules here.
    */
   #drawHintReveal(snapshot: SessionSnapshot): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     const hint = snapshot.hint
     if (g === undefined || hint === null) {
       return
@@ -773,7 +947,7 @@ export class GameScene extends Phaser.Scene {
     angle: number,
     direction: HintReveal['turnDirection'],
   ): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -805,6 +979,7 @@ export class GameScene extends Phaser.Scene {
    * the theme the scene draws with and its reduced-motion flag. */
   uiDebugState(): RingMazeDebugUiState {
     const snapshot = this.#app.session?.snapshot
+    const layout = this.#dialog
     return {
       hintButton: {
         label: this.#hintText?.text ?? '',
@@ -815,7 +990,12 @@ export class GameScene extends Phaser.Scene {
         visible: this.#hintDialogOpen,
         confirmLabel: this.#dialogConfirmText?.text ?? '',
         cancelLabel: this.#dialogCancelText?.text ?? '',
+        panel: layout === null ? null : { top: layout.panel.y, bottom: layout.panel.y + layout.panel.height },
+        bodyBottom: layout === null ? null : layout.body.y + (this.#dialogBodyText?.height ?? 0),
+        confirm: layout === null ? null : layout.confirm,
+        cancel: layout === null ? null : layout.cancel,
       },
+      mazeTitle: this.#mazeTitleText?.text ?? '',
       theme: this.#palette.name,
       accent: this.#accent(this.#openTier()),
       reducedMotion: this.#controller.reducedMotion,
@@ -831,7 +1011,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Pockets are fixed: two radial lips at absolute angles, outside any Ring. */
   #drawPockets(maze: MazeModel): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -849,9 +1029,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Traps are annular sectors fixed to a Ring: they turn with it. */
+  /** Traps are annular sectors fixed to a Ring: they turn with it. The
+   * one hazard on the board is drawn clearly — a half-strength fill and
+   * a bold mid-line — so it never reads as floor. */
   #drawTraps(snapshot: SessionSnapshot): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -861,13 +1043,13 @@ export class GameScene extends Phaser.Scene {
       for (const trap of maze[ring].traps) {
         const start = trap.angle - trap.halfAngle + ringAngle
         const end = trap.angle + trap.halfAngle + ringAngle
-        g.fillStyle(hexToInt(this.#palette.trap), 0.35)
+        g.fillStyle(hexToInt(this.#palette.trap), 0.5)
         g.beginPath()
         g.arc(maze.centre.x, maze.centre.y, trap.outerRadius, start, end)
         g.arc(maze.centre.x, maze.centre.y, trap.innerRadius, end, start, true)
         g.closePath()
         g.fillPath()
-        g.lineStyle(2, hexToInt(this.#palette.trap), 0.9)
+        g.lineStyle(3, hexToInt(this.#palette.trap), 0.9)
         g.beginPath()
         g.arc(maze.centre.x, maze.centre.y, (trap.innerRadius + trap.outerRadius) / 2, start, end)
         g.strokePath()
@@ -880,7 +1062,7 @@ export class GameScene extends Phaser.Scene {
    * strength; each fades toward nothing over its life. Reduced motion
    * has already emptied the buffer, so it draws nothing there. */
   #drawTrail(snapshot: SessionSnapshot): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -894,7 +1076,7 @@ export class GameScene extends Phaser.Scene {
   /** The passed Gates' brief glow (spec story 64), over their arcs, in
    * the open Maze's Tier accent (the scene's own accent, ADR 0011). */
   #drawGateGlow(snapshot: SessionSnapshot): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -927,15 +1109,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** The Ball, coloured by its state, drawn last so it sits on top. */
+  /** The Ball, coloured by its state, drawn last so it sits on top — over
+   * a soft halo: on a phone the Ball is 8–9 CSS px across, and the halo
+   * is what the eye follows. */
   #drawBall(snapshot: SessionSnapshot): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
     const ball = snapshot.ball
     const palette = this.#palette
     const color = ball.state === 'home' ? hexToInt(palette.home) : ball.state === 'trapped' ? hexToInt(palette.trap) : hexToInt(palette.ball)
+    g.fillStyle(color, ball.state === 'trapped' ? 0.12 : 0.22)
+    g.fillCircle(ball.x, ball.y, ball.radius + 6)
     g.fillStyle(color, ball.state === 'trapped' ? 0.4 : 1)
     g.fillCircle(ball.x, ball.y, ball.radius)
     g.lineStyle(1.5, hexToInt(palette.ballStroke), 0.9)
@@ -944,7 +1130,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Faint circles marking the hit-area thresholds in stage units. */
   #drawHitAreaGuides(maze: MazeModel): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -958,7 +1144,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   #drawRing(maze: MazeModel, ring: RingId, angle: number, activeRing: RingId | null): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
@@ -985,7 +1171,7 @@ export class GameScene extends Phaser.Scene {
     lineWidth: number,
     color: number,
   ): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined || wall.gates.length === 0) {
       return
     }
@@ -1018,7 +1204,7 @@ export class GameScene extends Phaser.Scene {
    * readiness still reads (bright, ringed), it just does not breathe.
    */
   #drawSpout(snapshot: SessionSnapshot, timeMs: number): void {
-    const g = this.#graphics
+    const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }

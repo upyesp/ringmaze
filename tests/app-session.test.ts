@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
 import { RingMazeApp } from '../src/session/app'
+import { mazeLabel, tierSections } from '../src/session/gallery'
 import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
 import { progressionFixture } from './helpers/progression'
 
@@ -219,5 +220,25 @@ describe('the open Maze\u2019s Tier', () => {
     const { app: fresh } = app(starsThrough(fixture, 10), fixture)
     fresh.openMaze(10)
     expect(fresh.openTier).toBe('traps')
+  })
+})
+
+describe('the open Maze’s name', () => {
+  it('is what its Gallery card is labelled: the Tier’s label and the Maze’s number in it', () => {
+    const { app: fresh } = app()
+    expect(fresh.openLabel).toBeNull()
+    fresh.openMaze(0)
+    expect(fresh.openLabel).toBe('Warm-Up 1')
+    const firstCard = tierSections(fresh.cards()).flatMap((section) => section.cards)[0]!
+    expect(mazeLabel(firstCard.curated.tier, firstCard.curated.number)).toBe('Warm-Up 1')
+  })
+
+  it('follows the open Maze across a Tier boundary, and clears at the Gallery', () => {
+    const fixture = progressionFixture()
+    const { app: fresh } = app(starsThrough(fixture, 10), fixture)
+    fresh.openMaze(10)
+    expect(fresh.openLabel).toBe('Traps 1')
+    fresh.toGallery()
+    expect(fresh.openLabel).toBeNull()
   })
 })

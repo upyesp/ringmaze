@@ -1,0 +1,254 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { createHandmadeMaze } from '../src/content/maze'
+import { SPOUT_HIT_RADIUS } from '../src/session/game-session'
+import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
+import {
+  BUTTON_FRAME_HEIGHT,
+  BUTTON_HIT_HEIGHT,
+  HUD,
+  MAZE_DRAW_OFFSET_Y,
+  RESULTS,
+  RESULTS_CARD,
+  RESULT_ROWS,
+  RESULT_TEXT,
+  centreOf,
+  circleMeetsRect,
+  frameOf,
+  hintDialogLayout,
+  inMaze,
+  onStage,
+  pointInRect,
+  rectsOverlap,
+  type StageRect,
+} from '../src/presentation/layout'
+
+/**
+ * The game screen's layout invariants, headlessly (the scene draws from
+ * the same values). What a player feels is pinned here: the Maze sits
+ * where a thumb reaches it, nothing tappable overlaps anything else
+ * tappable, every target clears the phone minimum, and the results and
+ * the Hint dialog fit what they show.
+ */
+const maze = createHandmadeMaze()
+const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+
+/** Every tappable rectangle on the game screen. */
+const EVERY_BUTTON: readonly StageRect[] = [HUD.back, HUD.hint, RESULTS.next, RESULTS.replay, RESULTS.gallery]
+
+/** A text row is never taller than this multiple of its font size (the
+ * tallest common system-ui line boxes come in under 1.25). */
+const MAX_LINE_BOX = 1.3
+
+describe('where the Maze sits on the game screen', () => {
+  it('is drawn in the middle band of the stage, not in its top third', () => {
+    const centreY = onStage(maze.centre).y
+    expect(centreY / STAGE_HEIGHT).toBeGreaterThan(0.4)
+    expect(centreY / STAGE_HEIGHT).toBeLessThan(0.5)
+  })
+
+  it('leaves the Maze whole: the Spout target under the HUD, the Paddle tips above the stage bottom', () => {
+    expect(onStage(maze.spout).y - SPOUT_HIT_RADIUS).toBeGreaterThan(HUD.hint.y + HUD.hint.height)
+    const paddleTips = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
+    expect(onStage(maze.centre).y + paddleTips).toBeLessThan(STAGE_HEIGHT)
+  })
+
+  it('converts between Maze and stage coordinates by exactly the draw offset', () => {
+    for (const point of [maze.centre, maze.spout, { x: 0, y: 0 }, { x: 562.5, y: 1000 }]) {
+      expect(onStage(point).y - point.y).toBe(MAZE_DRAW_OFFSET_Y)
+      expect(onStage(point).x).toBe(point.x)
+      expect(inMaze(onStage(point))).toEqual(point)
+    }
+  })
+})
+
+describe('the tappable rectangles', () => {
+  it('no HUD button overlaps the Spout\'s tap target', () => {
+    for (const rect of [HUD.back, HUD.hint]) {
+      expect(circleMeetsRect(onStage(maze.spout), SPOUT_HIT_RADIUS, rect), JSON.stringify(rect)).toBe(false)
+    }
+  })
+
+  it('the tap that used to land on Hint — just above the Spout\'s centre — now belongs to the Spout alone', () => {
+    // 24 units above the Spout's centre: inside the Spout's generous
+    // target, and in the old layout inside Hint's hit area, where after
+    // the first-run confirmation it silently spent a Hint.
+    const misAim = { x: maze.spout.x, y: onStage(maze.spout).y - 24 }
+    expect(Math.hypot(misAim.x - onStage(maze.spout).x, misAim.y - onStage(maze.spout).y)).toBeLessThanOrEqual(SPOUT_HIT_RADIUS)
+    for (const rect of EVERY_BUTTON) {
+      expect(pointInRect(misAim, rect), JSON.stringify(rect)).toBe(false)
+    }
+  })
+
+  it('every button is a tall hit area with a shorter frame centred inside it', () => {
+    for (const hit of EVERY_BUTTON) {
+      expect(hit.height, JSON.stringify(hit)).toBe(BUTTON_HIT_HEIGHT)
+      const frame = frameOf(hit)
+      expect(frame.height).toBe(BUTTON_FRAME_HEIGHT)
+      expect(frame.y).toBeGreaterThan(hit.y)
+      expect(frame.y + frame.height).toBeLessThan(hit.y + hit.height)
+      expect(frame.x).toBeGreaterThan(hit.x)
+      expect(frame.x + frame.width).toBeLessThan(hit.x + hit.width)
+      const centre = centreOf(frame)
+      expect(pointInRect(centre, hit), 'the label can sit at the frame\'s centre').toBe(true)
+    }
+  })
+
+  it('the results buttons sit side by side inside the card', () => {
+    const buttons = [RESULTS.next, RESULTS.replay, RESULTS.gallery]
+    for (let i = 0; i < buttons.length; i++) {
+      expect(rectsOverlap(buttons[i]!, RESULTS_CARD)).toBe(true)
+      expect(buttons[i]!.x).toBeGreaterThanOrEqual(RESULTS_CARD.x)
+      expect(buttons[i]!.x + buttons[i]!.width).toBeLessThanOrEqual(RESULTS_CARD.x + RESULTS_CARD.width)
+      for (let j = i + 1; j < buttons.length; j++) {
+        expect(rectsOverlap(buttons[i]!, buttons[j]!)).toBe(false)
+      }
+    }
+  })
+})
+
+describe('the results', () => {
+  it('are a card clear of the Maze, inside the stage', () => {
+    const paddleTips = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
+    expect(RESULTS_CARD.y).toBeGreaterThan(onStage(maze.centre).y + paddleTips)
+    expect(RESULTS_CARD.y).toBeGreaterThanOrEqual(0)
+    expect(RESULTS_CARD.x).toBeGreaterThanOrEqual(0)
+    expect(RESULTS_CARD.y + RESULTS_CARD.height).toBeLessThanOrEqual(STAGE_HEIGHT)
+    expect(RESULTS_CARD.x + RESULTS_CARD.width).toBeLessThanOrEqual(STAGE_WIDTH)
+  })
+
+  it('give every row its own line: no row runs into the next, nor into the buttons', () => {
+    // Each row's bottom at its tallest plausible line box, against the
+    // next row's top — the overlap the old results had (stars on the rim,
+    // the detail and best lines on each other, both on the buttons).
+    const rows: { name: keyof typeof RESULT_ROWS; bottom: number }[] = [
+      { name: 'stars', bottom: RESULT_ROWS.stars + RESULT_TEXT.stars * MAX_LINE_BOX },
+      { name: 'title', bottom: RESULT_ROWS.title + RESULT_TEXT.title * MAX_LINE_BOX },
+      { name: 'detail', bottom: RESULT_ROWS.detail + RESULT_TEXT.detail * MAX_LINE_BOX },
+      { name: 'best', bottom: RESULT_ROWS.best + RESULT_TEXT.best * MAX_LINE_BOX },
+    ]
+    for (let i = 0; i < rows.length - 1; i++) {
+      expect(rows[i]!.bottom, `${rows[i]!.name} over ${rows[i + 1]!.name}`).toBeLessThanOrEqual(RESULT_ROWS[rows[i + 1]!.name])
+    }
+    expect(rows[rows.length - 1]!.bottom).toBeLessThanOrEqual(RESULTS.next.y)
+    // And inside the card, top and bottom.
+    expect(RESULT_ROWS.stars).toBeGreaterThan(RESULTS_CARD.y)
+    expect(RESULTS.next.y + RESULTS.next.height).toBeLessThan(RESULTS_CARD.y + RESULTS_CARD.height)
+  })
+})
+
+describe('the first-use Hint dialog', () => {
+  const titleHeight = 41
+
+  it('grows with its text: the body never reaches the buttons, the buttons never leave the panel', () => {
+    // From a terse body to one that wraps to a dozen lines.
+    for (const bodyHeight of [100, 160, 220, 280, 340]) {
+      const layout = hintDialogLayout({ titleHeight, bodyHeight }, onStage(maze.centre))
+      const label = `body ${bodyHeight} tall`
+      expect(layout.body.y + bodyHeight, label).toBeLessThanOrEqual(layout.confirm.y)
+      expect(layout.confirm.y + layout.confirm.height, label).toBeLessThanOrEqual(layout.panel.y + layout.panel.height)
+      expect(layout.title.y, label).toBeGreaterThan(layout.panel.y)
+      expect(layout.panel.y, label).toBeGreaterThanOrEqual(0)
+      expect(layout.panel.y + layout.panel.height, label).toBeLessThanOrEqual(STAGE_HEIGHT)
+      expect(rectsOverlap(layout.confirm, layout.cancel), label).toBe(false)
+      expect(layout.confirm.x, label).toBeGreaterThanOrEqual(layout.panel.x)
+      expect(layout.cancel.x + layout.cancel.width, label).toBeLessThanOrEqual(layout.panel.x + layout.panel.width)
+      expect(layout.confirm.height, label).toBe(BUTTON_HIT_HEIGHT)
+    }
+  })
+
+  it('is centred on the drawn Maze, when its text leaves room', () => {
+    const layout = hintDialogLayout({ titleHeight, bodyHeight: 190 }, onStage(maze.centre))
+    const panelCentre = layout.panel.y + layout.panel.height / 2
+    expect(panelCentre).toBeCloseTo(onStage(maze.centre).y, 0)
+  })
+
+  it('gives the body the panel\'s inner width to wrap in', () => {
+    const layout = hintDialogLayout({ titleHeight, bodyHeight: 190 }, onStage(maze.centre))
+    expect(layout.bodyWrapWidth).toBeLessThan(layout.panel.width)
+  })
+})
+
+/**
+ * The stylesheet decides how much of a phone the stage fills; the stage
+ * then scales uniformly into that box. The paddings are read from the
+ * real sheet, so raising them again fails here, where it would shrink
+ * every target on the screen.
+ */
+describe('on a phone, given the stylesheet', () => {
+  /** A top-level selector's rule block, brace-counted, matched at the
+   * start of a line so `body` is not found inside `html, body`. */
+  const blockOf = (selector: string): string => {
+    const needle = `\n${selector} {`
+    // A selector list (`html,\nbody {`) does not count: its line before
+    // ends with a comma.
+    let start = css.indexOf(needle)
+    while (start >= 0 && css.slice(0, start).trimEnd().endsWith(',')) {
+      start = css.indexOf(needle, start + 1)
+    }
+    expect(start, selector).toBeGreaterThanOrEqual(0)
+    start += 1
+    let depth = 0
+    for (let i = start; i < css.length; i++) {
+      if (css[i] === '{') {
+        depth++
+      } else if (css[i] === '}') {
+        depth--
+        if (depth === 0) {
+          return css.slice(start, i + 1)
+        }
+      }
+    }
+    return css.slice(start)
+  }
+
+  /** A block's padding as [top, right, bottom, left] in px: the fallback
+   * of each safe-area inset stands in for the inset itself. */
+  const paddingOf = (selector: string): [number, number, number, number] => {
+    const declaration = /padding:\s*([^;]+);/.exec(blockOf(selector))?.[1]
+    expect(declaration, `${selector} padding`).toBeDefined()
+    const terms = declaration!
+      .replace(/max\(\s*(\d+(?:\.\d+)?)px\s*,\s*env\([^)]*\)\)/g, '$1px')
+      .trim()
+      .split(/\s+/)
+    const px = terms.map((term) => {
+      const value = /^(\d+(?:\.\d+)?)px$/.exec(term)
+      expect(value, `padding term "${term}"`).not.toBeNull()
+      return Number(value![1])
+    })
+    const [top = 0, right = 0, bottom = right, left = right] = px
+    return [top, right, bottom, left]
+  }
+
+  /** The scale of the stage (CSS px per stage unit) in a viewport. */
+  const scaleIn = (width: number, height: number): number => {
+    const body = paddingOf('body')
+    const main = paddingOf('main')
+    const boxWidth = width - body[3] - body[1] - main[3] - main[1]
+    const boxHeight = height - body[0] - body[2] - main[0] - main[2]
+    return Math.min(boxWidth / STAGE_WIDTH, boxHeight / STAGE_HEIGHT)
+  }
+
+  // The narrowest phone the game supports, the narrowest common one and
+  // a tall one.
+  const phones: [string, number, number][] = [
+    ['320×568', 320, 568],
+    ['360×640', 360, 640],
+    ['390×844', 390, 844],
+  ]
+
+  it.each(phones)('fills the width of a %s phone with the stage', (_name, width, height) => {
+    expect((STAGE_WIDTH * scaleIn(width, height)) / width).toBeGreaterThan(0.9)
+  })
+
+  it.each(phones)('makes every button at least 44 CSS px tall on a %s phone', (_name, width, height) => {
+    const scale = scaleIn(width, height)
+    for (const button of EVERY_BUTTON) {
+      expect(button.height * scale, JSON.stringify(button)).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  it.each(phones)('makes the Spout\'s tap target at least 48 CSS px across on a %s phone', (_name, width, height) => {
+    expect(2 * SPOUT_HIT_RADIUS * scaleIn(width, height)).toBeGreaterThanOrEqual(48)
+  })
+})

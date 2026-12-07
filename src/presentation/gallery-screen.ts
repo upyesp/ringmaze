@@ -1,5 +1,5 @@
 import type { RingMazeApp } from '../session/app'
-import { tierSections, type GalleryCard } from '../session/gallery'
+import { mazeLabel, tierSections, type GalleryCard } from '../session/gallery'
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 
@@ -123,7 +123,8 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     total.setAttribute('aria-label', `Lifetime stars: ${lifetime.earned} of ${lifetime.total}`)
     // Tier sections in order (spec: "Gallery — Tier sections in order,
     // each with its name"), each listing its own cards. A card's label
-    // is its number within its Tier: "Warm-Up 3". The section carries
+    // is its number within its Tier, "Warm-Up 3" (mazeLabel — the game
+    // screen titles the open Maze with the same name). The section carries
     // the Tier's accent (--tier-accent, mapped from data-tier in CSS).
     list.replaceChildren(
       ...tierSections(app.cards()).map((section) => {
@@ -139,7 +140,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
         cards.replaceChildren(
           ...section.cards.map((card) => {
             const item = document.createElement('li')
-            item.appendChild(buildCard(app, card, `${section.label} ${card.curated.number}`))
+            item.appendChild(buildCard(app, card, mazeLabel(card.curated.tier, card.curated.number)))
             return item
           }),
         )

@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 import { createHandmadeMaze } from '../src/content/maze'
 import { PLAYED_MAZES } from '../src/content/played-mazes'
 import type { RingMazeDebugUiState } from '../src/game'
+import { SPOUT_HIT_RADIUS } from '../src/session/game-session'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
+import { HUD, RESULTS, centreOf, onStage } from '../src/presentation/layout'
 
 const APP_TITLE = 'Ring Maze'
 const maze = createHandmadeMaze()
@@ -195,10 +197,34 @@ const clientPoint = (
   return { x: box.x + stage.x * scale, y: box.y + stage.y * scale }
 }
 
-const stagePoint = (radius: number, angle: number): { x: number; y: number } => ({
-  x: maze.centre.x + radius * Math.cos(angle),
-  y: maze.centre.y + radius * Math.sin(angle),
-})
+/** A point in the Maze's own coordinates, at its drawn position on the
+ * stage: the scene draws the Maze lower than its coordinates
+ * (src/presentation/layout.ts), so Maze gestures are aimed there. */
+const drawn = (mazePoint: { x: number; y: number }): { x: number; y: number } => onStage(mazePoint)
+
+const stagePoint = (radius: number, angle: number): { x: number; y: number } =>
+  drawn({
+    x: maze.centre.x + radius * Math.cos(angle),
+    y: maze.centre.y + radius * Math.sin(angle),
+  })
+
+/** The band between the two middle walls, where a drag turns the Outer Ring. */
+const OUTER_BAND = (maze.inner.outerWall.radius + maze.outer.outerWall.radius) / 2
+
+type CanvasBox = { x: number; y: number; width: number; height: number }
+
+/** Drag the Outer Ring's band from one polar angle to another through
+ * the real pointer path, pausing before the lift (a stopped drag is not
+ * a flick). */
+const dragOuterBand = async (page: Page, box: CanvasBox, from: number, to: number): Promise<void> => {
+  const start = clientPoint(box, stagePoint(OUTER_BAND, from))
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  const end = clientPoint(box, stagePoint(OUTER_BAND, to))
+  await page.mouse.move(end.x, end.y, { steps: 12 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+}
 
 /** Shortest signed angular difference, in [-π, π). */
 const wrapToPi = (angle: number): number => {
@@ -384,7 +410,14 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   // aligned), then tap to release. This exercises the real pointer path:
   // Phaser -> stage coordinates -> Session -> Matter.js -> snapshot.
   await alignSpout(page)
-  const spout = clientPoint(canvasBox, { x: maze.spout.x, y: maze.spout.y })
+  // The tap lands just above the Spout's centre, as a real one often
+  // does: inside the generous target, and — in the old layout — inside
+  // the Hint button's hit area, where after the first-run confirmation
+  // it silently spent a Hint instead of releasing. It is the Spout's.
+  const aboveSpout = { x: maze.spout.x, y: maze.spout.y - 24 }
+  expect(24).toBeLessThan(SPOUT_HIT_RADIUS)
+  const spout = clientPoint(canvasBox, drawn(aboveSpout))
+  expect(await debugUiState(page)).toMatchObject({ hintDialog: { visible: false } })
   await page.mouse.click(spout.x, spout.y)
 
   await expect
@@ -450,6 +483,8 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
   })
   page.on('pageerror', (error) => consoleErrors.push(error.message))
 
+  // On a phone, where the dialog has the least room.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   const canvas = page.locator('#game canvas')
   await expect(canvas).toBeVisible()
@@ -475,15 +510,32 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
   // (headless Chrome defaults to the light scheme, so System → light).
   expect((await debugUiState(page)).accent).toBe('#15803d')
 
-  // First press: the cost dialog opens and nothing is spent yet.
-  await clickStage(HINT_BUTTON_POINT)
+  // First press: the cost dialog opens and nothing is spent yet. The
+  // button's centre is inside its drawn frame (the layout's hit area).
+  await clickStage(centreOf(HUD.hint))
   await expect.poll(async () => (await debugUiState(page)).hintDialog.visible).toBe(true)
-  expect((await debugUiState(page)).hintDialog.confirmLabel).toBe('Use Hint')
+  const dialog = (await debugUiState(page)).hintDialog
+  expect(dialog.confirmLabel).toBe('Use Hint')
   expect((await debugSnapshot(page)).hintsRemaining).toBe(3)
+
+  // The panel is sized from its text as this browser really renders it:
+  // the body clears the buttons, the buttons sit inside the panel, and
+  // the panel stays on the stage — the overflows the fixed panel had.
+  const panel = dialog.panel!
+  const confirm = dialog.confirm!
+  const cancel = dialog.cancel!
+  expect(dialog.bodyBottom!).toBeLessThanOrEqual(confirm.y)
+  expect(confirm.y + confirm.height).toBeLessThanOrEqual(panel.bottom)
+  expect(cancel.y + cancel.height).toBeLessThanOrEqual(panel.bottom)
+  expect(panel.top).toBeGreaterThanOrEqual(0)
+  expect(panel.bottom).toBeLessThanOrEqual(STAGE_HEIGHT)
+  // Both buttons are phone-sized targets.
+  expect(confirm.height).toBe(RESULTS.next.height)
+  expect(cancel.height).toBe(RESULTS.next.height)
 
   // Confirming acknowledges the −1 Star cost and spends the Hint: the
   // reveal shows the route's Entry step, aimed from where the Gate is.
-  await clickStage(DIALOG_CONFIRM_POINT)
+  await clickStage(centreOf(confirm))
   await expect.poll(async () => (await debugSnapshot(page)).hintsRemaining, { timeout: 3000 }).toBe(2)
   expect((await debugUiState(page)).hintDialog.visible).toBe(false)
   const spent = await debugSnapshot(page)
@@ -496,17 +548,17 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
   expect(Math.abs(spent.hint!.rotationToTarget)).toBeGreaterThan(0.01)
 
   // Second press: asked once per device — no dialog, straight spend.
-  await clickStage(HINT_BUTTON_POINT)
+  await clickStage(centreOf(HUD.hint))
   await expect.poll(async () => (await debugSnapshot(page)).hintsRemaining, { timeout: 3000 }).toBe(1)
   expect((await debugUiState(page)).hintDialog.visible).toBe(false)
 
   // Spend the last one; the button shows the empty count and disables.
-  await clickStage(HINT_BUTTON_POINT)
+  await clickStage(centreOf(HUD.hint))
   await expect.poll(async () => (await debugUiState(page)).hintButton.label, { timeout: 3000 }).toBe('Hint 0')
   expect((await debugUiState(page)).hintButton.disabled).toBe(true)
 
   // A press at zero changes nothing.
-  await clickStage(HINT_BUTTON_POINT)
+  await clickStage(centreOf(HUD.hint))
   await page.waitForTimeout(250)
   expect((await debugSnapshot(page)).hintsRemaining).toBe(0)
   expect((await debugUiState(page)).hintDialog.visible).toBe(false)
@@ -547,10 +599,6 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
     .toBe('ready')
   expect(await page.evaluate(() => window.__ringmazeDebug?.getOpenIndex())).toBe(1)
 })
-
-/** The stage rectangles the Hint UI is drawn in (the scene's layout). */
-const HINT_BUTTON_POINT = { x: 170 + 75, y: 16 + 32 }
-const DIALOG_CONFIRM_POINT = { x: STAGE_WIDTH / 2 - 180 + 85, y: 540 + 32 }
 
 /** The gallery header's settings button and the settings sheet. */
 const settingsButton = (page: Page) => page.locator('#gallery [data-settings-action="open"]')
@@ -820,7 +868,7 @@ test('sound unlocks on the first gesture and the toggle persists', async ({ page
   // real through the Web Audio backend — any synthesis error would
   // surface as a page error below.
   await alignSpout(page)
-  const spout = clientPoint(box, { x: maze.spout.x, y: maze.spout.y })
+  const spout = clientPoint(box, drawn({ x: maze.spout.x, y: maze.spout.y }))
   await page.mouse.click(spout.x, spout.y)
   await expect
     .poll(async () => (await debugSnapshot(page)).ball.state, { timeout: 3000 })
@@ -843,7 +891,7 @@ test('sound unlocks on the first gesture and the toggle persists', async ({ page
   // Back out to the Gallery through the HUD back button, then flip the
   // toggle in the settings sheet: pressed means on, the click persists
   // the preference, and the engine mutes live.
-  const back = clientPoint(box, { x: 75, y: 32 })
+  const back = clientPoint(box, centreOf(HUD.back))
   await page.mouse.click(back.x, back.y)
   await expect
     .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
@@ -860,4 +908,149 @@ test('sound unlocks on the first gesture and the toggle persists', async ({ page
   expect(stored.sound).toBe(false)
 
   expect(consoleProblems).toEqual([])
+})
+
+test('on a phone the stage fills the width, sits centred, and every target clears the minimum', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await openMazeFromGallery(page)
+  const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+
+  // The page's own padding aside, the stage is the phone's width —
+  // centred, so what is letterboxed is even — at the exact 9:16 ratio.
+  expect(box.width).toBeGreaterThan(390 * 0.95)
+  expect(Math.abs(box.x - (390 - box.width) / 2)).toBeLessThan(2)
+  expect(box.width / box.height).toBeCloseTo(STAGE_WIDTH / STAGE_HEIGHT, 2)
+  // What that makes of the targets, read from the real canvas: every
+  // button is at least 44 CSS px tall and the Spout's tap target at least
+  // 48 px across (Apple's 44 pt, Material's 48 dp).
+  const scale = box.width / STAGE_WIDTH
+  for (const button of [HUD.back, HUD.hint, RESULTS.next, RESULTS.replay, RESULTS.gallery]) {
+    expect(button.height * scale, JSON.stringify(button)).toBeGreaterThanOrEqual(44)
+  }
+  expect(2 * SPOUT_HIT_RADIUS * scale).toBeGreaterThanOrEqual(48)
+  // The Maze is drawn in the middle band of the screen — not its top
+  // third — and its name sits under the HUD: the same name its Gallery
+  // card carries.
+  const mazeCentreY = box.y + drawn(maze.centre).y * (box.height / STAGE_HEIGHT)
+  expect(mazeCentreY / 844).toBeGreaterThan(0.38)
+  expect(mazeCentreY / 844).toBeLessThan(0.52)
+  // (The scene draws it on its next frame.)
+  await expect.poll(async () => (await debugUiState(page)).mazeTitle).toBe('Warm-Up 1')
+
+  expect(consoleErrors).toEqual([])
+})
+
+test.describe('with the reduced-motion preference on', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('the first gesture after opening a Maze lands where the Maze is drawn', async ({ page }) => {
+    // Regression. The reduced-motion stylesheet used to shorten
+    // transitions to 0.01ms rather than remove them, which created one on
+    // every property; Phaser placed its canvas and measured it in the
+    // same frame — before the transition had moved it — then mapped every
+    // pointer to where the canvas had been. In headless Chromium the drag
+    // below was dead for the first 1.5–3.5 s after the Maze opened.
+    await page.goto('/')
+    await openMazeFromGallery(page)
+    expect((await debugUiState(page)).reducedMotion).toBe(true)
+    // No settling pause: the very first gesture, at once.
+    const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+    const from = -Math.PI / 6
+    const to = Math.PI / 3
+    await dragOuterBand(page, box, from, to)
+    const after = await debugSnapshot(page)
+    expect(after.rings.outer.angle).toBeCloseTo(to - from, 1)
+    expect(after.rings.inner.angle).toBe(0)
+  })
+})
+
+test('a gesture lands where the canvas is drawn, even after a style moved it under Phaser', async ({ page }) => {
+  // Phaser maps pointers through the canvas's place on the page, which it
+  // measures as it resizes. Give the canvas the kind of transition a page
+  // style or a browser extension might, so the measurement runs while the
+  // canvas is still moving, then resize: Phaser's own re-check only acts
+  // when the parent box changes again, so without the scene re-reading
+  // the bounds, every gesture from here on would land where the canvas
+  // was.
+  await page.goto('/')
+  await page.addStyleTag({
+    content: '#game canvas { transition: margin 600ms linear, width 600ms linear, height 600ms linear !important; }',
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openMazeFromGallery(page)
+  // The canvas has finished moving; its place is what the pointer must
+  // be mapped through.
+  await page.waitForTimeout(900)
+  const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+  const from = -Math.PI / 4
+  const to = Math.PI / 4
+  await dragOuterBand(page, box, from, to)
+  const after = await debugSnapshot(page)
+  expect(after.rings.outer.angle).toBeCloseTo(to - from, 1)
+  expect(after.rings.inner.angle).toBe(0)
+})
+
+test('a mouse press on Back does not swallow the next gesture', async ({ page }) => {
+  // Regression. Back acts on the press, which puts the Gallery under the
+  // pointer; the mouse-up then lands on the Gallery, so Phaser reports it
+  // as POINTER_UP_OUTSIDE. The scene's "a button owns this gesture" flag
+  // was cleared on POINTER_UP only: it stayed set, and the next tap or
+  // drag in the next Maze did nothing.
+  await page.goto('/')
+  await openMazeFromGallery(page)
+  const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+  const back = clientPoint(box, centreOf(HUD.back))
+  await page.mouse.move(back.x, back.y)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect
+    .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
+    .toBe('gallery')
+
+  // Back in: the very next gesture counts…
+  await openMazeFromGallery(page)
+  const reopened = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+  const from = -Math.PI / 6
+  const to = Math.PI / 6
+  await dragOuterBand(page, reopened, from, to)
+  expect((await debugSnapshot(page)).rings.outer.angle).toBeCloseTo(to - from, 1)
+  // …and so does the one after it: the release tap.
+  await alignSpout(page)
+  const spout = clientPoint(reopened, drawn({ x: maze.spout.x, y: maze.spout.y }))
+  await page.mouse.click(spout.x, spout.y)
+  await expect
+    .poll(async () => (await debugSnapshot(page)).ball.state, { timeout: 3000 })
+    .toBe('free')
+})
+
+test('a drag released off the canvas ends there: the Ring does not follow the mouse back', async ({ page }) => {
+  // With a mouse the pointer can leave the canvas mid-drag and be
+  // released beside it (the letterbox bar on a desktop). That release is
+  // a POINTER_UP_OUTSIDE too; it must end the Maze's gesture as a release
+  // on the canvas would, or the Ring keeps turning under a mouse that is
+  // no longer held down.
+  await page.goto('/')
+  await openMazeFromGallery(page)
+  const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+  const start = clientPoint(box, stagePoint(OUTER_BAND, -Math.PI / 6))
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  // Sweep to the canvas's right edge and 60 px past it, and lift there.
+  const outside = { x: box.x + box.width + 60, y: start.y }
+  await page.mouse.move(outside.x, outside.y, { steps: 8 })
+  await page.mouse.up()
+  const released = await debugSnapshot(page)
+  expect(released.activeRing).toBeNull()
+  expect(released.rings.outer.angle).not.toBe(0)
+  // The pointer comes back over the Maze with no button held: nothing turns.
+  await page.mouse.move(start.x, start.y, { steps: 6 })
+  await page.waitForTimeout(100)
+  expect((await debugSnapshot(page)).rings.outer.angle).toBeCloseTo(released.rings.outer.angle, 5)
 })

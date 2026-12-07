@@ -62,7 +62,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 24px 24px;
+  padding: 4px 2px 8px;
   text-align: center;
   user-select: none;
   -webkit-user-select: none;
@@ -100,9 +100,13 @@ h1 {
 }
 
 /* The stage box: Phaser scales the 9:16 logical stage uniformly into
-   whatever room is left below the heading and letterboxes the rest.
-   The notch safe area is respected by main's insets above, which shrink
-   this box on notched devices (ticket #15). */
+   whatever room is left and letterboxes the rest. On a phone it gets the
+   full width: the page's own padding is a few pixels (main's safe-area
+   insets below are the rest), so the Maze and every target drawn in the
+   stage are as large as the screen allows (tests/layout.test.ts reads
+   these paddings and pins the targets' on-screen size). The notch safe
+   area is respected by main's insets, which shrink this box on notched
+   devices (ticket #15). */
 #game {
   flex: 1;
   width: 100%;
@@ -269,7 +273,8 @@ h1 {
 
 .maze-preview .trap {
   fill: var(--trap);
-  fill-opacity: 0.35;
+  /* As clearly as the scene draws it: the one hazard is never floor. */
+  fill-opacity: 0.5;
   stroke: var(--trap);
   stroke-width: 2;
 }
@@ -484,14 +489,22 @@ h1 {
 }
 
 /* Reduced motion: the scene honours the preference through its flag; the
-   DOM keeps no essential animation, so it simply has none. */
+   DOM keeps no essential animation, so it simply has none.
+
+   `none`, never a tiny duration. `transition-duration: 0.01ms` creates a
+   transition on EVERY property (`transition-property` defaults to `all`),
+   and Phaser sizes and places its canvas by writing inline styles and
+   measuring synchronously: it read the canvas where it still was, cached
+   that, and mapped every pointer there until its own half-secondly check
+   caught up — the whole game ignoring the first touches of a Maze for
+   anyone with the preference on. With no transition the measurement is
+   final in the same frame. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
 

@@ -10,6 +10,28 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 
+/** A top-level `@media` query's whole block, brace-counted (nested blocks
+ * and keyframes inside it cannot end it early). */
+const mediaBlock = (guard: string): string => {
+  const start = css.indexOf(guard)
+  expect(start, `${guard} must exist`).toBeGreaterThanOrEqual(0)
+  let depth = 0
+  let end = -1
+  for (let i = start + guard.length; i < css.length; i++) {
+    if (css[i] === '{') {
+      depth++
+    } else if (css[i] === '}') {
+      depth--
+      if (depth === 0) {
+        end = i
+        break
+      }
+    }
+  }
+  expect(end).toBeGreaterThan(start)
+  return css.slice(start, end + 1)
+}
+
 describe('the phone-surfaces CSS', () => {
   it('carries safe-area insets on every full-screen surface, stage included', () => {
     // The rule block for a top-level selector (brace-counted, so nested
@@ -79,27 +101,25 @@ describe('the phone-surfaces CSS', () => {
     // inside the no-preference media query. Everything outside the
     // guard is inert for a reduced-motion player, declaratively.
     const guard = '@media (prefers-reduced-motion: no-preference)'
-    const start = css.indexOf(guard)
-    expect(start, 'the no-preference guard must exist').toBeGreaterThanOrEqual(0)
-    // Brace-count the guard's block.
-    let depth = 0
-    let end = -1
-    for (let i = start + guard.length; i < css.length; i++) {
-      if (css[i] === '{') {
-        depth++
-      } else if (css[i] === '}') {
-        depth--
-        if (depth === 0) {
-          end = i
-          break
-        }
-      }
-    }
-    expect(end).toBeGreaterThan(start)
-    const guarded = css.slice(start, end + 1)
+    const guarded = mediaBlock(guard)
     expect(guarded).toMatch(/\.coach-prompt/)
     expect(guarded).toMatch(/animation:\s*coach-bob/)
     // And the animation appears nowhere outside the guard.
-    expect(css.slice(0, start) + css.slice(end + 1)).not.toMatch(/coach-bob/)
+    expect(css.replace(guarded, '')).not.toMatch(/coach-bob/)
+  })
+
+  it('removes transitions and animations outright under reduced motion, never with a tiny duration', () => {
+    // Regression. `transition-duration: 0.01ms` still CREATES a transition
+    // on every property (`transition-property` defaults to `all`), and
+    // Phaser measures its canvas's place on the page in the same frame it
+    // sets it — so it read where the canvas still was and mapped every
+    // pointer there. The smoke check drives a real first gesture under
+    // the preference; this pins the rule the fix is made of.
+    const guarded = mediaBlock('@media (prefers-reduced-motion: reduce)')
+    expect(guarded).toMatch(/transition:\s*none\s*!important/)
+    expect(guarded).toMatch(/animation:\s*none\s*!important/)
+    // Comments may name the old rule; rules may not.
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(rules).not.toMatch(/(transition|animation)-duration:\s*0?\.\d+m?s/)
   })
 })

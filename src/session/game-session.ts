@@ -11,8 +11,8 @@ import type { BallRegion, BallState, SessionSnapshot } from './snapshot'
 
 /** Largest pointer movement, in stage units, that still counts as a tap.
  * Exported: thresholds are part of the Session's stage-unit contract so
- * tests can pin the boundaries. On the reference phone-sized screen (see
- * {@link SPOUT_HIT_RADIUS}) 12 units is about 7.7 CSS px of allowed
+ * tests can pin the boundaries. On a 360-wide phone (see
+ * {@link SPOUT_HIT_RADIUS}) 12 units is about 7 CSS px of allowed
  * sloppiness — a nudge, not a drag. */
 export const TAP_MAX_DISTANCE = 12
 /** Longest pointer-down-to-up duration, in ms, that still counts as a tap.
@@ -37,18 +37,21 @@ export function classifyGesture(down: PointerSample, up: PointerSample): Gesture
   const duration = up.timestampMs - down.timestampMs
   return moved > TAP_MAX_DISTANCE || duration > TAP_MAX_DURATION_MS ? 'drag' : 'tap'
 }
-/** Radius, in stage units, of the generous tap target around the Spout.
+/**
+ * Radius, in stage units, of the generous tap target around the Spout.
  * Exported: the spec sizes the target in stage units so it behaves
  * identically on every screen, and tests pin the conversion.
  *
- * Conversion to CSS pixels: the stage is 562.5 × 1000 stage units and the
- * presentation scales it uniformly. On the reference phone-sized screen —
- * 360 × 640 CSS px, the narrowest common phone viewport — the stage is
- * height-bound, so the scale is 640 / 1000 = 0.64 CSS px per stage unit.
- * The circular target's on-screen diameter is therefore
- * 2 × 40 × 0.64 = 51.2 CSS px, clearing the ~48 CSS px minimum (Apple's
- * 44 pt guidance, Material's 48 dp). On a 390 × 844 phone it is 55.5 px. */
-export const SPOUT_HIT_RADIUS = 40
+ * Conversion to CSS pixels: the stage is 562.5 × 1000 stage units and
+ * the presentation scales it uniformly, filling a phone's width. On the
+ * narrowest phone the game supports — 320 × 568 CSS px — the scale is
+ * about 0.55 CSS px per stage unit and the circular target is about 53
+ * CSS px across; on 360 × 640 it is about 59 px and on 390 × 844 about
+ * 65 px. All clear the ~48 CSS px minimum (Apple's 44 pt guidance,
+ * Material's 48 dp); tests/layout.test.ts pins the conversion from the
+ * stylesheet's own paddings.
+ */
+export const SPOUT_HIT_RADIUS = 48
 /** Simulated milliseconds after a failed Attempt before the same Maze
  * restarts from the Spout (spec: "restarts... after about a second").
  * Exported: the presentation times its fail animation to it and tests pin

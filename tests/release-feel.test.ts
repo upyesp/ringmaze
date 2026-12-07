@@ -109,22 +109,13 @@ describe('the Spout\'s generous hit area', () => {
     expect(justOutside.snapshot.ball.state).toBe('held')
   })
 
-  it('the generous target is at least about 48 CSS pixels across on a phone-sized screen', () => {
-    // Conversion (documented beside SPOUT_HIT_RADIUS in the Session): the
-    // stage is 562.5 × 1000 stage units; the reference phone-sized screen
-    // is 360 × 640 CSS px (the narrowest common phone viewport), so the
-    // presentation's uniform scale there is 640 / 1000 = 0.64 CSS px per
-    // stage unit. The circular target's on-screen diameter is therefore
-    // 2 × SPOUT_HIT_RADIUS × 0.64 CSS px, which must cover Apple's 44 pt
-    // guidance and Material's 48 dp minimum.
-    const STAGE_HEIGHT = 1000
-    const referencePhoneHeightPx = 640
-    const cssPixelsPerStageUnit = referencePhoneHeightPx / STAGE_HEIGHT
-    const targetDiameterCssPx = 2 * SPOUT_HIT_RADIUS * cssPixelsPerStageUnit
-    expect(targetDiameterCssPx).toBeGreaterThanOrEqual(48)
-    // Pinned so a silent shrink cannot slip through: 40 stage units is the
-    // reviewed value (51.2 CSS px on the reference phone).
-    expect(SPOUT_HIT_RADIUS).toBe(40)
+  it('the generous target is the reviewed 48 stage units', () => {
+    // Pinned so a silent shrink cannot slip through. The conversion to a
+    // phone's CSS pixels is the stylesheet's business (how much width the
+    // stage gets) and is pinned where the page's paddings are read:
+    // tests/layout.test.ts checks the target clears 48 CSS px across on
+    // every supported phone, the narrowest included.
+    expect(SPOUT_HIT_RADIUS).toBe(48)
   })
 })
 

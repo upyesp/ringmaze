@@ -1,7 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import type { Tier } from '../content/tiers'
 import { CoachController } from './coach'
-import { galleryCards, isUnlocked, lifetimeStars, type GalleryCard, type LifetimeTotal } from './gallery'
+import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
 import { mazeStorageKey, type ProgressStore } from './progress'
 import type { Phase } from './snapshot'
@@ -66,6 +66,16 @@ export class RingMazeApp {
   /** The open Attempt's coach, when the first-run prompts are due, or null. */
   get coach(): CoachController | null {
     return this.#coach
+  }
+
+  /** The open Maze's name — "Warm-Up 3", exactly as its Gallery card is
+   * labelled — or null at the Gallery. */
+  get openLabel(): string | null {
+    if (this.#openIndex === null) {
+      return null
+    }
+    const curated = this.#mazes[this.#openIndex]!.curated
+    return mazeLabel(curated.tier, curated.number)
   }
 
   /** The gallery's cards (unlock state and bests included), in order. */

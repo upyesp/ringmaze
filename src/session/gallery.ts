@@ -16,6 +16,16 @@ import { mazeStorageKey, type ProgressStore } from './progress'
 const keyOf = (curated: CuratedMaze): string => mazeStorageKey(curated.tier, curated.seed)
 
 /**
+ * A Maze's name: its Tier's label and its number within it, "Warm-Up 3"
+ * (GLOSSARY: Tier — "Mazes are numbered 1 to 10 in each Tier"). One
+ * function for every surface that names a Maze — the Gallery's card and
+ * the game screen's title — so the two can never disagree.
+ */
+export function mazeLabel(tier: Tier, number: number): string {
+  return `${TIER_RULES[tier].label} ${number}`
+}
+
+/**
  * Sequential unlock (spec: "Maze n + 1 unlocks when Maze n has at least
  * one Star; the first Maze is always unlocked. Tier boundaries follow the
  * same rule."). Derived from the stored bests, so it persists and resets

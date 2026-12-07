@@ -16,8 +16,14 @@ export interface RingSnapshot {
 /** Where the Ball is in the Maze's physical structure. */
 export type BallRegion = 'spout' | 'outer' | 'moat' | 'inner' | 'home'
 
-/** The Ball's state within the Attempt. */
-export type BallState = 'held' | 'free' | 'home' | 'trapped'
+/**
+ * The Ball's state within the Attempt. `held` waits in the Spout;
+ * `free` is in play; `home` has solved the Attempt; `trapped` was
+ * swallowed by a Trap; `lost` is out of the Maze for good (GLOSSARY:
+ * Lost) — past the rim below the Maze's centre, held in view by the
+ * Enclosure until the Attempt restarts (ADR 0014).
+ */
+export type BallState = 'held' | 'free' | 'home' | 'trapped' | 'lost'
 
 export interface BallSnapshot {
   readonly x: number
@@ -81,7 +87,8 @@ export interface SessionSnapshot {
    * this is true.
    */
   readonly spoutReady: boolean
-  /** Set when the Attempt ends: solved (Home) or failed (a Trap). */
+  /** Set when the Attempt ends: solved (Home) or failed (a Trap, an
+   * expired Timer or a Lost Ball). */
   readonly result: AttemptResult | null
   /** Solve Time: simulated milliseconds since release; zero before it,
    * frozen once the Attempt ends (spec: "Solve Time — from release to Home"). */

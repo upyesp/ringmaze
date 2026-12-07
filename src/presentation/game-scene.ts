@@ -746,9 +746,12 @@ export class GameScene extends Phaser.Scene {
       // The fail animation: a red pulse for the second the Session gives
       // before the same Maze restarts from the Spout. Reduced motion
       // keeps the banner steady — the red text itself is the feedback,
-      // its oscillation is the non-essential part (ADR 0011).
+      // its oscillation is the non-essential part (ADR 0011). The banner
+      // names what happened where the snapshot can tell: a Lost Ball
+      // (ADR 0014) slipped out of the Maze; the Trap (and, today, an
+      // expired Timer, which leaves the Ball free) swallowed it.
       const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * TAU)
-      this.#failText?.setText('Swallowed!').setAlpha(pulse)
+      this.#failText?.setText(snapshot.ball.state === 'lost' ? 'Lost!' : 'Swallowed!').setAlpha(pulse)
     }
     this.#drawHintDialog()
   }
@@ -1111,7 +1114,9 @@ export class GameScene extends Phaser.Scene {
 
   /** The Ball, coloured by its state, drawn last so it sits on top — over
    * a soft halo: on a phone the Ball is 8–9 CSS px across, and the halo
-   * is what the eye follows. */
+   * is what the eye follows. A Ball a Trap swallowed or that is Lost is a
+   * ghost of itself, in the fail colour: still where it was left — the
+   * Enclosure keeps a Lost Ball in view past the rim (ADR 0014). */
   #drawBall(snapshot: SessionSnapshot): void {
     const g = this.#mazeGraphics
     if (g === undefined) {
@@ -1119,10 +1124,11 @@ export class GameScene extends Phaser.Scene {
     }
     const ball = snapshot.ball
     const palette = this.#palette
-    const color = ball.state === 'home' ? hexToInt(palette.home) : ball.state === 'trapped' ? hexToInt(palette.trap) : hexToInt(palette.ball)
-    g.fillStyle(color, ball.state === 'trapped' ? 0.12 : 0.22)
+    const gone = ball.state === 'trapped' || ball.state === 'lost'
+    const color = ball.state === 'home' ? hexToInt(palette.home) : gone ? hexToInt(palette.trap) : hexToInt(palette.ball)
+    g.fillStyle(color, gone ? 0.12 : 0.22)
     g.fillCircle(ball.x, ball.y, ball.radius + 6)
-    g.fillStyle(color, ball.state === 'trapped' ? 0.4 : 1)
+    g.fillStyle(color, gone ? 0.4 : 1)
     g.fillCircle(ball.x, ball.y, ball.radius)
     g.lineStyle(1.5, hexToInt(palette.ballStroke), 0.9)
     g.strokeCircle(ball.x, ball.y, ball.radius)

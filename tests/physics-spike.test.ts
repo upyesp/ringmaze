@@ -161,8 +161,29 @@ describe('turning the Ring carries the Ball; a flick continues and damps', () =>
     return { session, events: seen }
   }
 
+  /**
+   * A Trap-free fixture with one rim Gate — the Entry Gate under the
+   * Spout — for the two carry tests. The carried Ball rolls back down
+   * afterwards, and on the hand-made Maze's rim a Gate reaches the bottom
+   * under the resting Ball within the first quarter-turn of the sweep:
+   * the Ball slips out past the rim below the Maze's centre, is Lost
+   * (ADR 0014) and the Attempt restarts under the test. Sweeping
+   * counter-clockwise from π/2, this one Gate stays clear of the bottom
+   * until the Paddle has taken the Ball on, and sits in the upper half of
+   * the rim when the Ball rolls back — so the Ball stays in play, which
+   * is what these two tests are about.
+   */
+  const carryMaze: MazeModel = {
+    ...maze,
+    outer: {
+      ...maze.outer,
+      traps: [],
+      outerWall: { ...maze.outer.outerWall, gates: [maze.outer.outerWall.gates[0]!] },
+    },
+  }
+
   it('turning the Outer Ring moves the resting Ball around the Ring', () => {
-    const { session, events } = releaseToOuterBottom()
+    const { session, events } = releaseToOuterBottom(carryMaze)
     expect(events).toContain('released')
     expect(events).toContain('returnedToOuterRing')
     expect(session.snapshot.ball.region).toBe('outer')
@@ -172,14 +193,21 @@ describe('turning the Ring carries the Ball; a flick continues and damps', () =>
     const theta0 = ballPolar(session)
     // Sweeping uphill wedges the Ball against the Paddle's leading face,
     // so it is carried with the Ring; it may then roll back downhill.
-    sweepRing(session, 'outer', -5)
+    // The sweep is long enough that the Paddle, 2π/3 uphill of the Ball,
+    // reaches it and then carries it over the top and down the far side.
+    sweepRing(session, 'outer', -7)
     let maxExcursion = 0
     for (let i = 0; i < 300; i++) {
       session.tick(TICK_MS)
       maxExcursion = Math.max(maxExcursion, Math.abs(wrapToPi(ballPolar(session) - theta0)))
     }
     expect(maxExcursion).toBeGreaterThan(1.0)
+    // Still in play afterwards: in the Outer Ring's channel, the Attempt
+    // intact (a Ball that rolled back out through a rim Gate would be
+    // Lost, and the Attempt restarted — ADR 0014).
     expect(session.snapshot.ball.region).toBe('outer')
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
   })
 
   it('a flick keeps the Ring turning after pointer-up and damps out', () => {
@@ -206,15 +234,15 @@ describe('turning the Ring carries the Ball; a flick continues and damps', () =>
   })
 
   it('the flick carries the Ball with it before damping out', () => {
-    // Trap-free fixture: a Trap is a sensor riding the carried Ring, not
-    // a body, so removing it changes nothing about the trajectory — but
-    // the violent flick's resting position is ULP-sensitive (cross-
-    // platform libm drift, the same 2-ULP effect that hit the pars pins
-    // in tests/content-played.test.ts), and on ubuntu-latest/node 22 the
-    // Ball's drift perturbed path crossed the fixture's Trap sector,
-    // resetting the Attempt mid-test (CI run 47715130070). The Trap
-    // contract has its own dedicated test below.
-    const { session } = releaseToOuterBottom({ ...maze, outer: { ...maze.outer, traps: [] } })
+    // Trap-free fixture (see carryMaze): a Trap is a sensor riding the
+    // carried Ring, not a body, so removing it changes nothing about the
+    // trajectory — but the violent flick's resting position is
+    // ULP-sensitive (cross-platform libm drift, the same 2-ULP effect that
+    // hit the pars pins in tests/content-played.test.ts), and on
+    // ubuntu-latest/node 22 the Ball's drift perturbed path crossed the
+    // fixture's Trap sector, resetting the Attempt mid-test (CI run
+    // 47715130070). The Trap contract has its own dedicated test below.
+    const { session } = releaseToOuterBottom(carryMaze)
     const theta0 = ballPolar(session)
     // Flicking uphill from the bottom wedges the Ball against the Paddle's
     // leading face; the Ring's inertia carries it a long way.
@@ -423,16 +451,18 @@ describe('determinism and cost', () => {
 describe('the Trap', () => {
   it('swallows the Ball when it passes over it, reported as TrapEntered', () => {
     // A Trap-only variant: no fixed Pockets, so the entry Ball rolls
-    // freely down the Outer Ring and crosses this Trap on its way.
+    // freely down the Outer Ring's channel and crosses this Trap on its
+    // way. Parked on that path: the Ball sweeps down the channel and
+    // flies out of it at the rim Gate at π/6 — past the rim below the
+    // Maze's centre it would be Lost (ADR 0014) — so the Trap covers the
+    // channel just counter-clockwise of that Gate, and catches the Ball
+    // first.
     const maze = {
       ...createHandmadeMaze(),
       pockets: [],
       outer: {
         ...createHandmadeMaze().outer,
-        // The Ball, without a Pocket to stop it, rolls down the channel,
-        // through the moat's bottom and parks in the enclosure gap just
-        // past it — park the Trap there.
-        traps: [{ angle: 2.02, halfAngle: 0.2, innerRadius: 156, outerRadius: 236 }],
+        traps: [{ angle: 0.3, halfAngle: 0.2, innerRadius: 156, outerRadius: 218 }],
       },
     }
     const session = new GameSession(maze)

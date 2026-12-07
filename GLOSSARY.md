@@ -115,8 +115,12 @@ A radial wall fixed to a **Ring** that sweeps its channel as the **Ring** turns 
 _Avoid_: stick, arm, blade
 
 **Enclosure**:
-The fixed wall beyond the rim that keeps the **Ball** inside the **Maze** when it slips into an **Entry Gate**'s alcove.
+The fixed wall beyond the rim that catches the **Ball** when it slips out through an **Entry Gate**, so it never leaves the screen. A **Ball** it holds below the **Maze**'s centre is **Lost**.
 _Avoid_: fence, outer wall, boundary
+
+**Lost**:
+Out of the **Maze** for good: past the **Outer Ring**'s rim and below the **Maze**'s centre, where gravity pulls the **Ball** away from the **Maze** and nothing brings it back into play. A Lost **Ball** fails the **Attempt**, as a **Trap** does.
+_Avoid_: dropped out, escaped, drained, stuck
 
 **Trap**:
 A **Hazard**: an annular sector on a **Ring**'s floor that swallows the **Ball** and fails the **Attempt**.

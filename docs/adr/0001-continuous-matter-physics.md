@@ -60,7 +60,9 @@ repositioned each substep; Matter.js has no kinematic body type, so the original
 - **Enclosure.** A fixed arc at radius 242 outside the rim, with a 0.64 rad gap
   under the Spout. It keeps the Ball inside the Maze when it is pressed into an
   Entry Gate's alcove; Paddles reach into the 18-unit alcove and plough it back
-  out.
+  out. *(Amended by ADR 0014: that holds above the Maze's centre. Below it a
+  Ball past the rim is Lost and fails the Attempt; the Enclosure keeps that
+  Ball in view.)*
 - **Home.** A fixed hub post of radius 20 at the centre; the sensor radius is 34,
   so a Ball resting on the post is Home. The innermost wall's Gate is ring-
   relative 0; turning the Inner Ring to -π/2 brings it under the hub Pocket.

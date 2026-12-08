@@ -864,29 +864,26 @@ test('sound unlocks on the first gesture and the toggle persists', async ({ page
   expect(sound.unlocked).toBe(true)
 
   // Release the Ball (aligning an Entry Gate first, as a player does):
-  // the release cue and the rolling loop's start and stop now run for
-  // real through the Web Audio backend — any synthesis error would
-  // surface as a page error below.
+  // the release cue, and the gate cue once the Ball passes the Entry
+  // Gate, now run for real through the Web Audio backend — any synthesis
+  // error would surface as a page error below.
   await alignSpout(page)
   const spout = clientPoint(box, drawn({ x: maze.spout.x, y: maze.spout.y }))
   await page.mouse.click(spout.x, spout.y)
   await expect
     .poll(async () => (await debugSnapshot(page)).ball.state, { timeout: 3000 })
     .toBe('free')
-  // The loop played while the Ball moved quickly…
-  await expect
-    .poll(async () => (await debugUiState(page)).sound.rolling, { timeout: 3000 })
-    .toBe(true)
-  // …and stopped when it rested.
+  // The cues play while the Ball flies; wait for it to come to rest
+  // before leaving the Attempt.
   await expect
     .poll(
       async () => {
         const ball = (await debugSnapshot(page)).ball
-        return { speed: Math.hypot(ball.vx, ball.vy), rolling: (await debugUiState(page)).sound.rolling }
+        return Math.hypot(ball.vx, ball.vy)
       },
       { timeout: 8000 },
     )
-    .toMatchObject({ rolling: false })
+    .toBeLessThan(20)
 
   // Back out to the Gallery through the HUD back button, then flip the
   // toggle in the settings sheet: pressed means on, the click persists

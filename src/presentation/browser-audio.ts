@@ -20,8 +20,6 @@ import type { AudioBackend, AudioContextState, SoundCue } from './sound-engine'
  * - trap — a dark thunk (sine 180→55 Hz, 0.28 s, over a lowpassed noise burst)
  * - fail — a descending two-note sting (E4 then B3 triangles, 0.32 s)
  * - solve — a rising major arpeggio (C5-E5-G5 triangles, 0.6 s)
- * - rolling — looped white noise through a lowpass whose frequency and
- *   gain track the Ball's speed (intensity 0..1)
  */
 
 /** One scheduled oscillator note with a tiny attack and an exponential decay. */
@@ -118,7 +116,7 @@ const RECIPES: Record<SoundCue, (ctx: AudioContext, destination: AudioNode, nois
   },
 }
 
-/** Half a second of white noise, generated once per context: the rolling loop's raw material and the Trap's burst. */
+/** Half a second of white noise, generated once per context: the Trap's burst. */
 function whiteNoise(ctx: AudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate)
   const data = buffer.getChannelData(0)
@@ -133,11 +131,6 @@ export function createWebAudioBackend(): AudioBackend {
   let ctx: AudioContext | null = null
   let master: GainNode | null = null
   let noise: AudioBuffer | null = null
-  let rolling: {
-    readonly source: AudioBufferSourceNode
-    readonly filter: BiquadFilterNode
-    readonly gain: GainNode
-  } | null = null
 
   const ensureContext = (): AudioContext => {
     if (ctx === null || master === null || noise === null) {
@@ -169,49 +162,6 @@ export function createWebAudioBackend(): AudioBackend {
         return
       }
       RECIPES[cue](ctx, master, noise)
-    },
-
-    startRolling(): void {
-      if (ctx === null || master === null || noise === null || rolling !== null) {
-        return
-      }
-      const source = ctx.createBufferSource()
-      source.buffer = noise
-      source.loop = true
-      const filter = ctx.createBiquadFilter()
-      filter.type = 'lowpass'
-      filter.frequency.value = 250
-      const gain = ctx.createGain()
-      gain.gain.value = 0.04
-      source.connect(filter)
-      filter.connect(gain)
-      gain.connect(master)
-      source.start()
-      rolling = { source, filter, gain }
-    },
-
-    setRollingIntensity(intensity: number): void {
-      if (ctx === null || rolling === null) {
-        return
-      }
-      const t = ctx.currentTime
-      // Smooth over ~60 ms: per-frame updates follow the Ball without steps.
-      rolling.gain.gain.setTargetAtTime(0.04 + 0.14 * intensity, t, 0.06)
-      rolling.filter.frequency.setTargetAtTime(250 + 900 * intensity, t, 0.06)
-    },
-
-    stopRolling(): void {
-      if (ctx === null || rolling === null) {
-        return
-      }
-      const { source, filter, gain } = rolling
-      rolling = null
-      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03)
-      source.stop(ctx.currentTime + 0.15)
-      source.onended = () => {
-        filter.disconnect()
-        gain.disconnect()
-      }
     },
   }
 }

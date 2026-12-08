@@ -70,13 +70,12 @@ export interface RingMazeDebugUiState {
    * celebration after the thirtieth Maze"). */
   celebration: { visible: boolean }
   /** The sound engine's live state (ticket #14): the toggle, the
-   * gesture unlock, the rolling loop and the underlying context — for
-   * the smoke check to pin that audio starts on the first gesture with
-   * no autoplay warnings. */
+   * gesture unlock and the underlying context — for the smoke check to
+   * pin that audio starts on the first gesture with no autoplay
+   * warnings. */
   sound: {
     readonly enabled: boolean
     readonly unlocked: boolean
-    readonly rolling: boolean
     readonly contextState: AudioContextState
   }
 }
@@ -178,8 +177,7 @@ export class GameScene extends Phaser.Scene {
   #controller: ThemeController
   #palette: ThemePalette
   /** The audio engine (ticket #14): the scene is the Session's event
-   * stream's consumer — it drains once per frame and hands over the
-   * Ball's snapshot for the rolling rule. */
+   * stream's consumer — it drains once per frame. */
   #sound: SoundEngine
   /** True while the first-use Hint dialog is on screen: it owns every
    * gesture until it is answered. */
@@ -541,17 +539,15 @@ export class GameScene extends Phaser.Scene {
     }
     if (session === null) {
       // The Gallery is showing (the DOM screen covers the canvas): no
-      // Ball exists, so the rolling loop (already running, say, from an
-      // Attempt abandoned mid-roll) has to stop.
-      this.#sound.updateBall(null)
+      // Ball exists.
       this.#clearLayers()
       return
     }
     session.tick(deltaMs)
     const snapshot = session.snapshot
-    // The drained events drive sound and the Gate glow; the Ball snapshot
-    // drives the rolling loop and the trail. Reduced motion feeds neither
-    // flourish (ADR 0011): it clears them, so nothing draws.
+    // The drained events drive sound and the Gate glow; the Ball
+    // snapshot drives the trail. Reduced motion feeds neither flourish
+    // (ADR 0011): it clears them, so nothing draws.
     const events = session.takeEvents()
     this.#sound.handleEvents(events)
     if (this.#controller.reducedMotion) {
@@ -572,7 +568,6 @@ export class GameScene extends Phaser.Scene {
     }
     this.#trail.update(time)
     this.#gateGlow.update(time)
-    this.#sound.updateBall(snapshot.ball)
     // The Stars animation starts the moment a solve appears on screen.
     if (snapshot.phase === 'results' && snapshot.result === 'solved') {
       this.#solvedAtMs ??= time
@@ -1007,7 +1002,6 @@ export class GameScene extends Phaser.Scene {
       sound: {
         enabled: this.#sound.enabled,
         unlocked: this.#sound.unlocked,
-        rolling: this.#sound.rolling,
         contextState: this.#sound.contextState(),
       },
     }

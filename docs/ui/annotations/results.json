@@ -1,0 +1,57 @@
+{
+  "name": "results",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Results card",
+      "x": 55.728,
+      "y": 547.6800000000001,
+      "see": "Results",
+      "dx": -14,
+      "dy": -28
+    },
+    {
+      "term": "Results Stars",
+      "x": 195,
+      "y": 569.184,
+      "see": "Star",
+      "dx": -110,
+      "dy": -6
+    },
+    {
+      "term": "Result title",
+      "x": 195,
+      "y": 606.816
+    },
+    {
+      "term": "Result detail",
+      "x": 195,
+      "y": 637.7280000000001
+    },
+    {
+      "term": "Best row",
+      "x": 195,
+      "y": 663.264,
+      "see": "Best"
+    },
+    {
+      "term": "Next button",
+      "x": 83.28,
+      "y": 710.3040000000001
+    },
+    {
+      "term": "Replay button",
+      "x": 194.83200000000002,
+      "y": 710.3040000000001,
+      "see": "Restart"
+    },
+    {
+      "term": "Gallery button",
+      "x": 306.384,
+      "y": 710.3040000000001,
+      "see": "Gallery"
+    }
+  ]
+}

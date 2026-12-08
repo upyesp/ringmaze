@@ -1,0 +1,31 @@
+{
+  "name": "running",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Solve Time read-out",
+      "x": 373.24800000000005,
+      "y": 101.47200000000001,
+      "dx": -48,
+      "dy": -12,
+      "see": "Solve Time"
+    },
+    {
+      "term": "Star pace read-out",
+      "x": 373.24800000000005,
+      "y": 129.696,
+      "dx": -48,
+      "dy": 0,
+      "see": "Star pace"
+    },
+    {
+      "term": "Ball",
+      "x": 207.05162523725704,
+      "y": 328.00169379361137,
+      "dy": -56,
+      "see": "Ball"
+    }
+  ]
+}

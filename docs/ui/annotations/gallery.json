@@ -1,0 +1,60 @@
+{
+  "name": "gallery",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Gallery header",
+      "x": 194.9921875,
+      "y": 20
+    },
+    {
+      "term": "Lifetime total",
+      "x": 151,
+      "y": 101
+    },
+    {
+      "term": "Settings button",
+      "x": 195,
+      "y": 130
+    },
+    {
+      "term": "Tier section",
+      "x": 142,
+      "y": 191.5
+    },
+    {
+      "term": "Card",
+      "x": 46,
+      "y": 246
+    },
+    {
+      "term": "Preview",
+      "x": 106.5,
+      "y": 304.5
+    },
+    {
+      "term": "Maze name",
+      "x": 106.4921875,
+      "y": 376
+    },
+    {
+      "term": "Stars",
+      "x": 106.5,
+      "y": 414,
+      "see": "Star"
+    },
+    {
+      "term": "Best",
+      "x": 106.5,
+      "y": 437,
+      "see": "Best"
+    },
+    {
+      "term": "Lock mark",
+      "x": 106.4921875,
+      "y": 738.5
+    }
+  ]
+}

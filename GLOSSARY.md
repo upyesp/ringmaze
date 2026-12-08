@@ -174,6 +174,80 @@ _Avoid_: tutorial, onboarding, tooltip
 The full-screen overlay shown instead of the game while a phone is held landscape, asking to be turned portrait. Wider screens never see it; they letterbox.
 _Avoid_: orientation lock, landscape warning, rotate screen
 
+### On the game screen
+
+The screen's chrome around the **Maze** — everything the player taps or reads that is not the Maze itself.
+
+**HUD**:
+The heads-up display across the top of the game screen: the **Back button**, the **Hint button** and the live read-outs — **Solve Time**, **Star pace**, and the **Timer**'s countdown where the **Tier** has one. It sits in the band above the **Spout**'s tap target, away from a resting thumb.
+_Avoid_: toolbar, top bar, menu bar
+
+**Back button**:
+The **HUD**'s left button. It **Abandons** the **Attempt** and returns to the **Gallery**.
+_Avoid_: exit, close, up
+
+**Hint button**:
+The **HUD** button that spends a **Hint**: its label is the **Attempt**'s remaining count ("Hint 3"), and the first press on a device asks through the **Hint dialog**.
+_Avoid_: help button, clue
+
+**Star pace**:
+The **HUD** read-out showing the **Stars** the running **Attempt** would earn right now — the award drops as the **Attempt** spends **Solve Time** or **Rotation**.
+_Avoid_: live score, pace meter
+
+**Fail banner**:
+The word that flashes under the **Maze** when the **Attempt** fails — "Swallowed!" for a **Trap** or an expired **Timer**, "Lost!" for a **Lost** **Ball** — until the automatic **Restart**.
+_Avoid_: error message, toast
+
+**Hint dialog**:
+The panel the first **Hint button** press on a device opens, explaining the cost — three **Hints** per **Attempt**, each costing a **Star** — with "Use Hint" and "Not now". Asked once, remembered.
+_Avoid_: confirmation, popup
+
+**Results card**:
+The card on the **Results**: the earned **Stars**, "Solved!", the **Solve Time** and **Rotation** against their **Pars**, the **Best** row (Hints used, best Stars, best Solve Time), and the **Next button**, **Replay button** and **Gallery button**.
+_Avoid_: results screen, summary
+
+**Next button**:
+The **Results card**'s primary action: it opens the next **Maze** in the played set. Absent on the last **Maze**, whose solve brings the **Celebration**.
+_Avoid_: continue, forward
+
+**Replay button**:
+The **Results card**'s button offering a **Restart** of the same **Maze**.
+_Avoid_: retry, again
+
+**Gallery button**:
+The **Results card**'s button back to the **Gallery**; leaving through it **Abandons** the **Attempt**.
+_Avoid_: home, exit
+
+### On the Gallery and Settings screens
+
+**Lifetime total**:
+The **Gallery** header's count of **Stars** earned across the whole played set ("★ 12 / 90").
+_Avoid_: total score, progress bar
+
+**Settings button**:
+The **Gallery** header's button that opens **Settings**.
+_Avoid_: gear, options
+
+**Tier section**:
+A **Tier**'s named group of **Cards** in the **Gallery**, in progression order.
+_Avoid_: group, block
+
+**Maze name**:
+A **Maze**'s label — its **Tier** and number, "Warm-Up 1" — shown on its **Card** and as the game screen's title under the **HUD**.
+_Avoid_: level name, heading
+
+**Lock mark**:
+The padlock and "Locked" on a **Card** whose **Maze** is not yet **Unlocked**.
+_Avoid_: padlock, disabled mark
+
+**Theme picker**:
+**Settings**' row of three **Theme** choices — System, Light and Dark — with the active choice pressed.
+_Avoid_: theme selector, radio buttons
+
+**Sound toggle**:
+**Settings**' on/off button for **Sound**.
+_Avoid_: mute switch, audio toggle
+
 ### Making a Maze
 
 **Seed**:
@@ -195,3 +269,146 @@ _Avoid_: free drop, skip, shortcut
 **Curation**:
 Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the **Solver** finds a **Route** for its **Maze**, the **Route** is not a **Straight drop**, and its **Pars** lie in the **Tier**'s band.
 _Avoid_: review, approval, whitelist
+## On-screen UI map
+
+Every label the game's UI uses, shown where it appears. Each screenshot is
+numbered; the index table maps every number to its glossary entry. Labels whose
+entry lives under another term point there — nothing on the screen is unnamed.
+
+### The Gallery, a fresh device
+
+![The Gallery, a fresh device](docs/ui/gallery-annotated.png)
+
+### The Settings sheet
+
+![The Settings sheet](docs/ui/settings-annotated.png)
+
+### The reset confirmation
+
+![The reset confirmation](docs/ui/settings-confirm-annotated.png)
+
+### The Coach, first gesture
+
+![The Coach, first gesture](docs/ui/coach-drag-annotated.png)
+
+### The Coach, release tap
+
+![The Coach, release tap](docs/ui/coach-tap-annotated.png)
+
+### The game screen, Ready
+
+![The game screen, Ready](docs/ui/ready-annotated.png)
+
+### The Hint dialog
+
+![The Hint dialog](docs/ui/hint-dialog-annotated.png)
+
+### The Hint reveal
+
+![The Hint reveal](docs/ui/hint-reveal-annotated.png)
+
+### A running Attempt
+
+![A running Attempt](docs/ui/running-annotated.png)
+
+### The Results card
+
+![The Results card](docs/ui/results-annotated.png)
+
+### The fail banner, Lost
+
+![The fail banner, Lost](docs/ui/fail-lost-annotated.png)
+
+### Against the Clock, Ready
+
+![Against the Clock, Ready](docs/ui/timer-ready-annotated.png)
+
+### The Timer, running
+
+![The Timer, running](docs/ui/timer-running-annotated.png)
+
+### The fail banner, expired Timer
+
+![The fail banner, expired Timer](docs/ui/fail-swallowed-annotated.png)
+
+### The Celebration
+
+![The Celebration](docs/ui/celebration-annotated.png)
+
+### The Rotate prompt
+
+![The Rotate prompt](docs/ui/rotate-annotated.png)
+
+### The index
+
+| Shot | # | Label | Glossary entry |
+| --- | --- | --- | --- |
+| `gallery` | 1 | Gallery header | **Gallery** |
+| `gallery` | 2 | Lifetime total | **Lifetime total** |
+| `gallery` | 3 | Settings button | **Settings button** |
+| `gallery` | 4 | Tier section | **Tier section** |
+| `gallery` | 5 | Card | **Card** |
+| `gallery` | 6 | Preview | **Preview** |
+| `gallery` | 7 | Maze name | **Maze name** |
+| `gallery` | 8 | Stars | **Star** |
+| `gallery` | 9 | Best | **Best** |
+| `gallery` | 10 | Lock mark | **Lock mark** |
+| `settings` | 1 | Settings sheet | **Settings** |
+| `settings` | 2 | Theme picker | **Theme picker** |
+| `settings` | 3 | Theme choice | **Theme picker** |
+| `settings` | 4 | Sound toggle | **Sound toggle** |
+| `settings` | 5 | Reset progress button | **Settings** |
+| `settings` | 6 | Close button | **Settings** |
+| `settings-confirm` | 1 | Reset confirmation | **Settings** |
+| `settings-confirm` | 2 | Reset warning | **Settings** |
+| `settings-confirm` | 3 | Cancel button | **Settings** |
+| `settings-confirm` | 4 | Reset button | **Settings** |
+| `coach-drag` | 1 | Coach overlay | **Coach** |
+| `coach-drag` | 2 | Coach prompt | **Coach** |
+| `coach-tap` | 1 | Coach overlay | **Coach** |
+| `coach-tap` | 2 | Coach prompt | **Coach** |
+| `coach-tap` | 3 | Spout tap target | **Spout** |
+| `ready` | 1 | HUD | **HUD** |
+| `ready` | 2 | Back button | **Back button** |
+| `ready` | 3 | Hint button | **Hint button** |
+| `ready` | 4 | Solve Time read-out | **Solve Time** |
+| `ready` | 5 | Star pace read-out | **Star pace** |
+| `ready` | 6 | Maze name | **Maze name** |
+| `ready` | 7 | Spout tap target | **Spout** |
+| `hint-dialog` | 1 | Hint dialog | **Hint dialog** |
+| `hint-dialog` | 2 | Dialog title | **Hint dialog** |
+| `hint-dialog` | 3 | Dialog body | **Hint dialog** |
+| `hint-dialog` | 4 | Use Hint button | **Hint dialog** |
+| `hint-dialog` | 5 | Not now button | **Hint dialog** |
+| `hint-reveal` | 1 | Hint reveal | **Hint** |
+| `hint-reveal` | 2 | Hint button | **Hint button** |
+| `running` | 1 | Solve Time read-out | **Solve Time** |
+| `running` | 2 | Star pace read-out | **Star pace** |
+| `running` | 3 | Ball | **Ball** |
+| `results` | 1 | Results card | **Results card** |
+| `results` | 2 | Results Stars | **Star** |
+| `results` | 3 | Result title | **Results card** |
+| `results` | 4 | Result detail | **Results card** |
+| `results` | 5 | Best row | **Best** |
+| `results` | 6 | Next button | **Next button** |
+| `results` | 7 | Replay button | **Replay button** |
+| `results` | 8 | Gallery button | **Gallery button** |
+| `fail-lost` | 1 | Fail banner | **Fail banner** |
+| `timer-ready` | 1 | Timer read-out | **Timer** |
+| `timer-ready` | 2 | Solve Time read-out | **Solve Time** |
+| `timer-ready` | 3 | Star pace read-out | **Star pace** |
+| `timer-ready` | 4 | Maze name | **Maze name** |
+| `timer-running` | 1 | Timer read-out | **Timer** |
+| `fail-swallowed` | 1 | Fail banner | **Fail banner** |
+| `celebration` | 1 | Celebration | **Celebration** |
+| `celebration` | 2 | Celebration message | **Celebration** |
+| `celebration` | 3 | Replay button | **Replay button** |
+| `celebration` | 4 | Gallery button | **Gallery button** |
+| `rotate` | 1 | Rotate prompt | **Rotate prompt** |
+| `rotate` | 2 | Rotate icon | **Rotate prompt** |
+| `rotate` | 3 | Rotate title | **Rotate prompt** |
+| `rotate` | 4 | Rotate detail | **Rotate prompt** |
+
+The captures are the real built app driven through real pointer input
+(`e2e/glossary-shots.spec.ts`, skipped on CI); `scripts/render-ui-annotations.mjs`
+draws the numbered badges and legends from `docs/ui/annotations/*.json`.

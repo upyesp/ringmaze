@@ -1,0 +1,26 @@
+{
+  "name": "coach-tap",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Coach overlay",
+      "x": 320,
+      "y": 818
+    },
+    {
+      "term": "Coach prompt",
+      "x": 195,
+      "y": 801.2557373046875,
+      "see": "Coach"
+    },
+    {
+      "term": "Spout tap target",
+      "x": 195,
+      "y": 215.71200000000002,
+      "dy": -40,
+      "see": "Spout"
+    }
+  ]
+}

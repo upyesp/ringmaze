@@ -8,6 +8,7 @@ import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
+import { spoutTailEnd } from './maze-markings'
 import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import type { ThemeController } from './theme'
@@ -1206,6 +1207,9 @@ export class GameScene extends Phaser.Scene {
    * release. Readiness and phase come from the snapshot; the scene owns
    * only the animation (spec: "Spout ready signal"). A ready-looking but
    * steady Spout is drawn once the Ball is running or the gate is away.
+   * The tail under the cup points at the rim Pocket the entry drop comes
+   * to rest at (./maze-markings), not straight down: the Ball leaves the
+   * cup clockwise of the Spout, and a vertical tail said otherwise.
    * Reduced motion holds the ready Spout steady at its full radius —
    * readiness still reads (bright, ringed), it just does not breathe.
    */
@@ -1224,7 +1228,8 @@ export class GameScene extends Phaser.Scene {
     g.lineStyle(4, accent, 1)
     g.beginPath()
     g.moveTo(spout.x, spout.y)
-    g.lineTo(spout.x, snapshot.maze.centre.y - snapshot.maze.outer.outerWall.radius + 6)
+    const tail = spoutTailEnd(snapshot.maze)
+    g.lineTo(tail.x, tail.y)
     g.strokePath()
     g.fillStyle(accent, pulsing ? 0.75 + 0.25 * breathing : 0.85)
     g.fillCircle(spout.x, spout.y, radius)

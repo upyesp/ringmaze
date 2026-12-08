@@ -903,17 +903,17 @@ test('captures the maze structure labels', async ({ page }) => {
     marks.push({ term, x: p.x, y: p.y, ...offset, see })
   }
 
-  // 1-3: the drop cluster at the top — Spout, its rim Gate, the rim Pocket.
+  // 1-3: the drop cluster at the top — Spout, its rim Gate, the rim Cove.
   push('Spout', stageToClient(box, onStage(m.spout)), { dy: -44 })
   const entry = [...m.outer.outerWall.gates].sort(
     (a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)),
   )[0]
   const entryWorld = world(entry!.angle, 'outer')
   push('Entry Gate', at(m.outer.outerWall.radius, entryWorld), { dx: -46 })
-  const pocket = [...m.pockets]
+  const cove = [...m.pockets]
     .filter((p) => p.outerRadius > 100)
     .sort((a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)))[0]
-  push('Pocket', at((pocket!.innerRadius + pocket!.outerRadius) / 2, pocket!.angle), { dx: 52 })
+  push('Cove', at((cove!.innerRadius + cove!.outerRadius) / 2, cove!.angle), { dx: 52 })
 
   // 4-8: the Outer Ring's parts, anchored at quiet angles.
   push('Rim', at(m.outer.outerWall.radius, 2.5), out(2.5, 44))
@@ -946,7 +946,7 @@ test('captures the maze structure labels', async ({ page }) => {
   }
   push('Moat', at(moatR, moatPolar), out(moatPolar, 46))
 
-  // 9-12: the hazards, the sweep, the centre.
+  // 9-13: the hazards, the sweep, the funnel and the centre.
   const trapRing: 'outer' | 'inner' = m.outer.traps.length > 0 ? 'outer' : 'inner'
   const trap = (trapRing === 'outer' ? m.outer.traps : m.inner.traps)[0]!
   const trapWorld = world(trap.angle, trapRing)
@@ -956,6 +956,8 @@ test('captures the maze structure labels', async ({ page }) => {
   const padWorld = world(paddle.angle, padRing)
   push('Paddle', at((paddle.innerRadius + paddle.outerRadius) / 2, padWorld), out(padWorld, 56))
   push('Inner Ring', at(m.inner.outerWall.radius, -2.3), out(-2.3, 46))
+  const pocket = m.pockets.find((p) => p.outerRadius <= 100)!
+  push('Pocket', at((pocket.innerRadius + pocket.outerRadius) / 2, pocket.angle), out(pocket.angle, 46))
   push('Hub', stageToClient(box, onStage(m.centre)), { dy: 56 }, 'Home')
 
   await page.screenshot({ path: path.join(OUT, 'structure.png') })
@@ -966,7 +968,7 @@ test('captures the maze structure labels', async ({ page }) => {
   expect(marks.map((k) => k.term), 'every structure element is labelled').toEqual([
     'Spout',
     'Entry Gate',
-    'Pocket',
+    'Cove',
     'Rim',
     'Wall',
     'Channel',
@@ -975,6 +977,7 @@ test('captures the maze structure labels', async ({ page }) => {
     'Trap',
     'Paddle',
     'Inner Ring',
+    'Pocket',
     'Hub',
   ])
 })

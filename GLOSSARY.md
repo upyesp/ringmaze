@@ -9,7 +9,7 @@ fixes the language used in design, code and content.
 ### The puzzle
 
 **Maze**:
-One complete puzzle: the layout of both **Rings**, their **Gates**, **Pockets** and **Traps**, and in later **Tiers** a **Timer**.
+One complete puzzle: the layout of both **Rings**, their **Gates**, the **Coves**, the **Pocket** and the **Traps**, and in later **Tiers** a **Timer**.
 _Avoid_: level, stage, board, labyrinth
 
 **Ring**:
@@ -65,7 +65,7 @@ One **Maze**'s tile in the **Gallery**: a real button that opens the **Maze** wh
 _Avoid_: tile, item, thumbnail
 
 **Preview**:
-A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Pockets**, **Traps** and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
+A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Coves**, the **Pocket**, **Traps** and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
 _Avoid_: screenshot, image, snapshot
 
 **Theme**:
@@ -103,7 +103,7 @@ A gap in a **Ring**'s **Wall** that the **Ball** can pass through.
 _Avoid_: gap, opening, hole, slot
 
 **Entry Gate**:
-A **Gate** in the **Rim** of the **Outer Ring** that admits the **Ball** from the **Spout**.
+A **Gate** in the **Rim** of the **Outer Ring** that admits the **Ball** from the **Spout** into a **Cove**.
 _Avoid_: entry point, entrance, drop point
 
 **Transfer Gate**:
@@ -115,8 +115,12 @@ The rolling space of a **Ring**, between its two **Walls**. A **Paddle** sweeps 
 _Avoid_: track, lane, groove, trench
 
 **Pocket**:
-A fixed holder, belonging to no **Ring**, where the **Ball** can rest under gravity. In the physics spike it is a pair of radial lips near the top of a **Ring**; because it does not turn, a **Gate** can rotate underneath a held **Ball**.
-_Avoid_: slot, rest, ledge, cup
+The fixed funnel that leads the **Ball** down to **Home**: its mouth opens into the **Inner Ring**'s **Channel** and it narrows to the **Hub** at its foot. Like a **Cove**, it belongs to no **Ring** and never turns.
+_Avoid_: funnel, chute, throat, well
+
+**Cove**:
+A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Cove** does not turn, a **Gate** can rotate underneath a held **Ball**.
+_Avoid_: pocket, bay, alcove, nook
 
 **Moat**:
 The annular gap between the **Rings**' facing **Walls**. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring**.
@@ -127,7 +131,7 @@ A radial wall fixed to a **Ring** that sweeps its **Channel** as the **Ring** tu
 _Avoid_: stick, arm, blade
 
 **Hub**:
-The fixed disc at the centre of the **Maze**, inside the **Inner Ring**, where **Home** sits.
+The fixed disc at the centre of the **Maze**, inside the **Inner Ring** at the foot of the **Pocket**, where **Home** sits.
 _Avoid_: centre, core, axle
 
 **Enclosure**:
@@ -366,7 +370,7 @@ its glossary entry, and a label whose entry lives under another term points ther
 | --- | --- | --- | --- |
 | `structure` | 1 | Spout | **Spout** |
 | `structure` | 2 | Entry Gate | **Entry Gate** |
-| `structure` | 3 | Pocket | **Pocket** |
+| `structure` | 3 | Cove | **Cove** |
 | `structure` | 4 | Rim | **Rim** |
 | `structure` | 5 | Wall | **Wall** |
 | `structure` | 6 | Channel | **Channel** |
@@ -375,7 +379,8 @@ its glossary entry, and a label whose entry lives under another term points ther
 | `structure` | 9 | Trap | **Trap** |
 | `structure` | 10 | Paddle | **Paddle** |
 | `structure` | 11 | Inner Ring | **Inner Ring** |
-| `structure` | 12 | Hub | **Hub** (see **Home**) |
+| `structure` | 12 | Pocket | **Pocket** |
+| `structure` | 13 | Hub | **Hub** (see **Home**) |
 | `gallery` | 1 | Gallery header | **Gallery** |
 | `gallery` | 2 | Lifetime total | **Lifetime total** |
 | `gallery` | 3 | Settings button | **Settings button** |

@@ -83,35 +83,50 @@ export function coveCheckerboard(centre: Vec2, cove: PocketModel): readonly Mark
   return cells
 }
 
+/** How far the Spout's tail reaches past the Rim's centre line: through
+ * the 5-wide Rim wall, so the tail and the Rim read as joined. */
+export const SPOUT_TAIL_REACH = 6
+
 /**
- * Where the Spout's tail ends: on the Rim, at the rim Pocket the entry
- * drop comes to rest at.
+ * Where the Spout's tail ends: as far from the Spout as it always
+ * reached, on the bearing of the Cove the entry drop comes to rest at.
  *
- * The Spout's cup launches the Ball toward increasing angle (clockwise on
- * screen), and the first fixed thing that way round is the rim Pocket's
- * counter-clockwise lip, which catches the Ball and holds it there — so
- * that is the Pocket the tail points at. A rim Pocket on the
- * counter-clockwise side, which some Tiers add as an alternate drop point
- * the entry drop never reaches, is passed over. With no rim Pocket
- * clockwise of the Spout the tail hangs straight down from it, as it
+ * Its length is what it was when it hung straight down — the Spout's
+ * height above the Rim, plus its reach into the Rim wall — so only the
+ * tail's bearing tells the Cove from the Spout. The Spout's cup launches
+ * the Ball toward increasing angle (clockwise on screen), and the first
+ * fixed thing that way round is the Cove's counter-clockwise lip, which
+ * catches the Ball and holds it there: that is the Cove the tail points
+ * at. A Cove on the counter-clockwise side, which some Tiers add as an
+ * alternate drop point the entry drop never reaches, is passed over. With
+ * no Cove clockwise of the Spout the tail hangs straight down, as it
  * always did.
  */
 export function spoutTailEnd(maze: MazeModel): Vec2 {
   const { centre, spout } = maze
-  const spoutPolar = Math.atan2(spout.y - centre.y, spout.x - centre.x)
   const rim = maze.outer.outerWall.radius
-  let clockwise = Infinity
+  const length = centre.y - rim + SPOUT_TAIL_REACH - spout.y
+  const spoutPolar = Math.atan2(spout.y - centre.y, spout.x - centre.x)
+  let clockwise = 0
+  let found = false
   for (const pocket of maze.pockets) {
-    // A rim Pocket reaches the Rim; the hub Pocket's chute does not.
-    if (pocket.outerRadius < rim) {
+    if (!isCove(maze, pocket)) {
       continue
     }
     const turn = wrapToPi(pocket.angle - spoutPolar)
-    if (turn > 0 && turn < clockwise) {
+    if (turn > 0 && (!found || turn < clockwise)) {
       clockwise = turn
+      found = true
     }
   }
-  return polarPoint(centre, rim, spoutPolar + (Number.isFinite(clockwise) ? clockwise : 0))
+  if (!found) {
+    return { x: spout.x, y: spout.y + length }
+  }
+  const toward = polarPoint(centre, rim, spoutPolar + clockwise)
+  const dx = toward.x - spout.x
+  const dy = toward.y - spout.y
+  const distance = Math.hypot(dx, dy)
+  return { x: spout.x + (dx / distance) * length, y: spout.y + (dy / distance) * length }
 }
 
 /** The radial line at `angle`: `turn` is +1 on its clockwise side (the

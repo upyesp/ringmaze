@@ -149,7 +149,7 @@ export function mazePreviewSvg(maze: MazeModel): string {
   // Home: the fixed hub post at the centre.
   parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
 
-  // The Spout above the rim, its tail pointing at the rim Pocket the
+  // The Spout above the rim, its tail on the bearing of the Cove the
   // entry drop comes to rest at.
   const tail = spoutTailEnd(maze)
   parts.push(

@@ -5,6 +5,7 @@ import { playedMazes } from '../src/content/played-mazes'
 import { polarPoint, wrapToPi } from '../src/session/geometry'
 import {
   COVE_CHECKER_CELL,
+  SPOUT_TAIL_REACH,
   coveCheckerboard,
   isCove,
   spoutTailEnd,
@@ -31,40 +32,48 @@ const covesOf = (maze: MazeModel): PocketModel[] => maze.pockets.filter((pocket)
 const pocketOf = (maze: MazeModel): PocketModel => maze.pockets.find((pocket) => !isCove(maze, pocket))!
 
 describe("the Spout's tail", () => {
-  /** The rim Pocket clockwise of the Spout, as the tail should find it. */
-  const dropPocket = (maze: MazeModel): PocketModel | undefined => {
+  /** The Cove clockwise of the Spout, as the tail should find it. */
+  const dropCove = (maze: MazeModel): PocketModel => {
     const spoutPolar = polarOf(maze.centre, maze.spout).angle
-    const rim = maze.outer.outerWall.radius
-    return maze.pockets
-      .filter((pocket) => pocket.outerRadius >= rim)
-      .map((pocket) => ({ pocket, turn: wrapToPi(pocket.angle - spoutPolar) }))
+    return covesOf(maze)
+      .map((cove) => ({ cove, turn: wrapToPi(cove.angle - spoutPolar) }))
       .filter(({ turn }) => turn > 0)
-      .sort((a, b) => a.turn - b.turn)[0]?.pocket
+      .sort((a, b) => a.turn - b.turn)[0]!.cove
   }
+  /** Where a Cove's centre line meets the Rim: what the tail is aimed at. */
+  const coveOnRim = (maze: MazeModel, cove: PocketModel): Vec2 =>
+    polarPoint(maze.centre, maze.outer.outerWall.radius, cove.angle)
+  const bearing = (from: Vec2, to: Vec2): number => Math.atan2(to.y - from.y, to.x - from.x)
 
-  it('ends on the Rim, at the rim Pocket clockwise of the Spout — the drop zone', () => {
+  it("keeps the length it had hanging straight down: the Spout's height above the Rim, plus its reach into the Rim wall", () => {
     for (const maze of mazes) {
       const end = spoutTailEnd(maze)
-      const { radius, angle } = polarOf(maze.centre, end)
-      expect(radius, 'on the Rim').toBeCloseTo(maze.outer.outerWall.radius, 9)
-      expect(wrapToPi(angle - dropPocket(maze)!.angle), 'at the rim Pocket').toBeCloseTo(0, 9)
-      // Every shipped Maze's drop zone is the generator's fixed angle.
-      expect(wrapToPi(angle - POCKET_ANGLE_DROP_ZONE)).toBeCloseTo(0, 9)
+      const length = Math.hypot(end.x - maze.spout.x, end.y - maze.spout.y)
+      expect(length, 'as long as the straight-down tail was').toBeCloseTo(
+        maze.centre.y - maze.outer.outerWall.radius + SPOUT_TAIL_REACH - maze.spout.y,
+        9,
+      )
     }
   })
 
-  it('passes over a rim Pocket counter-clockwise of the Spout, where the entry drop never lands', () => {
+  it('takes the bearing of the Cove clockwise of the Spout — the drop zone', () => {
+    for (const maze of mazes) {
+      const end = spoutTailEnd(maze)
+      expect(wrapToPi(bearing(maze.spout, end) - bearing(maze.spout, coveOnRim(maze, dropCove(maze))))).toBeCloseTo(0, 9)
+      // Every shipped Maze's drop zone is the generator's fixed angle.
+      expect(wrapToPi(dropCove(maze).angle - POCKET_ANGLE_DROP_ZONE)).toBeCloseTo(0, 9)
+    }
+  })
+
+  it('aims away from the mirror Cove counter-clockwise of the Spout, where the entry drop never lands', () => {
     const clock = playedMazes().filter((played) => played.curated.tier === 'against-the-clock')
     expect(clock.length).toBe(10)
     for (const { maze } of clock) {
       const spoutPolar = polarOf(maze.centre, maze.spout).angle
-      const rim = maze.outer.outerWall.radius
-      const counterClockwise = maze.pockets.filter(
-        (pocket) => pocket.outerRadius >= rim && wrapToPi(pocket.angle - spoutPolar) < 0,
-      )
-      expect(counterClockwise, 'the mirror Pocket is there to be passed over').toHaveLength(1)
-      const endAngle = polarOf(maze.centre, spoutTailEnd(maze)).angle
-      expect(Math.abs(wrapToPi(endAngle - counterClockwise[0]!.angle))).toBeGreaterThan(0.5)
+      const mirror = covesOf(maze).filter((cove) => wrapToPi(cove.angle - spoutPolar) < 0)
+      expect(mirror, 'the mirror Cove is there to be aimed away from').toHaveLength(1)
+      const tail = bearing(maze.spout, spoutTailEnd(maze))
+      expect(Math.abs(wrapToPi(tail - bearing(maze.spout, coveOnRim(maze, mirror[0]!))))).toBeGreaterThan(1)
     }
   })
 
@@ -76,38 +85,28 @@ describe("the Spout's tail", () => {
     }
   })
 
-  it('stays outside the Rim until it lands, so it never crosses a Wall', () => {
-    for (const maze of mazes) {
-      const end = spoutTailEnd(maze)
-      const rim = maze.outer.outerWall.radius
-      for (let step = 0; step <= 200; step++) {
-        const t = step / 200
-        const point = { x: maze.spout.x + (end.x - maze.spout.x) * t, y: maze.spout.y + (end.y - maze.spout.y) * t }
-        expect(polarOf(maze.centre, point).radius).toBeGreaterThanOrEqual(rim - 1e-9)
-      }
-    }
-  })
-
-  it('hangs straight down from the Spout when no rim Pocket lies clockwise of it', () => {
+  it('hangs straight down, into the Rim, when no Cove lies clockwise of the Spout — the tail as it always was', () => {
     const rim = handMade.outer.outerWall.radius
     const expectHanging = (maze: MazeModel, what: string): void => {
       const end = spoutTailEnd(maze)
       expect(end.x, what).toBeCloseTo(maze.spout.x, 9)
-      expect(end.y, what).toBeCloseTo(maze.centre.y - rim, 9)
+      expect(end.y, what).toBeCloseTo(maze.centre.y - rim + SPOUT_TAIL_REACH, 9)
     }
-    expectHanging({ ...handMade, pockets: handMade.pockets.filter((pocket) => pocket.outerRadius < rim) }, 'only the hub Pocket')
+    expectHanging({ ...handMade, pockets: [pocketOf(handMade)] }, 'only the Pocket')
     expectHanging(
-      { ...handMade, pockets: [{ ...handMade.pockets[0]!, angle: -Math.PI / 2 - 0.355 }] },
-      'only the mirror rim Pocket',
+      { ...handMade, pockets: [{ ...covesOf(handMade)[0]!, angle: -Math.PI / 2 - 0.355 }] },
+      'only the mirror Cove',
     )
     expectHanging({ ...handMade, pockets: [] }, 'no Pockets at all')
   })
 
-  it("reaches the rim Pocket of the hand-made Maze, a third of a radian clockwise of 12 o'clock", () => {
+  it("keeps its 30 and takes the Cove's bearing on the hand-made Maze, whose Cove is a third of a radian clockwise of 12 o'clock", () => {
+    const { centre, spout } = handMade
+    const toward = polarPoint(centre, handMade.outer.outerWall.radius, -Math.PI / 2 + 0.355)
+    const distance = Math.hypot(toward.x - spout.x, toward.y - spout.y)
     const end = spoutTailEnd(handMade)
-    const expected = polarPoint(handMade.centre, handMade.outer.outerWall.radius, -Math.PI / 2 + 0.355)
-    expect(end.x).toBeCloseTo(expected.x, 9)
-    expect(end.y).toBeCloseTo(expected.y, 9)
+    expect(end.x).toBeCloseTo(spout.x + ((toward.x - spout.x) / distance) * 30, 9)
+    expect(end.y).toBeCloseTo(spout.y + ((toward.y - spout.y) / distance) * 30, 9)
   })
 })
 

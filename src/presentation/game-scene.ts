@@ -1217,9 +1217,10 @@ export class GameScene extends Phaser.Scene {
    * release. Readiness and phase come from the snapshot; the scene owns
    * only the animation (spec: "Spout ready signal"). A ready-looking but
    * steady Spout is drawn once the Ball is running or the gate is away.
-   * The tail under the cup points at the rim Pocket the entry drop comes
-   * to rest at (./maze-markings), not straight down: the Ball leaves the
-   * cup clockwise of the Spout, and a vertical tail said otherwise.
+   * The tail under the cup takes the bearing of the Cove the entry drop
+   * comes to rest at (./maze-markings), not straight down: the Ball
+   * leaves the cup clockwise of the Spout, and a vertical tail said
+   * otherwise. Its length stays what it was.
    * Reduced motion holds the ready Spout steady at its full radius —
    * readiness still reads (bright, ringed), it just does not breathe.
    */

@@ -1,0 +1,16 @@
+{
+  "name": "timer-running",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Timer read-out",
+      "x": 373.24800000000005,
+      "y": 157.92000000000002,
+      "dx": -48,
+      "dy": 4,
+      "see": "Timer"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "coach-drag",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Coach overlay",
+      "x": 320,
+      "y": 818
+    },
+    {
+      "term": "Coach prompt",
+      "x": 195,
+      "y": 807,
+      "see": "Coach"
+    }
+  ]
+}

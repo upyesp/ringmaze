@@ -1,0 +1,32 @@
+{
+  "name": "settings-confirm",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Reset confirmation",
+      "x": 176,
+      "y": 36.5,
+      "dx": -130,
+      "dy": -10
+    },
+    {
+      "term": "Reset warning",
+      "x": 176,
+      "y": 95.75,
+      "dx": 0,
+      "dy": -14
+    },
+    {
+      "term": "Cancel button",
+      "x": 98,
+      "y": 167.5
+    },
+    {
+      "term": "Reset button",
+      "x": 254,
+      "y": 167.5
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "ready",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "HUD",
+      "x": 213.9,
+      "y": 90
+    },
+    {
+      "term": "Back button",
+      "x": 56.400000000000006,
+      "y": 113.568,
+      "see": "Abandon"
+    },
+    {
+      "term": "Hint button",
+      "x": 170.64000000000001,
+      "y": 113.568,
+      "see": "Hint"
+    },
+    {
+      "term": "Solve Time read-out",
+      "x": 373.24800000000005,
+      "y": 101.47200000000001,
+      "see": "Solve Time",
+      "dx": -48,
+      "dy": -12
+    },
+    {
+      "term": "Star pace read-out",
+      "x": 373.24800000000005,
+      "y": 129.696,
+      "see": "Star pace",
+      "dx": -48,
+      "dy": 0
+    },
+    {
+      "term": "Maze name",
+      "x": 66.48,
+      "y": 157.92000000000002,
+      "dy": -30
+    },
+    {
+      "term": "Spout tap target",
+      "x": 195,
+      "y": 215.71200000000002,
+      "dy": -44,
+      "see": "Spout"
+    }
+  ]
+}

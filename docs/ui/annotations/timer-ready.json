@@ -1,0 +1,38 @@
+{
+  "name": "timer-ready",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Timer read-out",
+      "x": 373.24800000000005,
+      "y": 157.92000000000002,
+      "see": "Timer",
+      "dx": -48,
+      "dy": 4
+    },
+    {
+      "term": "Solve Time read-out",
+      "x": 373.24800000000005,
+      "y": 101.47200000000001,
+      "see": "Solve Time",
+      "dx": -48,
+      "dy": -12
+    },
+    {
+      "term": "Star pace read-out",
+      "x": 373.24800000000005,
+      "y": 129.696,
+      "see": "Star pace",
+      "dx": -48,
+      "dy": 0
+    },
+    {
+      "term": "Maze name",
+      "x": 66.48,
+      "y": 157.92000000000002,
+      "dy": -30
+    }
+  ]
+}

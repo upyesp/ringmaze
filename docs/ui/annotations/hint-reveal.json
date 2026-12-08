@@ -1,0 +1,21 @@
+{
+  "name": "hint-reveal",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Hint reveal",
+      "x": 342.6261065974702,
+      "y": 387.6297327547758,
+      "dy": -70,
+      "see": "Hint"
+    },
+    {
+      "term": "Hint button",
+      "x": 170.64000000000001,
+      "y": 113.568,
+      "see": "Hint"
+    }
+  ]
+}

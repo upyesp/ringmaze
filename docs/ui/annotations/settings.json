@@ -1,0 +1,44 @@
+{
+  "name": "settings",
+  "width": 390,
+  "height": 844,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Settings sheet",
+      "x": 126,
+      "y": 36.5,
+      "dx": -70,
+      "dy": -16,
+      "see": "Settings"
+    },
+    {
+      "term": "Theme picker",
+      "x": 176,
+      "y": 108,
+      "dx": -105,
+      "dy": -28
+    },
+    {
+      "term": "Theme choice",
+      "x": 176,
+      "y": 108
+    },
+    {
+      "term": "Sound toggle",
+      "x": 176,
+      "y": 188,
+      "see": "Sound"
+    },
+    {
+      "term": "Reset progress button",
+      "x": 176,
+      "y": 268
+    },
+    {
+      "term": "Close button",
+      "x": 176,
+      "y": 320
+    }
+  ]
+}

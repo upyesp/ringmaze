@@ -1,4 +1,5 @@
 import type { MazeModel, RingModel } from '../content/maze'
+import { spoutTailEnd } from './maze-markings'
 
 /**
  * Vector previews for the gallery's Maze cards (spec: "Gallery — ten
@@ -137,10 +138,11 @@ export function mazePreviewSvg(maze: MazeModel): string {
   // Home: the fixed hub post at the centre.
   parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
 
-  // The Spout above the rim, its stem reaching down to it.
-  const rimTop = cy - maze.outer.outerWall.radius + 6
+  // The Spout above the rim, its tail pointing at the rim Pocket the
+  // entry drop comes to rest at.
+  const tail = spoutTailEnd(maze)
   parts.push(
-    `<line class="spout-stem" x1="${fix(maze.spout.x)}" y1="${fix(maze.spout.y)}" x2="${fix(maze.spout.x)}" y2="${fix(rimTop)}"/>`,
+    `<line class="spout-stem" x1="${fix(maze.spout.x)}" y1="${fix(maze.spout.y)}" x2="${fix(tail.x)}" y2="${fix(tail.y)}"/>`,
   )
   parts.push(`<circle class="spout" cx="${fix(maze.spout.x)}" cy="${fix(maze.spout.y)}" r="10"/>`)
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MazeModel } from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
+import { spoutTailEnd } from '../src/presentation/maze-markings'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
 
 const mazes = playedMazes()
@@ -56,6 +57,17 @@ describe('the Maze preview', () => {
     const svg = mazePreviewSvg(warmUp.maze)
     expect(svg).toContain('<circle class="home"')
     expect(svg).toContain('<circle class="spout"')
+  })
+
+  it("aims the Spout's tail where the scene does: the rim Pocket the entry drop comes to rest at", () => {
+    for (const played of mazes) {
+      const svg = mazePreviewSvg(played.maze)
+      const tail = spoutTailEnd(played.maze)
+      expect(svg).toContain(
+        `<line class="spout-stem" x1="${played.maze.spout.x.toFixed(2)}" y1="${played.maze.spout.y.toFixed(2)}" ` +
+          `x2="${tail.x.toFixed(2)}" y2="${tail.y.toFixed(2)}"/>`,
+      )
+    }
   })
 
   it('carries the Timer badge exactly for Timed Mazes, across the whole played set', () => {

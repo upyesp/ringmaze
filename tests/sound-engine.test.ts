@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '../src/session/events'
-import type { BallSnapshot } from '../src/session/snapshot'
 import { SoundEngine, type AudioBackend, type AudioContextState, type SoundCue } from '../src/presentation/sound-engine'
 
 /**
@@ -10,7 +9,6 @@ import { SoundEngine, type AudioBackend, type AudioContextState, type SoundCue }
  */
 function recordingBackend() {
   const calls: string[] = []
-  const intensities: number[] = []
   let state: AudioContextState = 'unavailable'
   const backend: AudioBackend = {
     unlock(): void {
@@ -21,29 +19,9 @@ function recordingBackend() {
     play(cue: SoundCue): void {
       calls.push(`play:${cue}`)
     },
-    startRolling(): void {
-      calls.push('startRolling')
-    },
-    setRollingIntensity(intensity: number): void {
-      intensities.push(intensity)
-    },
-    stopRolling(): void {
-      calls.push('stopRolling')
-    },
   }
-  return { calls, intensities, backend }
+  return { calls, backend }
 }
-
-const ball = (over: Partial<BallSnapshot> = {}): BallSnapshot => ({
-  x: 0,
-  y: 0,
-  vx: 0,
-  vy: 0,
-  radius: 7,
-  state: 'free',
-  region: 'outer',
-  ...over,
-})
 
 /** A fresh engine, unlocked and on, ready to play. The setup's own
  * unlock call is baselined out of the recording. */
@@ -148,94 +126,6 @@ describe('the first gesture unlocks audio', () => {
     expect(engine.contextState()).toBe('unavailable')
     engine.unlock()
     expect(engine.contextState()).toBe('running')
-  })
-})
-
-describe('the rolling loop follows the Ball', () => {
-  it('starts when a free Ball moves quickly, once', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(ball({ vx: 100 }))
-    expect(recording.calls.filter((call) => call === 'startRolling')).toHaveLength(1)
-  })
-
-  it('holds between the start and stop speeds', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(ball({ vx: 30 }))
-    expect(engine.rolling).toBe(true)
-    expect(recording.calls).toEqual(['startRolling'])
-  })
-
-  it('stops when the Ball rests', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(ball({ vx: 10 }))
-    expect(engine.rolling).toBe(false)
-    expect(recording.calls).toEqual(['startRolling', 'stopRolling'])
-  })
-
-  it('starts again when the Ball moves quickly after resting', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(ball({ vx: 10 }))
-    engine.updateBall(ball({ vx: 60 }))
-    expect(recording.calls).toEqual(['startRolling', 'stopRolling', 'startRolling'])
-  })
-
-  it('stops when the Ball is no longer free', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    for (const state of ['held', 'home', 'trapped'] as const) {
-      engine.updateBall(ball({ vx: 100, state }))
-      expect(engine.rolling).toBe(false)
-    }
-    expect(recording.calls).toEqual(['startRolling', 'stopRolling'])
-  })
-
-  it('stops when there is no Ball (the Gallery)', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(null)
-    expect(recording.calls).toEqual(['startRolling', 'stopRolling'])
-  })
-
-  it('stops at once when sound is muted mid-roll', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.setEnabled(false)
-    expect(recording.calls).toEqual(['startRolling', 'stopRolling'])
-  })
-
-  it('never starts while sound is muted', () => {
-    const { engine, recording } = liveEngine({ enabled: false })
-    engine.updateBall(ball({ vx: 100 }))
-    expect(recording.calls).toEqual([])
-    expect(engine.rolling).toBe(false)
-  })
-
-  it('never starts before the first gesture', () => {
-    const recording = recordingBackend()
-    const engine = new SoundEngine(recording.backend)
-    engine.updateBall(ball({ vx: 100 }))
-    expect(recording.calls).toEqual([])
-    expect(engine.rolling).toBe(false)
-  })
-
-  it('rides the Ball speed as its intensity, clamped at full', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 100 }))
-    engine.updateBall(ball({ vx: 120 }))
-    engine.updateBall(ball({ vx: 800 }))
-    expect(recording.intensities).toHaveLength(2)
-    expect(recording.intensities[0]).toBeCloseTo((120 - 20) / (400 - 20), 5)
-    expect(recording.intensities[1]).toBe(1)
-  })
-
-  it('sends no intensity while the loop is stopped', () => {
-    const { engine, recording } = liveEngine()
-    engine.updateBall(ball({ vx: 10 }))
-    expect(recording.intensities).toEqual([])
   })
 })
 

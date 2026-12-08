@@ -271,6 +271,11 @@ h1 {
   stroke-linecap: round;
 }
 
+/* A Cove's checker, between its lips: the lips' colour, as the scene fills it. */
+.maze-preview .cove-check {
+  fill: var(--pocket);
+}
+
 .maze-preview .trap {
   fill: var(--trap);
   /* As clearly as the scene draws it: the one hazard is never floor. */

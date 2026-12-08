@@ -8,7 +8,7 @@ import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
-import { spoutTailEnd } from './maze-markings'
+import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
 import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import type { ThemeController } from './theme'
@@ -1007,14 +1007,30 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Pockets are fixed: two radial lips at absolute angles, outside any Ring. */
+  /** Pockets are fixed: two radial lips at absolute angles, outside any Ring.
+   * A Cove — a Pocket whose lips reach the Rim — is checked between its
+   * lips, in the lips' own colour. The lips go over the checker, and the
+   * Rings' walls, drawn next, over the checker's root and tip edges. */
   #drawPockets(maze: MazeModel): void {
     const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
-    g.lineStyle(4, hexToInt(this.#palette.pocket), 1)
     for (const pocket of maze.pockets) {
+      if (isCove(maze, pocket)) {
+        g.fillStyle(hexToInt(this.#palette.pocket), 1)
+        for (const cell of coveCheckerboard(maze.centre, pocket)) {
+          const [first, ...rest] = cell
+          g.beginPath()
+          g.moveTo(first.x, first.y)
+          for (const point of rest) {
+            g.lineTo(point.x, point.y)
+          }
+          g.closePath()
+          g.fillPath()
+        }
+      }
+      g.lineStyle(4, hexToInt(this.#palette.pocket), 1)
       for (const side of [-1, 1] as const) {
         const angle = pocket.angle + side * pocket.halfAngle
         const inner = polarPoint(maze.centre, pocket.innerRadius, angle)

@@ -90,32 +90,48 @@ _Avoid_: clock, time limit, countdown
 
 ### Features of a Ring
 
+**Wall**:
+A fixed circular band of a **Ring** that the **Ball** rolls against but cannot cross except through a **Gate**. Each **Ring** has an outer wall and an inner wall; the **Outer Ring**'s outer wall is the **Rim**.
+_Avoid_: barrier, fence, track
+
+**Rim**:
+The **Outer Ring**'s outer **Wall** — the **Maze**'s outermost boundary. The **Entry Gate** opens through it, and the **Enclosure** stands just beyond it.
+_Avoid_: edge, border, perimeter
+
 **Gate**:
-A gap in a **Ring**'s wall that the **Ball** can pass through.
+A gap in a **Ring**'s **Wall** that the **Ball** can pass through.
 _Avoid_: gap, opening, hole, slot
 
 **Entry Gate**:
-A **Gate** in the rim of the **Outer Ring** that admits the **Ball** from the **Spout**.
+A **Gate** in the **Rim** of the **Outer Ring** that admits the **Ball** from the **Spout**.
 _Avoid_: entry point, entrance, drop point
 
 **Transfer Gate**:
-The alignment of a **Gate** in the **Outer Ring**'s inner wall with a **Gate** in the **Inner Ring**'s outer wall, through which the **Ball** passes from one **Ring** to the other.
+The alignment of a **Gate** in the **Outer Ring**'s inner **Wall** with a **Gate** in the **Inner Ring**'s outer **Wall**, through which the **Ball** passes from one **Ring** to the other.
 _Avoid_: drop-through, inner gate, crossover
+
+**Channel**:
+The rolling space of a **Ring**, between its two **Walls**. A **Paddle** sweeps the **Ball** along it; a **Trap** sits in its floor.
+_Avoid_: track, lane, groove, trench
 
 **Pocket**:
 A fixed holder, belonging to no **Ring**, where the **Ball** can rest under gravity. In the physics spike it is a pair of radial lips near the top of a **Ring**; because it does not turn, a **Gate** can rotate underneath a held **Ball**.
 _Avoid_: slot, rest, ledge, cup
 
 **Moat**:
-The annular gap between the **Rings**' facing walls. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring**.
+The annular gap between the **Rings**' facing **Walls**. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring**.
 _Avoid_: gap, trench, gutter
 
 **Paddle**:
-A radial wall fixed to a **Ring** that sweeps its channel as the **Ring** turns and carries the **Ball** with it.
+A radial wall fixed to a **Ring** that sweeps its **Channel** as the **Ring** turns and carries the **Ball** with it.
 _Avoid_: stick, arm, blade
 
+**Hub**:
+The fixed disc at the centre of the **Maze**, inside the **Inner Ring**, where **Home** sits.
+_Avoid_: centre, core, axle
+
 **Enclosure**:
-The fixed wall beyond the rim that catches the **Ball** when it slips out through an **Entry Gate**, so it never leaves the screen. A **Ball** it holds below the **Maze**'s centre is **Lost**.
+The fixed **Wall** beyond the **Rim** that catches the **Ball** when it slips out through an **Entry Gate**, so it never leaves the screen. A **Ball** it holds below the **Maze**'s centre is **Lost**.
 _Avoid_: fence, outer wall, boundary
 
 **Lost**:
@@ -123,7 +139,7 @@ Out of the **Maze** for good: past the **Outer Ring**'s rim and below the **Maze
 _Avoid_: dropped out, escaped, drained, stuck
 
 **Trap**:
-A **Hazard**: an annular sector on a **Ring**'s floor that swallows the **Ball** and fails the **Attempt**.
+A **Hazard**: an annular sector in the floor of a **Ring**'s **Channel** that swallows the **Ball** and fails the **Attempt**.
 _Avoid_: hole, pit, spike
 
 **Hazard**:
@@ -271,9 +287,14 @@ Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the *
 _Avoid_: review, approval, whitelist
 ## On-screen UI map
 
-Every label the game's UI uses, shown where it appears. Each screenshot is
-numbered; the index table maps every number to its glossary entry. Labels whose
-entry lives under another term point there — nothing on the screen is unnamed.
+Every label the game uses, shown where it appears. The `structure` shot names the
+**Maze**'s own parts — the words for talking about the puzzle itself; the rest label
+the screen's UI. Each screenshot is numbered; the index table maps every number to
+its glossary entry, and a label whose entry lives under another term points there.
+
+### The Maze structure, Ready
+
+![The Maze structure, Ready](docs/ui/structure-annotated.png)
 
 ### The Gallery, a fresh device
 
@@ -343,6 +364,18 @@ entry lives under another term point there — nothing on the screen is unnamed.
 
 | Shot | # | Label | Glossary entry |
 | --- | --- | --- | --- |
+| `structure` | 1 | Spout | **Spout** |
+| `structure` | 2 | Entry Gate | **Entry Gate** |
+| `structure` | 3 | Pocket | **Pocket** |
+| `structure` | 4 | Rim | **Rim** |
+| `structure` | 5 | Wall | **Wall** |
+| `structure` | 6 | Channel | **Channel** |
+| `structure` | 7 | Gate | **Gate** |
+| `structure` | 8 | Moat | **Moat** |
+| `structure` | 9 | Trap | **Trap** |
+| `structure` | 10 | Paddle | **Paddle** |
+| `structure` | 11 | Inner Ring | **Inner Ring** |
+| `structure` | 12 | Hub | **Hub** (see **Home**) |
 | `gallery` | 1 | Gallery header | **Gallery** |
 | `gallery` | 2 | Lifetime total | **Lifetime total** |
 | `gallery` | 3 | Settings button | **Settings button** |
@@ -356,7 +389,7 @@ entry lives under another term point there — nothing on the screen is unnamed.
 | `settings` | 1 | Settings sheet | **Settings** |
 | `settings` | 2 | Theme picker | **Theme picker** |
 | `settings` | 3 | Theme choice | **Theme picker** |
-| `settings` | 4 | Sound toggle | **Sound toggle** |
+| `settings` | 4 | Sound toggle | **Sound toggle** (see **Sound**) |
 | `settings` | 5 | Reset progress button | **Settings** |
 | `settings` | 6 | Close button | **Settings** |
 | `settings-confirm` | 1 | Reset confirmation | **Settings** |
@@ -369,8 +402,8 @@ entry lives under another term point there — nothing on the screen is unnamed.
 | `coach-tap` | 2 | Coach prompt | **Coach** |
 | `coach-tap` | 3 | Spout tap target | **Spout** |
 | `ready` | 1 | HUD | **HUD** |
-| `ready` | 2 | Back button | **Back button** |
-| `ready` | 3 | Hint button | **Hint button** |
+| `ready` | 2 | Back button | **Back button** (see **Abandon**) |
+| `ready` | 3 | Hint button | **Hint button** (see **Hint**) |
 | `ready` | 4 | Solve Time read-out | **Solve Time** |
 | `ready` | 5 | Star pace read-out | **Star pace** |
 | `ready` | 6 | Maze name | **Maze name** |
@@ -381,18 +414,18 @@ entry lives under another term point there — nothing on the screen is unnamed.
 | `hint-dialog` | 4 | Use Hint button | **Hint dialog** |
 | `hint-dialog` | 5 | Not now button | **Hint dialog** |
 | `hint-reveal` | 1 | Hint reveal | **Hint** |
-| `hint-reveal` | 2 | Hint button | **Hint button** |
+| `hint-reveal` | 2 | Hint button | **Hint button** (see **Hint**) |
 | `running` | 1 | Solve Time read-out | **Solve Time** |
 | `running` | 2 | Star pace read-out | **Star pace** |
 | `running` | 3 | Ball | **Ball** |
-| `results` | 1 | Results card | **Results card** |
+| `results` | 1 | Results card | **Results card** (see **Results**) |
 | `results` | 2 | Results Stars | **Star** |
 | `results` | 3 | Result title | **Results card** |
 | `results` | 4 | Result detail | **Results card** |
 | `results` | 5 | Best row | **Best** |
 | `results` | 6 | Next button | **Next button** |
-| `results` | 7 | Replay button | **Replay button** |
-| `results` | 8 | Gallery button | **Gallery button** |
+| `results` | 7 | Replay button | **Replay button** (see **Restart**) |
+| `results` | 8 | Gallery button | **Gallery button** (see **Gallery**) |
 | `fail-lost` | 1 | Fail banner | **Fail banner** |
 | `timer-ready` | 1 | Timer read-out | **Timer** |
 | `timer-ready` | 2 | Solve Time read-out | **Solve Time** |
@@ -402,8 +435,8 @@ entry lives under another term point there — nothing on the screen is unnamed.
 | `fail-swallowed` | 1 | Fail banner | **Fail banner** |
 | `celebration` | 1 | Celebration | **Celebration** |
 | `celebration` | 2 | Celebration message | **Celebration** |
-| `celebration` | 3 | Replay button | **Replay button** |
-| `celebration` | 4 | Gallery button | **Gallery button** |
+| `celebration` | 3 | Replay button | **Replay button** (see **Restart**) |
+| `celebration` | 4 | Gallery button | **Gallery button** (see **Gallery**) |
 | `rotate` | 1 | Rotate prompt | **Rotate prompt** |
 | `rotate` | 2 | Rotate icon | **Rotate prompt** |
 | `rotate` | 3 | Rotate title | **Rotate prompt** |

@@ -79,6 +79,20 @@ interface Box {
   height: number
 }
 
+/** The Maze model's rings and pockets as the structure capture aims with. */
+interface StructureRing {
+  outerWall: { radius: number; gates: { angle: number; halfAngle: number }[] }
+  innerWall: { radius: number; gates: { angle: number; halfAngle: number }[] }
+  paddles: { angle: number; innerRadius: number; outerRadius: number }[]
+  traps: { angle: number; halfAngle: number; innerRadius: number; outerRadius: number }[]
+}
+interface StructurePocket {
+  angle: number
+  halfAngle: number
+  innerRadius: number
+  outerRadius: number
+}
+
 const wrapToPi = (angle: number): number => {
   const wrapped = angle % (Math.PI * 2)
   return wrapped > Math.PI ? wrapped - Math.PI * 2 : wrapped < -Math.PI ? wrapped + Math.PI * 2 : wrapped
@@ -549,7 +563,7 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     stageMark('Hint button', centreOf(frameOf(HUD.hint)), {}, 'Hint')
     stageMark('Solve Time read-out', { x: STAGE_WIDTH - 16, y: 26 }, { dx: -48, dy: -12 }, 'Solve Time')
     stageMark('Star pace read-out', { x: STAGE_WIDTH - 16, y: 68 }, { dx: -48, dy: 0 }, 'Star pace')
-    stageMark('Maze title', { x: 90, y: 110 }, { dy: -30 })
+    stageMark('Maze name', { x: 90, y: 110 }, { dy: -30 })
     const spout = clientOf(box, s.maze.spout)
     marks.push({ term: 'Spout tap target', x: spout.x, y: spout.y, dy: -44, see: 'Spout' })
     await shoot('ready', marks)
@@ -755,7 +769,7 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     stageMark('Timer read-out', { x: STAGE_WIDTH - 16, y: 110 }, { dx: -48, dy: 4 }, 'Timer')
     stageMark('Solve Time read-out', { x: STAGE_WIDTH - 16, y: 26 }, { dx: -48, dy: -12 }, 'Solve Time')
     stageMark('Star pace read-out', { x: STAGE_WIDTH - 16, y: 68 }, { dx: -48, dy: 0 }, 'Star pace')
-    stageMark('Maze title', { x: 90, y: 110 }, { dy: -30 })
+    stageMark('Maze name', { x: 90, y: 110 }, { dy: -30 })
     await shoot('timer-ready', marks)
   }
   {
@@ -831,6 +845,138 @@ test('captures the UI glossary screenshots', async ({ page }) => {
   }
 
   expect(consoleErrors, 'the capture must run clean').toEqual([])
+})
+
+test('captures the maze structure labels', async ({ page }) => {
+  test.setTimeout(120_000)
+  await mkdir(ANN, { recursive: true })
+
+  // The structure capture needs no play: a Ready Maze shows every element,
+  // and the Maze model + Ring angles from the debug hook place each mark.
+  // Maze 20 (the traps tier) so the Trap label has a real Trap to point at.
+  await page.goto('/')
+  await seedProgress(page, { through: 20 })
+  await page.reload()
+  await page.locator('#gallery .maze-card').nth(20).click()
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => (window as unknown as { __ringmazeDebug?: { getPhase(): string } }).__ringmazeDebug?.getPhase()),
+      { timeout: 4000 },
+    )
+    .toBe('ready')
+
+  const s = await page.evaluate(() => {
+    const hook = (window as unknown as { __ringmazeDebug?: { getSnapshot(): unknown } }).__ringmazeDebug
+    if (!hook) throw new Error('no debug hook')
+    const g = hook.getSnapshot() as {
+      rings: { outer: { angle: number }; inner: { angle: number } }
+      maze: {
+        centre: { x: number; y: number }
+        spout: { x: number; y: number }
+        outer: StructureRing
+        inner: StructureRing
+        pockets: StructurePocket[]
+      }
+    }
+    return { rings: g.rings, maze: g.maze }
+  })
+
+  const box = (await page.locator('#game canvas').boundingBox()) as Box
+  const stageToClient = (b: Box, stage: StagePoint): { x: number; y: number } => {
+    const scale = b.width / STAGE_WIDTH
+    return { x: b.x + stage.x * scale, y: b.y + stage.y * scale }
+  }
+  const at = (radius: number, angle: number): { x: number; y: number } =>
+    stageToClient(box, onStage({ x: s.maze.centre.x + radius * Math.cos(angle), y: s.maze.centre.y + radius * Math.sin(angle) }))
+  /** Badge offset pointing radially out of the Maze (CSS px). */
+  const out = (angle: number, d: number): { dx: number; dy: number } => ({ dx: Math.cos(angle) * d, dy: Math.sin(angle) * d })
+  const world = (angle: number, ring: 'outer' | 'inner'): number =>
+    angle + (ring === 'outer' ? s.rings.outer.angle : s.rings.inner.angle)
+  const clearOf = (gates: { angle: number; halfAngle: number }[], angle: number, ringAngle: number): boolean =>
+    gates.every((g) => Math.abs(wrapToPi(g.angle + ringAngle - angle)) > Math.max(0.5, g.halfAngle + 0.2))
+
+  const m = s.maze
+  const spoutPolar = Math.atan2(m.spout.y - m.centre.y, m.spout.x - m.centre.x)
+  const marks: Mark[] = []
+  const push = (term: string, p: { x: number; y: number }, offset: { dx?: number; dy?: number } = {}, see?: string): void => {
+    marks.push({ term, x: p.x, y: p.y, ...offset, see })
+  }
+
+  // 1-3: the drop cluster at the top — Spout, its rim Gate, the rim Pocket.
+  push('Spout', stageToClient(box, onStage(m.spout)), { dy: -44 })
+  const entry = [...m.outer.outerWall.gates].sort(
+    (a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)),
+  )[0]
+  const entryWorld = world(entry!.angle, 'outer')
+  push('Entry Gate', at(m.outer.outerWall.radius, entryWorld), { dx: -46 })
+  const pocket = [...m.pockets]
+    .filter((p) => p.outerRadius > 100)
+    .sort((a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)))[0]
+  push('Pocket', at((pocket!.innerRadius + pocket!.outerRadius) / 2, pocket!.angle), { dx: 52 })
+
+  // 4-8: the Outer Ring's parts, anchored at quiet angles.
+  push('Rim', at(m.outer.outerWall.radius, 2.5), out(2.5, 44))
+  let wallPolar = 2.0
+  for (const cand of [2.0, 1.6, 2.4, -2.6, 0.9]) {
+    if (clearOf(m.outer.innerWall.gates, cand, s.rings.outer.angle)) {
+      wallPolar = cand
+      break
+    }
+  }
+  push('Wall', at(m.outer.innerWall.radius, wallPolar), out(wallPolar, 40))
+  push('Channel', at((m.outer.outerWall.radius + m.outer.innerWall.radius) / 2, 0.75), out(0.75, 46))
+  const gate = [...m.outer.innerWall.gates].sort(
+    (a, b) =>
+      Math.abs(wrapToPi(a.angle + s.rings.outer.angle - Math.PI / 2)) -
+      Math.abs(wrapToPi(b.angle + s.rings.outer.angle - Math.PI / 2)),
+  )[0]
+  const gateWorld = world(gate!.angle, 'outer')
+  push('Gate', at(m.outer.innerWall.radius, gateWorld), out(gateWorld, 46))
+  const moatR = (m.outer.innerWall.radius + m.inner.outerWall.radius) / 2
+  let moatPolar = Math.PI / 2
+  for (const cand of [Math.PI / 2, 0.9, 2.2, -0.6]) {
+    if (
+      clearOf(m.outer.innerWall.gates, cand, s.rings.outer.angle) &&
+      clearOf(m.inner.outerWall.gates, cand, s.rings.inner.angle)
+    ) {
+      moatPolar = cand
+      break
+    }
+  }
+  push('Moat', at(moatR, moatPolar), out(moatPolar, 46))
+
+  // 9-12: the hazards, the sweep, the centre.
+  const trapRing: 'outer' | 'inner' = m.outer.traps.length > 0 ? 'outer' : 'inner'
+  const trap = (trapRing === 'outer' ? m.outer.traps : m.inner.traps)[0]!
+  const trapWorld = world(trap.angle, trapRing)
+  push('Trap', at((trap.innerRadius + trap.outerRadius) / 2, trapWorld), out(trapWorld, 48))
+  const padRing: 'outer' | 'inner' = m.outer.paddles.length > 0 ? 'outer' : 'inner'
+  const paddle = (padRing === 'outer' ? m.outer.paddles : m.inner.paddles)[0]!
+  const padWorld = world(paddle.angle, padRing)
+  push('Paddle', at((paddle.innerRadius + paddle.outerRadius) / 2, padWorld), out(padWorld, 56))
+  push('Inner Ring', at(m.inner.outerWall.radius, -2.3), out(-2.3, 46))
+  push('Hub', stageToClient(box, onStage(m.centre)), { dy: 56 }, 'Home')
+
+  await page.screenshot({ path: path.join(OUT, 'structure.png') })
+  await writeFile(
+    path.join(ANN, 'structure.json'),
+    `${JSON.stringify({ name: 'structure', width: 390, height: 844, dsf: DSF, marks }, null, 2)}\n`,
+  )
+  expect(marks.map((k) => k.term), 'every structure element is labelled').toEqual([
+    'Spout',
+    'Entry Gate',
+    'Pocket',
+    'Rim',
+    'Wall',
+    'Channel',
+    'Gate',
+    'Moat',
+    'Trap',
+    'Paddle',
+    'Inner Ring',
+    'Hub',
+  ])
 })
 
 /** Seed solved progress for the first `through` Mazes (0-based, exclusive),

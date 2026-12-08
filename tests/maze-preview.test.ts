@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MazeModel } from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
-import { spoutTailEnd } from '../src/presentation/maze-markings'
+import { coveCheckerboard, isCove, spoutTailEnd } from '../src/presentation/maze-markings'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
 
 const mazes = playedMazes()
@@ -40,6 +40,25 @@ describe('the Maze preview', () => {
     expect(countOf(svg, '<line class="pocket-lip"')).toBe(warmUp.maze.pockets.length * 2)
   })
 
+  it('checks each Cove with the cells the scene fills, and not the Pocket', () => {
+    for (const played of mazes) {
+      const svg = mazePreviewSvg(played.maze)
+      const coves = played.maze.pockets.filter((pocket) => isCove(played.maze, pocket))
+      const pocket = played.maze.pockets.filter((pocket) => !isCove(played.maze, pocket))
+      expect(coves.length, `${played.curated.tier} ${played.curated.seed}: its Coves`).toBeGreaterThan(0)
+      expect(pocket, `${played.curated.tier} ${played.curated.seed}: the Pocket is no Cove`).toHaveLength(1)
+      const cells = coves.flatMap((cove) => coveCheckerboard(played.maze.centre, cove))
+      expect(countOf(svg, '<polygon class="cove-check"')).toBe(cells.length)
+      for (const cell of cells) {
+        expect(svg).toContain(
+          `<polygon class="cove-check" points="${cell.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ')}"/>`,
+        )
+      }
+      // Under the walls, whose strokes cover the checker's root and tip edges.
+      expect(svg.indexOf('<polygon class="cove-check"')).toBeLessThan(svg.indexOf('class="wall"'))
+    }
+  })
+
   it('draws Traps exactly where the Maze has them, across the whole played set', () => {
     for (const played of mazes) {
       const traps = played.maze.outer.traps.length + played.maze.inner.traps.length
@@ -59,7 +78,7 @@ describe('the Maze preview', () => {
     expect(svg).toContain('<circle class="spout"')
   })
 
-  it("aims the Spout's tail where the scene does: the rim Pocket the entry drop comes to rest at", () => {
+  it("draws the Spout's tail to the end the scene draws it to", () => {
     for (const played of mazes) {
       const svg = mazePreviewSvg(played.maze)
       const tail = spoutTailEnd(played.maze)

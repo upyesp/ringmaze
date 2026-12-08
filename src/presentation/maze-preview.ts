@@ -1,5 +1,5 @@
 import type { MazeModel, RingModel } from '../content/maze'
-import { spoutTailEnd } from './maze-markings'
+import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
 
 /**
  * Vector previews for the gallery's Maze cards (spec: "Gallery — ten
@@ -121,6 +121,17 @@ export function mazePreviewSvg(maze: MazeModel): string {
   const reach = Math.max(maze.outer.outerWall.radius, spoutReach) + 14
   const parts: string[] = []
 
+  // The Coves' checker goes under everything: the walls drawn next cover
+  // its root and tip edges, the lips after them its sides.
+  for (const pocket of maze.pockets) {
+    if (isCove(maze, pocket)) {
+      for (const cell of coveCheckerboard(maze.centre, pocket)) {
+        const points = cell.map((point) => `${fix(point.x)},${fix(point.y)}`).join(' ')
+        parts.push(`<polygon class="cove-check" points="${points}"/>`)
+      }
+    }
+  }
+
   parts.push(ringMarkup(maze, maze.outer))
   parts.push(ringMarkup(maze, maze.inner))
 
@@ -138,7 +149,7 @@ export function mazePreviewSvg(maze: MazeModel): string {
   // Home: the fixed hub post at the centre.
   parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
 
-  // The Spout above the rim, its tail pointing at the rim Pocket the
+  // The Spout above the rim, its tail on the bearing of the Cove the
   // entry drop comes to rest at.
   const tail = spoutTailEnd(maze)
   parts.push(

@@ -265,8 +265,12 @@ const alignSpout = async (page: Page): Promise<void> => {
   // A pause before lifting: a stopped drag is not a flick.
   await page.waitForTimeout(150)
   await page.mouse.up()
+  // The settle poll runs under CI's two-worker load, where a drag's
+  // frames arrive in bursts; three seconds flaked there while the same
+  // drag passed locally. Eight covers the loaded case without slowing
+  // the passing path (the poll returns as soon as spoutReady flips).
   await expect
-    .poll(async () => (await debugSnapshot(page)).spoutReady, { timeout: 3000 })
+    .poll(async () => (await debugSnapshot(page)).spoutReady, { timeout: 8000 })
     .toBe(true)
 }
 

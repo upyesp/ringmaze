@@ -197,6 +197,12 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
  *   generator has always banned there;
  * - every opening still spans at least MIN_GAP_UNITS (ADR 0015's floor).
  *
+ * A fourth pin is the curated set's alone: every curated Maze's rim
+ * wall pieces stay at least MIN_GAP_UNITS wide — the wall-piece
+ * ladder's first rung. Instrumented across the whole set, no rim ever
+ * left that rung, so the fallback rungs have never been needed and the
+ * curated set pins the floor it actually keeps.
+ *
  * The Mazes are generated at the shipping generator version, so the
  * sweep pins the invariants for every future version too, not only v3.
  */
@@ -284,6 +290,25 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
           expect(units, `${label} ${name}: opening ${units.toFixed(2)}u`).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
         }
       }
+    }
+  })
+
+  it("keeps every curated Maze's rim wall pieces on the ladder's first rung", () => {
+    // The rim's wall-piece ladder can fall back to 8- or 4-unit pieces
+    // when a layout cannot open wider ones. Instrumented over the whole
+    // sweep set, no rim ever left the first rung — the narrowest curated
+    // piece measured 17.97 units (oubliette) — so the curated thirty pin
+    // the floor they actually keep: a generator change that pushed a
+    // curated rim onto a fallback rung fails here, and curation should
+    // look again. The broad seeds stay unpinned; the ladder exists for
+    // their unlucky layouts.
+    for (const { curated, maze } of playedMazes()) {
+      const rim = maze.outer.outerWall
+      const narrowest = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
+      expect(
+        narrowest,
+        `${curated.tier} ${curated.number} (${curated.seed}) narrowest rim wall piece ${narrowest.toFixed(2)}u`,
+      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
     }
   })
 })

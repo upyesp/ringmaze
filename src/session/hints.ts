@@ -79,9 +79,9 @@ export function nextHintStepIndex(route: Route, progress: HintProgress): number 
 }
 
 /**
- * Seated: in the Inner Ring, resting on the hub wall between the hub
- * Pocket's lips (the chute). The same judgement the route driver makes,
- * made here from the Ball's observed position.
+ * Seated: in the Inner Ring, resting on the hub wall in the hub
+ * Pocket's chute, between its lips. The same judgement the route
+ * driver makes, made here from the Ball's observed position.
  */
 export function seatedInChute(maze: MazeModel, ballX: number, ballY: number, ballRadius: number): boolean {
   const distance = Math.hypot(ballX - maze.centre.x, ballY - maze.centre.y)
@@ -125,8 +125,8 @@ function gateOf(maze: MazeModel, step: RouteStep): GateModel {
  * solver's own working position for that wall. The Entry Gate goes under
  * the Spout; the drop-zone Gates (Moat wall and Transfer) go over the rim
  * Pocket, where the held Ball waits; a home Gate goes under the Ball in
- * the chute — the driver aims at the Ball's measured position — or at the
- * chute's apex (the hub Pocket) while the Ball is still travelling.
+ * the chute — the driver aims at the Ball's measured position — or at
+ * the apex of the hub Pocket's chute while the Ball is still travelling.
  */
 function workingPosition(
   maze: MazeModel,

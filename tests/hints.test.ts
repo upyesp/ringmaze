@@ -69,7 +69,7 @@ function speedOf(snapshot: SessionSnapshot): number {
   return Math.hypot(snapshot.ball.vx, snapshot.ball.vy)
 }
 
-/** The hub Pocket's chute (the hub Pocket's lips), as the driver sizes it. */
+/** The hub Pocket's chute, as the driver sizes it: half its lip-to-lip opening. */
 const HUB_CHUTE_HALF_ANGLE =
   maze.pockets.find((pocket) => Math.abs(wrapToPi(pocket.angle - HUB_POCKET_ANGLE)) < 1e-6)?.halfAngle ?? 0.35
 

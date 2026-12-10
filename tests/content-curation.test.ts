@@ -9,10 +9,17 @@ import {
   withinTierBand,
   type Pars,
 } from '../src/content/pars'
+import { createHandmadeMaze, type MazeModel } from '../src/content/maze'
 import { curateSeed, judgeMaze, toCuratedList, type Rejection, type VerifiedMaze } from '../src/content/verify'
 import { TIERS, type Tier } from '../src/content/tiers'
 
 const pars = (rotationPar: number, solveTimeParMs = 4000): Pars => ({ rotationPar, solveTimeParMs })
+
+/** A verified Maze carrying a given model, with in-band Pars. */
+const verifiedOnMaze = (maze: MazeModel, seed: string, tier: Tier): VerifiedMaze => ({
+  ...verifiedWith(seed, tier, 5),
+  maze,
+})
 
 /** A verified Maze with given Pars, for judging without solving. */
 const verifiedWith = (seed: string, tier: Tier, routeRotation: number, solveTimeMs = 4000): VerifiedMaze => ({
@@ -67,6 +74,20 @@ describe('curation', () => {
   it('rejects a straight drop: a route that turns almost nothing after release', () => {
     expect(rejectionOf('warm-up', 0)).toBe('straight-drop')
     expect(rejectionOf('warm-up', STRAIGHT_DROP_ROTATION_PAR / (1 + PAR_MARGIN) - 0.01)).toBe('straight-drop')
+  })
+
+  it('rejects a Maze whose narrowest opening is below the minimum gap', () => {
+    // A hand-cut hairline: the home wall's only Gate at 0.1 rad spans
+    // 0.1 × 2 × 70 = 14 units — Traps 6's rendering hairline, below ADR
+    // 0015's 16.68-unit floor. Version 1's generator cannot produce such
+    // an opening, so the test judges a hand-made Maze: the floor must
+    // bind every future generator version, not just today's output.
+    const handmade = createHandmadeMaze()
+    const hairline: MazeModel = {
+      ...handmade,
+      inner: { ...handmade.inner, innerWall: { ...handmade.inner.innerWall, gates: [{ angle: 0, halfAngle: 0.1 }] } },
+    }
+    expect(judgeMaze(verifiedOnMaze(hairline, 'aldford', 'traps'), 'aldford', 'traps').rejection).toBe('below-min-gap')
   })
 
   it('rejects Pars outside the Tier\'s band, above the floor or beyond the ceiling', () => {

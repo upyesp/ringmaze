@@ -1,5 +1,5 @@
 import { generateMaze, GENERATOR_VERSION } from './generator'
-import type { MazeModel } from './maze'
+import { MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from './maze'
 import { TIERS, type Tier } from './tiers'
 import { STRAIGHT_DROP_ROTATION_PAR, timerFor, withinTierBand, type Pars } from './pars'
 import { solveMaze, type Route } from './solver'
@@ -57,7 +57,7 @@ export function verifySeed(seed: string, tier: Tier): VerifiedMaze | null {
  * not listed: the solver plays with the Traps in place, so a Maze whose
  * only route crossed a Trap has no route and is 'unsolvable'.
  */
-export type Rejection = 'unsolvable' | 'straight-drop' | 'par-outside-band'
+export type Rejection = 'unsolvable' | 'below-min-gap' | 'straight-drop' | 'par-outside-band'
 
 /** One entry of the curated list (spec: "Tier, number, seed, generator version, Pars, Timer"). */
 export interface CuratedMaze {
@@ -81,14 +81,18 @@ export interface CurationVerdict {
 
 /**
  * Judge a verified Maze against the spec's curation criteria: solvable,
- * no straight drop, Pars within the Tier's band.
+ * no opening below the minimum gap (ADR 0015's floor, checked on the
+ * generated model so it binds every generator version), no straight
+ * drop, Pars within the Tier's band.
  */
 export function judgeMaze(verified: VerifiedMaze | null, seed: string, tier: Tier): CurationVerdict {
   if (verified === null) {
     return { seed, tier, verified: null, rejection: 'unsolvable' }
   }
   let rejection: Rejection | null = null
-  if (verified.pars.rotationPar < STRAIGHT_DROP_ROTATION_PAR) {
+  if (minOpeningUnits(verified.maze) < MIN_GAP_UNITS) {
+    rejection = 'below-min-gap'
+  } else if (verified.pars.rotationPar < STRAIGHT_DROP_ROTATION_PAR) {
     rejection = 'straight-drop'
   } else if (!withinTierBand(tier, verified.pars)) {
     rejection = 'par-outside-band'

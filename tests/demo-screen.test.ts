@@ -3,7 +3,8 @@ import { BALL_RADIUS } from '../src/content/generator'
 import { playedMazes } from '../src/content/played-mazes'
 import { DEMO_REEL } from '../src/content/demo-reel'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
-import { demoCycleMs, demoFrameAt, demoReelSvg } from '../src/presentation/demo-screen'
+import { demoCycleMs, demoFrameAt, demoHoldAt, demoReelSvg } from '../src/presentation/demo-screen'
+import { HOME_PULSE_HALOS } from '../src/presentation/home-pulse'
 
 /** The real reel, and the demo Maze it plays: Warm-Up 4. */
 const reel = DEMO_REEL
@@ -40,6 +41,32 @@ describe('the demo playback timing', () => {
     // since cycles multiply the tick's own float representation).
     expect(demoFrameAt(reel, demoCycleMs(reel))).toBe(0)
     expect(demoFrameAt(reel, demoCycleMs(reel) * 3 + reel.tickMs * 5.5)).toBe(5)
+  })
+})
+
+describe('the solved hold', () => {
+  it('reports how far into the hold a cycle sits, null while the reel plays', () => {
+    const playMs = frameCount * reel.tickMs
+    expect(demoHoldAt(reel, 0)).toBeNull()
+    expect(demoHoldAt(reel, playMs - 1)).toBeNull()
+    // Into the hold: the hold's own clock, from zero.
+    expect(demoHoldAt(reel, playMs)).toBe(0)
+    expect(demoHoldAt(reel, playMs + 500)).toBe(500)
+    // The next loop plays again: the reward restarts with the film.
+    expect(demoHoldAt(reel, demoCycleMs(reel))).toBeNull()
+    // A later loop's hold is cycle-relative, like the frame it poses
+    // (a half-tick-style window: cycles multiply the tick's own float
+    // representation).
+    expect(demoHoldAt(reel, demoCycleMs(reel) * 2 + playMs + 250)).toBeCloseTo(250, 1)
+  })
+
+  it('ships the reward pulse halos, over the fixed furniture, Ball on top', () => {
+    const svg = demoReelSvg(maze)
+    expect(countOf(svg, '<circle class="demo-halo"')).toBe(HOME_PULSE_HALOS)
+    // The scene's own draw order: fixed furniture, then the pulse's
+    // halos, then the Ball.
+    expect(svg.indexOf('class="demo-home-pulse"')).toBeGreaterThan(svg.indexOf('class="home"'))
+    expect(svg.indexOf('class="demo-ball"')).toBeGreaterThan(svg.indexOf('class="demo-home-pulse"'))
   })
 })
 

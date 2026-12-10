@@ -11,6 +11,7 @@ import type { RouteGateWall } from '../content/solver'
 import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
 import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
+import { homeBreathedRadius, homeHalosAt } from './home-pulse'
 import type { ThemeController } from './theme'
 import type { AudioContextState, SoundEngine } from './sound-engine'
 import {
@@ -83,19 +84,6 @@ export interface RingMazeDebugUiState {
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
-
-/** The solved Maze's reward: Home pulses — soft halos ripple out of the
- * hub at this period, and the hub itself breathes, for as long as the
- * results show. Reduced motion keeps Home still (ADR 0011): the reward
- * is the solve, the Stars are its announcement. */
-const HOME_PULSE_PERIOD_MS = 1100
-/** How many halos ripple at once (phase-offset around the period), how
- * far one grows past the hub, how strong it starts, and how far the hub
- * itself breathes (as a fraction of its radius, from rest). */
-const HOME_PULSE_HALOS = 2
-const HOME_HALO_REACH = 2.2
-const HOME_HALO_ALPHA = 0.28
-const HOME_BREATHE = 0.1
 
 /** The results Stars' reveal: one Star appears every so many ms. */
 const STAR_REVEAL_MS = 350
@@ -1216,10 +1204,15 @@ export class GameScene extends Phaser.Scene {
    * Reduced motion holds the ready Spout steady at its full radius —
    * readiness still reads (bright, ringed), it just does not breathe.
    */
-  /** Home, the fixed hub post the Ball rests on. A solved Attempt
-   * rewards the player with a pulse: soft halos ripple out of the hub
-   * and fade as they grow, and the hub itself breathes from rest, in
-   * the theme's Home colour. */
+  /**
+   * Home, the fixed hub post the Ball rests on. A solved Attempt
+   * rewards the player with a pulse (home-pulse.ts: the pulse's one
+   * maths — the landing demo's SVG drives the same functions): soft
+   * halos ripple out of the hub and fade as they grow, and the hub
+   * itself breathes from rest, in the theme's Home colour. Reduced
+   * motion keeps Home still (ADR 0011): the reward is the solve, the
+   * Stars are its announcement.
+   */
   #drawHome(snapshot: SessionSnapshot, timeMs: number): void {
     const g = this.#mazeGraphics
     if (g === undefined) {
@@ -1233,14 +1226,12 @@ export class GameScene extends Phaser.Scene {
       return
     }
     const elapsed = timeMs - solvedAtMs
-    for (let i = 0; i < HOME_PULSE_HALOS; i += 1) {
-      const t = (elapsed / HOME_PULSE_PERIOD_MS + i / HOME_PULSE_HALOS) % 1
-      g.fillStyle(hexToInt(this.#palette.home), HOME_HALO_ALPHA * (1 - t))
-      g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius * (1 + (HOME_HALO_REACH - 1) * t))
+    for (const { radius, alpha } of homeHalosAt(maze.homeRadius, elapsed)) {
+      g.fillStyle(hexToInt(this.#palette.home), alpha)
+      g.fillCircle(maze.centre.x, maze.centre.y, radius)
     }
-    const breathe = 1 + (HOME_BREATHE / 2) * (1 - Math.cos((elapsed / HOME_PULSE_PERIOD_MS) * TAU))
     g.fillStyle(hexToInt(this.#palette.home), 1)
-    g.fillCircle(maze.centre.x, maze.centre.y, maze.homeRadius * breathe)
+    g.fillCircle(maze.centre.x, maze.centre.y, homeBreathedRadius(maze.homeRadius, elapsed))
   }
 
   #drawSpout(snapshot: SessionSnapshot, timeMs: number): void {

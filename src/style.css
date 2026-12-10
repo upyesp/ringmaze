@@ -132,6 +132,13 @@ h1 {
   stroke-width: 1.5;
 }
 
+/* The reward pulse's halos (GLOSSARY: Home): the loop drives their
+   radii and opacity through the solved hold, with the pulse's one
+   maths (home-pulse.ts) — the flourish the scene draws on its canvas. */
+.maze-demo .demo-halo {
+  fill: var(--home);
+}
+
 /* The stage box: Phaser scales the 9:16 logical stage uniformly into
    whatever room is left and letterboxes the rest. On a phone it gets the
    full width: the page's own padding is a few pixels (main's safe-area

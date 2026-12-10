@@ -2,6 +2,7 @@ import { BALL_RADIUS } from '../content/generator'
 import type { MazeModel } from '../content/maze'
 import { type DemoReel } from '../content/demo-reel'
 import { mazeCoveMarkup, mazeFixedMarkup, mazeRingMarkup, mazeViewBoxReach } from './maze-preview'
+import { HOME_PULSE_HALOS, homeBreathedRadius, homeHalosAt } from './home-pulse'
 import { onReducedMotionChange, prefersReducedMotion } from './motion'
 
 /**
@@ -49,6 +50,20 @@ export function demoFrameAt(reel: DemoReel, elapsedMs: number): number {
 }
 
 /**
+ * How far into the solved hold the cycle at `elapsedMs` sits, or null
+ * while the reel is still playing: the reward pulse runs on this clock
+ * (home-pulse.ts), starting when the film reaches Home and restarting
+ * each loop, exactly as a solve restarts the scene's own pulse. Pure,
+ * like {@link demoFrameAt}, so the hold's maths is testable without a
+ * DOM.
+ */
+export function demoHoldAt(reel: DemoReel, elapsedMs: number): number | null {
+  const t = elapsedMs % demoCycleMs(reel)
+  const playMs = (reel.frames.length / 4) * reel.tickMs
+  return t >= playMs ? t - playMs : null
+}
+
+/**
  * The demo's SVG: the Maze drawn at angle zero (the reel supplies the
  * motion), each Ring in its own group for the playback to turn, and the
  * Ball drawn over everything. Decorative, like the previews.
@@ -63,6 +78,14 @@ export function demoReelSvg(maze: MazeModel): string {
   parts.push(`<g class="demo-ring demo-ring-outer">${mazeRingMarkup(maze, maze.outer)}</g>`)
   parts.push(`<g class="demo-ring demo-ring-inner">${mazeRingMarkup(maze, maze.inner)}</g>`)
   parts.push(mazeFixedMarkup(maze))
+
+  // The reward pulse's halos (GLOSSARY: Home, maths in home-pulse.ts):
+  // over the fixed furniture and under the Ball, the scene's own order.
+  // Hidden until the loop drives them through the solved hold.
+  const halos = Array.from({ length: HOME_PULSE_HALOS }, (_, i) =>
+    `<circle class="demo-halo" data-halo="${i}" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="0"/>`,
+  ).join('')
+  parts.push(`<g class="demo-home-pulse" visibility="hidden">${halos}</g>`)
 
   // The Ball, drawn last like the scene draws it: its first pose is the
   // reel's first frame, applied by mountDemo before anything paints.
@@ -98,7 +121,18 @@ export function mountDemo(root: HTMLElement, maze: MazeModel, reel: DemoReel): D
   const outer = root.querySelector('.demo-ring-outer')
   const inner = root.querySelector('.demo-ring-inner')
   const ball = root.querySelector('.demo-ball')
-  if (svg === null || outer === null || inner === null || ball === null) {
+  const pulse = root.querySelector('.demo-home-pulse')
+  const haloCircles = root.querySelectorAll('.demo-halo')
+  const home = root.querySelector('.home')
+  if (
+    svg === null ||
+    outer === null ||
+    inner === null ||
+    ball === null ||
+    pulse === null ||
+    haloCircles.length !== HOME_PULSE_HALOS ||
+    home === null
+  ) {
     throw new Error('the demo markup is missing a part the playback drives')
   }
   // The Spout and its stem wear the demo Maze's Tier accent, the way the
@@ -117,6 +151,26 @@ export function mountDemo(root: HTMLElement, maze: MazeModel, reel: DemoReel): D
     inner.setAttribute('transform', `rotate(${degrees(reel.frames[o + 3]!)} ${maze.centre.x} ${maze.centre.y})`)
   }
 
+  /** The solved hold's reward — halos ripple out of the hub and the hub
+   * breathes, with the pulse's one maths (home-pulse.ts), the same
+   * flourish the scene draws on its canvas; the rest of the cycle shows
+   * the hub at rest and no halos. */
+  const reward = (holdMs: number | null): void => {
+    if (holdMs === null) {
+      pulse.setAttribute('visibility', 'hidden')
+      home.setAttribute('r', String(maze.homeRadius))
+      return
+    }
+    pulse.setAttribute('visibility', 'visible')
+    const halos = homeHalosAt(maze.homeRadius, holdMs)
+    haloCircles.forEach((circle, i) => {
+      const { radius, alpha } = halos[i]!
+      circle.setAttribute('r', radius.toFixed(2))
+      circle.setAttribute('fill-opacity', alpha.toFixed(3))
+    })
+    home.setAttribute('r', homeBreathedRadius(maze.homeRadius, holdMs).toFixed(2))
+  }
+
   let raf = 0
   let elapsed = 0
   let last: number | null = null
@@ -131,6 +185,7 @@ export function mountDemo(root: HTMLElement, maze: MazeModel, reel: DemoReel): D
     }
     last = now
     pose(demoFrameAt(reel, elapsed))
+    reward(demoHoldAt(reel, elapsed))
     raf = requestAnimationFrame(render)
   }
 
@@ -167,14 +222,16 @@ export function mountDemo(root: HTMLElement, maze: MazeModel, reel: DemoReel): D
     if (reduced) {
       stopLoop()
       pose(0)
+      reward(null)
     } else {
       startLoop()
     }
   })
 
   // The first pose before the loop starts, and the static one under
-  // reduced motion: the Maze as the player first sees it.
+  // reduced motion: the Maze as the player first sees it, hub at rest.
   pose(0)
+  reward(null)
   startLoop()
 
   return {

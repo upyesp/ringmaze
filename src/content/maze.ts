@@ -13,6 +13,8 @@
  * all radii and for pointer polar angles.
  */
 
+import { TAU } from '../session/geometry'
+
 export interface Vec2 {
   readonly x: number
   readonly y: number
@@ -110,6 +112,106 @@ export interface MazeModel {
   readonly generatorVersion: number
   /** Whether this Maze carries a Timer (a Tier-3 mechanic). */
   readonly hasTimer: boolean
+}
+
+/**
+ * The narrowest opening a Maze may show (ADR 0015). Every wall's Gates and
+ * merged openings must span at least this many stage units of arc at the
+ * wall's radius, so no gap in a wall is ever too small for a player to see.
+ *
+ * The size comes from Traps 6: its rim's only visible opening measured
+ * 4.1688 units (a rendering hairline), and 4 × 4.1688 = 16.6753, rounded
+ * up to 16.68. The v1 generator's Gate ranges cannot produce a smaller
+ * opening; this floor pins that for every future version too.
+ */
+export const MIN_GAP_UNITS = 16.68
+
+/** One arc piece of a wall: the wall between two of its openings. */
+export interface WallArc {
+  /** Start angle, radians, raw (unwrapped, as the model's angles sum). */
+  readonly start: number
+  /** Angular span, radians in (0, 2π). */
+  readonly span: number
+}
+
+/** One opening in a wall: a Gate, or several overlapping Gates merged. */
+export interface GateOpening {
+  /** Start angle, radians in [0, 2π). */
+  readonly start: number
+  /** Angular span, radians in (0, 2π]. */
+  readonly span: number
+}
+
+const normalize = (angle: number): number => ((angle % TAU) + TAU) % TAU
+
+/**
+ * A wall's arc pieces: the wall drawn between its Gates (ADR 0015). Each
+ * pair of consecutive Gates contributes the arc from one Gate's edge to
+ * the next Gate's edge; overlapping adjacent Gates are one continuous
+ * opening and contribute no arc, and the piece that wraps ±π extends by a
+ * full turn. This one rule is what the play scene draws, what the gallery
+ * previews draw, and what the physics world builds walls from — the three
+ * used to disagree on which pairs wrap, and a wrapped pair that should
+ * have merged painted a near-full-circle wall over every Gate in the wall
+ * (Traps 6's rim), leaving a hairline opening 4.17 units wide.
+ *
+ * Starts stay raw (never normalized): the physics world is deterministic
+ * down to the float (ADR 0001), and the pieces' angles must keep the exact
+ * values the pre-0015 code fed Matter for every Maze that never had
+ * overlapping Gates.
+ */
+export function wallArcs(gates: readonly GateModel[]): readonly WallArc[] {
+  const sorted = [...gates].sort((a, b) => a.angle - b.angle)
+  const arcs: WallArc[] = []
+  for (let i = 0; i < sorted.length; i++) {
+    const current = sorted[i]!
+    const next = sorted[(i + 1) % sorted.length]!
+    const start = current.angle + current.halfAngle
+    let end = next.angle - next.halfAngle
+    if (i === sorted.length - 1) {
+      // Wrapping from the last Gate to the first across ±π. The TAU goes
+      // on `end` before the subtraction, not into the span afterwards:
+      // the physics world is deterministic down to the float (ADR 0001)
+      // and this keeps every piece angle bitwise where it always was.
+      while (end <= start) {
+        end += TAU
+      }
+    } else if (end <= start) {
+      // Adjacent Gates overlap: one continuous opening, no arc between.
+      continue
+    }
+    const span = end - start
+    if (span > 0 && span < TAU) {
+      arcs.push({ start, span })
+    }
+  }
+  return arcs
+}
+
+/**
+ * A wall's openings: its Gates, with overlapping adjacent Gates merged
+ * into one continuous opening (the same reading {@link wallArcs} draws).
+ * A wall with no Gates is one opening: the full circle. Opening spans are
+ * in radians; a wall's opening in stage units is `span × wall.radius`.
+ */
+export function gateOpenings(gates: readonly GateModel[]): readonly GateOpening[] {
+  const arcs = wallArcs(gates)
+    .map(({ start, span }) => ({ start: normalize(start), span }))
+  if (arcs.length === 0) {
+    return [{ start: 0, span: TAU }]
+  }
+  const sorted = [...arcs].sort((a, b) => a.start - b.start)
+  const openings: GateOpening[] = []
+  let end = sorted[0]!.start + sorted[0]!.span
+  for (let i = 1; i <= sorted.length; i++) {
+    const arc = sorted[i % sorted.length]!
+    const arcStart = arc.start + (i === sorted.length ? TAU : 0)
+    if (arcStart > end) {
+      openings.push({ start: normalize(end), span: arcStart - end })
+    }
+    end = Math.max(end, arcStart + arc.span)
+  }
+  return openings
 }
 
 const gate = (angle: number, halfAngle: number): GateModel => ({ angle, halfAngle })

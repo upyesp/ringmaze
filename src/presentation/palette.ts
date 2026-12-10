@@ -42,7 +42,10 @@ export interface ThemePalette {
   /** The Hint reveal's highlight (distinct from walls, accent and stars). */
   readonly hint: string
   /** Scene strokes: Ring walls, Paddles, Pocket lips, Trap sectors,
-   * Home, the Ball (and its outline), the hit-area guides. */
+   * Home, the Ball (and its outline), and the hit-area guide hue (the
+   * guides are no longer drawn every frame — ADR 0015: a 1-unit circle
+   * across a Gate's opening reads as a crack — but the hue stays here for
+   * hand-checks to borrow). */
   readonly wall: string
   readonly paddle: string
   readonly pocket: string

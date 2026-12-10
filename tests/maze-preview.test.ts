@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MazeModel } from '../src/content/maze'
+import { gateOpenings, type MazeModel } from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
 import { coveCheckerboard, isCove, spoutTailEnd } from '../src/presentation/maze-markings'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
@@ -7,10 +7,11 @@ import { mazePreviewSvg } from '../src/presentation/maze-preview'
 const mazes = playedMazes()
 const warmUp = mazes[0]!
 
-/** The four walls' total Gate count: each Gate makes one arc gap. */
-const gateCount = (maze: MazeModel): number =>
+/** The four walls' total opening count: each opening makes one arc gap
+ * (overlapping adjacent Gates merge into one — ADR 0015). */
+const openingCount = (maze: MazeModel): number =>
   [maze.outer.outerWall, maze.outer.innerWall, maze.inner.outerWall, maze.inner.innerWall].reduce(
-    (total, wall) => total + wall.gates.length,
+    (total, wall) => total + gateOpenings(wall.gates).length,
     0,
   )
 
@@ -30,7 +31,7 @@ describe('the Maze preview', () => {
   it('renders the walls with their Gates as arc gaps, straight from the model', () => {
     for (const played of mazes) {
       const svg = mazePreviewSvg(played.maze)
-      expect(countOf(svg, '<path class="wall"')).toBe(gateCount(played.maze))
+      expect(countOf(svg, '<path class="wall"')).toBe(openingCount(played.maze))
       expect(countOf(svg, '<line class="paddle"')).toBe(played.maze.outer.paddles.length + played.maze.inner.paddles.length)
     }
   })

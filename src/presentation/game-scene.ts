@@ -1,8 +1,8 @@
 import Phaser from 'phaser'
-import type { MazeModel, RingId, WallModel } from '../content/maze'
+import { wallArcs, type MazeModel, type RingId, type WallModel } from '../content/maze'
 import type { Tier } from '../content/tiers'
 import { TAU, polarPoint } from '../session/geometry'
-import { HINTS_PER_ATTEMPT, SPOUT_HIT_RADIUS } from '../session/game-session'
+import { HINTS_PER_ATTEMPT } from '../session/game-session'
 import type { RingMazeApp } from '../session/app'
 import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
@@ -640,7 +640,6 @@ export class GameScene extends Phaser.Scene {
     this.#clearLayers()
 
     // The Maze, in its own coordinates (the layer carries the offset).
-    this.#drawHitAreaGuides(maze)
     this.#drawTraps(snapshot)
     this.#drawPockets(maze)
     this.#drawRing(maze, 'outer', snapshot.rings.outer.angle, snapshot.activeRing)
@@ -1145,21 +1144,6 @@ export class GameScene extends Phaser.Scene {
     g.strokeCircle(ball.x, ball.y, ball.radius)
   }
 
-  /** Faint circles marking the hit-area thresholds in stage units. */
-  #drawHitAreaGuides(maze: MazeModel): void {
-    const g = this.#mazeGraphics
-    if (g === undefined) {
-      return
-    }
-    g.lineStyle(1, hexToInt(this.#palette.guide), 1)
-    g.strokeCircle(maze.centre.x, maze.centre.y, maze.inner.outerWall.radius)
-    g.strokeCircle(maze.centre.x, maze.centre.y, maze.outer.outerWall.radius)
-    // The Spout's generous tap target (spec: "a generous tap target around
-    // the Spout and Ball"), drawn so it can be checked by hand.
-    g.lineStyle(1, hexToInt(this.#palette.guide), 1)
-    g.strokeCircle(maze.spout.x, maze.spout.y, SPOUT_HIT_RADIUS)
-  }
-
   #drawRing(maze: MazeModel, ring: RingId, angle: number, activeRing: RingId | null): void {
     const g = this.#mazeGraphics
     if (g === undefined) {
@@ -1180,7 +1164,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** A wall is a full circle with its Gates cut out as arc gaps. */
+  /**
+   * A wall is its arc pieces with its Gates cut out as openings — the one
+   * rule `wallArcs` works out (ADR 0015), shared with the gallery previews
+   * and the physics world, so what a player sees is what the Ball collides
+   * with. Adjacent overlapping Gates leave no arc between them: one
+   * continuous opening, never a near-full-circle wall painted over the
+   * other Gates (the hairline crack Traps 6 used to show).
+   */
   #drawWall(
     centre: { x: number; y: number },
     wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] },
@@ -1192,21 +1183,10 @@ export class GameScene extends Phaser.Scene {
     if (g === undefined || wall.gates.length === 0) {
       return
     }
-    const gates = [...wall.gates].sort((a, b) => a.angle - b.angle)
     g.lineStyle(lineWidth, color, 1)
-    for (let i = 0; i < gates.length; i++) {
-      const current = gates[i]
-      if (current === undefined) {
-        continue
-      }
-      const next = gates[(i + 1) % gates.length] ?? current
-      const start = current.angle + current.halfAngle + ringAngle
-      let end = next.angle - next.halfAngle + ringAngle
-      if (end <= start) {
-        end += TAU
-      }
+    for (const { start, span } of wallArcs(wall.gates)) {
       g.beginPath()
-      g.arc(centre.x, centre.y, wall.radius, start, end)
+      g.arc(centre.x, centre.y, wall.radius, start + ringAngle, start + span + ringAngle)
       g.strokePath()
     }
   }

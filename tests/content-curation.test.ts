@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateMaze } from '../src/content/generator'
+import { generateMaze, GENERATOR_VERSION } from '../src/content/generator'
 import {
   PAR_MARGIN,
   STRAIGHT_DROP_ROTATION_PAR,
@@ -18,7 +18,7 @@ const pars = (rotationPar: number, solveTimeParMs = 4000): Pars => ({ rotationPa
 const verifiedWith = (seed: string, tier: Tier, routeRotation: number, solveTimeMs = 4000): VerifiedMaze => ({
   seed,
   tier,
-  generatorVersion: 1,
+  generatorVersion: GENERATOR_VERSION,
   maze: generateMaze(seed, tier),
   route: { steps: [], rotation: routeRotation },
   pars: pars(routeRotation * (1 + PAR_MARGIN), solveTimeMs * (1 + PAR_MARGIN)),
@@ -80,11 +80,12 @@ describe('curation', () => {
   })
 
   it('keeps a real seed whose best route is a straight drop out of content', () => {
-    // mistral in Against the Clock: a moat Gate sits under the rim Pocket
-    // at an Entry alignment and the Ball runs Home with no counted turn.
+    // mistral in Against the Clock: a moat Gate sits under the rim
+    // Pocket at an Entry alignment and the Ball runs Home with no
+    // counted turn.
     const verdict = curateSeed('mistral', 'against-the-clock')
     expect(verdict.verified).not.toBeNull()
-    expect(verdict.verified!.route.rotation).toBe(0)
+    expect(verdict.verified!.route.rotation).toBeLessThan(STRAIGHT_DROP_ROTATION_PAR / (1 + PAR_MARGIN))
     expect(verdict.rejection).toBe('straight-drop')
   }, 60_000)
 
@@ -111,7 +112,7 @@ describe('curation', () => {
       ['against-the-clock', 1, 'rye'],
     ])
     for (const maze of list) {
-      expect(maze.generatorVersion).toBe(1)
+      expect(maze.generatorVersion).toBe(GENERATOR_VERSION)
       expect(maze.timerMs).toBe(maze.tier === 'against-the-clock' ? maze.pars.solveTimeParMs * TIMER_PAR_MULTIPLE : null)
     }
   })

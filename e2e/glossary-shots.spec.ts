@@ -995,7 +995,7 @@ async function seedProgress(page: Page, opts: { through: number }): Promise<void
   }
   await page.evaluate(
     (payload) => {
-      window.localStorage.setItem('ringmaze.progress.v1', JSON.stringify({ version: 1, coachSeen: true, ...payload }))
+      window.localStorage.setItem('ringmaze.progress.v2', JSON.stringify({ version: 2, coachSeen: true, ...payload }))
     },
     { bestStars, bestSolveTimeMs },
   )

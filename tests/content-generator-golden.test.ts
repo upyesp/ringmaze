@@ -23,19 +23,48 @@ const PINS: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> =
   ['zephyr-42', 'against-the-clock', '3c77e2845dde543c7fa21649d1edff2786548ecd8dd3142f1b74566da51bc0d4'],
 ]
 
-const digest = (seed: string, tier: Tier): string =>
-  createHash('sha256').update(JSON.stringify(generateMaze(seed, tier, VERSION))).digest('hex')
+const digest = (seed: string, tier: Tier, version: number): string =>
+  createHash('sha256').update(JSON.stringify(generateMaze(seed, tier, version))).digest('hex')
 
 describe('generator version 1, pinned', () => {
   it('regenerates six Mazes byte for byte', () => {
     for (const [seed, tier, sha256] of PINS) {
-      expect(digest(seed, tier), `${tier} ${seed}`).toBe(sha256)
+      expect(digest(seed, tier, VERSION), `${tier} ${seed}`).toBe(sha256)
     }
   })
 
   it('names the pinned version on every Maze it pins', () => {
     for (const [seed, tier] of PINS) {
       expect(generateMaze(seed, tier, VERSION).generatorVersion).toBe(VERSION)
+    }
+  })
+})
+
+/**
+ * Golden pins for generator version 2 (ADR 0015, amended): the rim
+ * Gates cut at the fixed rim size band, everything else version 1's
+ * placements. Same six seeds, frozen the moment it shipped.
+ */
+const VERSION_2 = 2
+const PINS_V2: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
+  ['quiet-harbour', 'warm-up', '702bebf036bdd1fcb2308d490c8c05bc689e9a150a804bf0f1179974a80fdda3'],
+  ['bramble', 'warm-up', '6d2af1e21f10ca4f0de1f2779d78fef17f3ad838a5dd4a9bea555ccb0bad7ba8'],
+  ['aldford', 'traps', 'f43b15df945867e412f35d3442abf079907a4d83d808b5c97ccb1e9e77eb0d83'],
+  ['sassafras', 'traps', '1b7f6f7899b94e0d098a76f5eb4974b43f8a08a6404d2d039414668af3df38f1'],
+  ['9-volt', 'against-the-clock', '7dddc1e22bcfcb2b7c6137260ffc33d11ea0827288c87ed95b94d1ee5b119f4d'],
+  ['zephyr-42', 'against-the-clock', '5d955056a410f98962fdbc784b1992217b8e9a9d575de9d4e4c5e1edffc88121'],
+]
+
+describe('generator version 2, pinned', () => {
+  it('regenerates six Mazes byte for byte', () => {
+    for (const [seed, tier, sha256] of PINS_V2) {
+      expect(digest(seed, tier, VERSION_2), `${tier} ${seed}`).toBe(sha256)
+    }
+  })
+
+  it('names the pinned version on every Maze it pins', () => {
+    for (const [seed, tier] of PINS_V2) {
+      expect(generateMaze(seed, tier, VERSION_2).generatorVersion).toBe(VERSION_2)
     }
   })
 })

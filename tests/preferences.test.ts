@@ -4,7 +4,7 @@ import {
   PREFERENCES_STORAGE_VERSION,
   PreferencesStore,
 } from '../src/session/preferences'
-import { InMemoryProgressAdapter, type ProgressAdapter } from '../src/session/progress'
+import { InMemoryProgressAdapter, PROGRESS_STORAGE_KEY, type ProgressAdapter } from '../src/session/progress'
 
 /** An adapter pre-seeded with a raw payload under the preferences key. */
 const seededAdapter = (raw: string | null): ProgressAdapter => {
@@ -56,7 +56,7 @@ describe('the preferences store', () => {
     const adapter = new InMemoryProgressAdapter()
     new PreferencesStore(adapter).setTheme('dark')
     // The versioned progress key is untouched by a theme change.
-    expect(adapter.read('ringmaze.progress.v1')).toBeNull()
+    expect(adapter.read(PROGRESS_STORAGE_KEY)).toBeNull()
   })
 
   it('keeps a throwing adapter from crashing the game', () => {

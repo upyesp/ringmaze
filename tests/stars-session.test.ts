@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze, type MazeModel } from '../src/content/maze'
 import type { Pars } from '../src/content/pars'
 import { GameSession } from '../src/session/game-session'
-import { InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
+import { InMemoryProgressAdapter, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { runFor, sweepRing, tapSpout, TICK_MS, turnRingTo } from './helpers/drive'
 
 /** Generous pars: whatever the Attempt does, both are met. */
@@ -241,7 +241,7 @@ describe('best Stars and best Solve Time', () => {
     expect(snapshot.bestStars).toBe(3)
     expect(snapshot.bestSolveTimeMs).toBe(snapshot.solveTimeMs)
     // Persisted, under the Maze's key.
-    const payload = JSON.parse(adapter.read('ringmaze.progress.v1') ?? '{}') as {
+    const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY) ?? '{}') as {
       bestStars?: Record<string, number>
       bestSolveTimeMs?: Record<string, number>
     }

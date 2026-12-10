@@ -115,9 +115,33 @@ export interface MazeModel {
 }
 
 /**
- * The narrowest opening a Maze may show (ADR 0015). Every wall's Gates and
- * merged openings must span at least this many stage units of arc at the
- * wall's radius, so no gap in a wall is ever too small for a player to see.
+ * The fixed gap sizes (ADR 0015, amended 2026-12-10), in stage units of
+ * arc: each wall's Gates are cut at a small fixed band — the same band
+ * for every Gate on the wall — so gaps no longer grow with their ring.
+ *
+ * {@link GAP_SIZE_MIN_UNITS}–{@link GAP_SIZE_MAX_UNITS} is the home
+ * wall's own Gate size (version 1's home draw, 0.26–0.32 rad at radius
+ * 70), the size the product owner picked as good, and the reference for
+ * every other wall. The rim Gates are cut at their own band
+ * ({@link RIM_GAP_SIZE_MIN_UNITS}–{@link RIM_GAP_SIZE_MAX_UNITS}): the
+ * kicked entry drop's measured floor, above what a smaller Gate could
+ * let through. The moat wall and its Transfer Gates keep version 1's
+ * coupled ranges — one passage whose per-Gate variance the aligned
+ * drop needs.
+ */
+export const GAP_SIZE_MIN_UNITS = 36.4
+export const GAP_SIZE_MAX_UNITS = 44.8
+export const RIM_GAP_SIZE_MIN_UNITS = 79.2
+export const RIM_GAP_SIZE_MAX_UNITS = 88
+
+/**
+ * The narrowest opening a Maze may show (ADR 0015). Every wall's Gates
+ * and merged openings must span at least this many stage units of arc
+ * at the wall's radius, so no gap in a wall is ever too small for a
+ * player to see. Beneath the fixed gap size ({@link GAP_SIZE_MIN_UNITS})
+ * this floor is the safety net: it binds the Transfer Gates (which the
+ * moat invariant keeps narrower than their host Gate), any merged
+ * opening of overlapping Gates, and every future generator version.
  *
  * The size comes from Traps 6: its rim's only visible opening measured
  * 4.1688 units (a rendering hairline), and 4 × 4.1688 = 16.6753, rounded

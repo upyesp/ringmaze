@@ -32,7 +32,7 @@ describe('the generator', () => {
   })
 
   it('marks every Maze with the generator version that made it', () => {
-    expect(GENERATOR_VERSION).toBe(1)
+    expect(GENERATOR_VERSION).toBe(2)
     for (const tier of TIERS) {
       expect(generateMaze('bramble', tier).generatorVersion).toBe(GENERATOR_VERSION)
     }
@@ -40,8 +40,15 @@ describe('the generator', () => {
 
   it('regenerates the same Maze when the version is named explicitly', () => {
     const implicit = generateMaze('bramble', 'warm-up')
-    const explicit = generateMaze('bramble', 'warm-up', 1)
+    const explicit = generateMaze('bramble', 'warm-up', GENERATOR_VERSION)
     expect(jsonOf(explicit)).toBe(jsonOf(implicit))
+  })
+
+  it('still serves version 1, unchanged, at its own name', () => {
+    // Version 1 is frozen (ADR 0002): its Mazes are what players scored
+    // on before the fixed gap sizes. Its output never changes, and it
+    // says so on its face.
+    expect(generateMaze('bramble', 'warm-up', 1).generatorVersion).toBe(1)
   })
 
   it('refuses versions it has never heard of', () => {

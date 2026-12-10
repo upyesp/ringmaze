@@ -116,7 +116,11 @@ _Avoid_: track, lane, groove, trench
 
 **Pocket**:
 The fixed funnel that leads the **Ball** down to **Home**: its mouth opens into the **Inner Ring**'s **Channel** and it narrows to the **Hub** at its foot. Like a **Cove**, it belongs to no **Ring** and never turns.
-_Avoid_: funnel, chute, throat, well
+_Avoid_: funnel, throat, well
+
+**Chute**:
+The seat at the foot of the hub **Pocket**, between its two lips, where the **Ball** comes to rest under gravity while a home **Gate** is turned under it. Only the hub **Pocket** has one.
+_Avoid_: mouth, throat, well
 
 **Cove**:
 A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Cove** does not turn, a **Gate** can rotate underneath a held **Ball**.

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { generateMaze } from '../src/content/generator'
+import {
+  ENTRY_CORRIDOR_CLEARANCE_UNITS,
+  ENTRY_GATE_ANGLE,
+  MOAT_ENTRY_CORRIDOR_WINDOW,
+  generateMaze,
+} from '../src/content/generator'
 import {
   GAP_SIZE_MAX_UNITS,
   GAP_SIZE_MIN_UNITS,
@@ -195,8 +200,6 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
  * The Mazes are generated at the shipping generator version, so the
  * sweep pins the invariants for every future version too, not only v3.
  */
-const ENTRY_CORRIDOR_CLEARANCE_UNITS = 12
-const MOAT_ENTRY_CORRIDOR_WINDOW = 0.55
 const BROAD_SWEEP_SEEDS = 64
 
 /** Angular distance between two angles, in [0, π]. */
@@ -248,7 +251,7 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
   it('keeps every other rim Gate the Entry Gate\'s arc plus 12 units away from it', () => {
     for (const { label, maze } of sweepMazes()) {
       const rim = maze.outer.outerWall
-      const entry = rim.gates.find((gate) => gate.angle === -Math.PI / 2)
+      const entry = rim.gates.find((gate) => gate.angle === ENTRY_GATE_ANGLE)
       expect(entry, `${label} rim: an Entry Gate under the Spout`).toBeDefined()
       for (const gate of rim.gates) {
         if (gate === entry) {
@@ -267,7 +270,7 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
     for (const { label, maze } of sweepMazes()) {
       for (const gate of maze.outer.innerWall.gates) {
         expect(
-          angularDist(gate.angle, -Math.PI / 2),
+          angularDist(gate.angle, ENTRY_GATE_ANGLE),
           `${label} moat: Gate at ${gate.angle.toFixed(3)} in the entry corridor`,
         ).toBeGreaterThan(MOAT_ENTRY_CORRIDOR_WINDOW - 1e-9)
       }

@@ -155,6 +155,9 @@ export const GENERATOR_VERSION = 3
 export const POCKET_ANGLE_DROP_ZONE = -Math.PI / 2 + 0.355
 /** Absolute angle of the hub Pocket at 12 o'clock around Home. */
 export const HUB_POCKET_ANGLE = -Math.PI / 2
+/** Absolute angle of the Entry Gate: one is forced under the Spout,
+ * which sits over the centre at 12 o'clock. */
+export const ENTRY_GATE_ANGLE = -Math.PI / 2
 /** Stage angle of a Ring channel's lowest point (6 o'clock), where the Ball comes to rest. */
 export const BOTTOM_ANGLE = Math.PI / 2
 
@@ -279,15 +282,24 @@ const arcsSeparated = (
 ): boolean => placed.every((other) => Math.abs(wrapToPi(angle - other.angle)) >= halfAngle + other.halfAngle + clearance)
 
 /**
+ * The moat wall's own entry-corridor window: no moat Gate may sit within
+ * ±0.55 rad of the Entry Gate's angle at the initial angles — the entry
+ * drop crosses the moat wall's radius at 12 o'clock, and an open Gate
+ * there would steal the Ball into the moat at entry. The moat wall has
+ * kept this window since version 1.
+ */
+export const MOAT_ENTRY_CORRIDOR_WINDOW = 0.55
+
+/**
  * The entry corridor (issue #24): the Entry Gate's arc plus 12 units of
  * clear Rim wall on each side. Twelve units is the Spout's kick — the
  * drift the released Ball carries sideways while it crosses the Rim
  * (ADR 0015, amended) — so an opening nearer than that to the Entry Gate
  * could catch the kicked drop on its way in, or read as a second mouth
  * merged with the first. The moat wall's Gates have always kept their
- * own corridor window (±0.55 at 12 o'clock); this is the Rim's.
+ * own corridor window (MOAT_ENTRY_CORRIDOR_WINDOW); this is the Rim's.
  */
-const ENTRY_CORRIDOR_CLEARANCE_UNITS = 12
+export const ENTRY_CORRIDOR_CLEARANCE_UNITS = 12
 
 /**
  * The wall piece between two rim Gates, in stage units, retried at
@@ -392,7 +404,7 @@ function generateV1(seed: string, tier: Tier): MazeModel {
   //    and the moat-bottom resting zone (no alcove traps for the return).
   const rimGates: GateModel[] = []
   const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
-  rimGates.push(gate(-Math.PI / 2, rng.range(0.24, 0.28)))
+  rimGates.push(gate(ENTRY_GATE_ANGLE, rng.range(0.24, 0.28)))
   for (const { angle, halfAngle } of placeWall(
     rng,
     rimCount - 1,
@@ -410,7 +422,7 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     rng,
     moatCount,
     { min: 0.22, max: 0.26 },
-    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, -Math.PI / 2, 0.55),
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, ENTRY_GATE_ANGLE, MOAT_ENTRY_CORRIDOR_WINDOW),
   )) {
     moatGates.push(gate(angle, halfAngle))
   }
@@ -633,7 +645,7 @@ function generateV2(seed: string, tier: Tier): MazeModel {
   //    and the moat-bottom resting zone (no alcove traps for the return).
   const rimGates: GateModel[] = []
   const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
-  rimGates.push(gate(-Math.PI / 2, gapAt(rng.range(ENTRY_GATE_DRAW.min, ENTRY_GATE_DRAW.max), ENTRY_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim)))
+  rimGates.push(gate(ENTRY_GATE_ANGLE, gapAt(rng.range(ENTRY_GATE_DRAW.min, ENTRY_GATE_DRAW.max), ENTRY_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim)))
   for (const { angle, halfAngle } of placeWall(
     rng,
     rimCount - 1,
@@ -655,7 +667,7 @@ function generateV2(seed: string, tier: Tier): MazeModel {
     rng,
     moatCount,
     { min: 0.22, max: 0.26 },
-    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, -Math.PI / 2, 0.55),
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, ENTRY_GATE_ANGLE, MOAT_ENTRY_CORRIDOR_WINDOW),
   )) {
     moatGates.push(gate(angle, halfAngle))
   }
@@ -848,7 +860,7 @@ function generateV3(seed: string, tier: Tier): MazeModel {
   const rimGates: GateModel[] = []
   const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
   const entryGate = gate(
-    -Math.PI / 2,
+    ENTRY_GATE_ANGLE,
     gapAt(rng.range(ENTRY_GATE_DRAW.min, ENTRY_GATE_DRAW.max), ENTRY_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim),
   )
   rimGates.push(entryGate)
@@ -868,7 +880,7 @@ function generateV3(seed: string, tier: Tier): MazeModel {
     rng,
     moatCount,
     { min: 0.22, max: 0.26 },
-    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, -Math.PI / 2, 0.55),
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, ENTRY_GATE_ANGLE, MOAT_ENTRY_CORRIDOR_WINDOW),
   )) {
     moatGates.push(gate(angle, halfAngle))
   }

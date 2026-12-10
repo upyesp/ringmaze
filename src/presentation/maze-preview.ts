@@ -1,4 +1,4 @@
-import type { MazeModel, RingModel } from '../content/maze'
+import { wallArcs, type MazeModel, type RingModel } from '../content/maze'
 import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
 
 /**
@@ -14,7 +14,6 @@ import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
  * noise.
  */
 
-const TAU = Math.PI * 2
 /** Fixed decimals: stable markup, no float noise in diffs or tests. */
 const fix = (value: number): string => value.toFixed(2)
 
@@ -32,28 +31,18 @@ const arcPath = (cx: number, cy: number, radius: number, start: number, end: num
 }
 
 /**
- * A wall is its arcs between consecutive Gates — each Gate is the gap
- * between two arcs, so a wall with G Gates contributes G arcs (the same
- * segmentation the play scene draws).
+ * A wall is its arcs between consecutive openings — each Gate is the gap
+ * between two arcs, and overlapping adjacent Gates merge into one gap, so
+ * a wall contributes one arc per opening boundary the shared rule draws
+ * (`wallArcs`, ADR 0015; the same arcs the play scene draws and the
+ * physics builds).
  */
 function wallPaths(maze: MazeModel, wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] }): string[] {
   const { x: cx, y: cy } = maze.centre
   if (wall.gates.length === 0) {
     return [`<circle class="wall" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(wall.radius)}"/>`]
   }
-  const gates = [...wall.gates].sort((a, b) => a.angle - b.angle)
-  const paths: string[] = []
-  for (let i = 0; i < gates.length; i++) {
-    const current = gates[i]!
-    const next = gates[(i + 1) % gates.length]!
-    let end = next.angle - next.halfAngle
-    let start = current.angle + current.halfAngle
-    if (end <= start) {
-      end += TAU
-    }
-    paths.push(`<path class="wall" d="${arcPath(cx, cy, wall.radius, start, end)}"/>`)
-  }
-  return paths
+  return wallArcs(wall.gates).map(({ start, span }) => `<path class="wall" d="${arcPath(cx, cy, wall.radius, start, start + span)}"/>`)
 }
 
 /** A Trap: a filled annular sector (it turns with its Ring; previews show angle zero). */

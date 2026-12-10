@@ -1,5 +1,5 @@
 import * as Matter from 'matter-js'
-import type { MazeModel, RingId } from '../content/maze'
+import { wallArcs, type MazeModel, type RingId } from '../content/maze'
 import { BALL_RADIUS } from '../content/generator'
 import { TAU, polarPoint, wrapToPi } from './geometry'
 
@@ -193,30 +193,11 @@ export class PhysicsWorld {
     radius: number,
     gates: readonly { angle: number; halfAngle: number }[],
   ): void {
-    const sorted = [...gates].sort((a, b) => a.angle - b.angle)
-    const spans: { start: number; end: number }[] = []
-    if (sorted.length === 0) {
-      spans.push({ start: -Math.PI, end: Math.PI })
-    } else {
-      for (let i = 0; i < sorted.length; i++) {
-        const current = sorted[i]!
-        const next = sorted[(i + 1) % sorted.length]!
-        const start = current.angle + current.halfAngle
-        let end = next.angle - next.halfAngle
-        if (i === sorted.length - 1) {
-          // Wrapping from the last Gate to the first across \u00b1\u03c0.
-          while (end <= start) {
-            end += TAU
-          }
-        } else if (end <= start) {
-          // Adjacent Gates overlap: they form one continuous opening.
-          continue
-        }
-        spans.push({ start, end })
-      }
-    }
-    for (const { start, end } of spans) {
-      const span = end - start
+    // The wall's arc pieces (ADR 0015): the same rule the play scene draws
+    // and the previews draw, so a Gate a player can see is a gap the Ball
+    // can pass through. Overlapping adjacent Gates are one continuous
+    // opening; they contribute no piece between them.
+    for (const { start, span } of wallArcs(gates)) {
       const arcLength = radius * span
       const count = Math.max(1, Math.ceil(arcLength / PIECE_LENGTH))
       const pieceLength = (arcLength / count) * 1.25

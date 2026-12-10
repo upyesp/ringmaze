@@ -1,8 +1,34 @@
+import type { Route } from './solver'
 import type { MazeModel, RingId } from './maze'
 import { GameSession } from '../session/game-session'
+import type { SessionSnapshot } from '../session/snapshot'
 import { TAU, polarPoint, wrapToPi } from '../session/geometry'
 import { HUB_POCKET_ANGLE } from './generator'
 import { REFERENCE_TURNING_SPEED_RAD_PER_S } from './pars'
+
+/**
+ * The executable form of a checked-in Route: the driver's plan, rebuilt
+ * from the route's steps (the pre-release alignments, the executed drop,
+ * the optional carry and the home turn's direction). The Route is content
+ * (ADR 0002); this is how any consumer replays it through the Session.
+ */
+export function planFromRoute(route: Route): RoutePlan {
+  const entry = route.steps.find((step) => step.wall === 'entry')
+  const transfer = route.steps.find((step) => step.wall === 'transfer')
+  const drop = route.steps.find((step) => step.wall === 'moat')
+  const carry = route.steps.find((step) => step.role === 'carry')
+  const home = [...route.steps].reverse().find((step) => step.wall === 'home' && step.role === 'align')
+  if (entry === undefined || transfer === undefined || drop === undefined || home === undefined) {
+    throw new Error('the route is missing a step the plan needs')
+  }
+  return {
+    entry: { gateIndex: entry.gateIndex, rotation: entry.rotation },
+    transfer: { gateIndex: transfer.gateIndex, rotation: transfer.rotation },
+    drop: { gateIndex: drop.gateIndex, rotation: drop.rotation },
+    carry: carry === undefined ? null : { rotation: carry.rotation },
+    home: { dir: home.rotation >= 0 ? 1 : -1 },
+  }
+}
 
 /**
  * The headless route driver: the bridge between the abstract route and
@@ -121,6 +147,7 @@ export interface ReplayResult {
 
 interface Driver {
   readonly session: GameSession
+  readonly onTick: ((snapshot: SessionSnapshot) => void) | null
   now: number
   ticks: number
 }
@@ -132,6 +159,7 @@ const tickFor = (driver: Driver, ms: number): void => {
   while (remaining >= TICK_MS) {
     driver.session.tick(TICK_MS)
     driver.ticks += 1
+    driver.onTick?.(driver.session.snapshot)
     remaining -= TICK_MS
   }
   driver.now += ms
@@ -190,9 +218,7 @@ const waitUntil = (driver: Driver, ms: number, done: () => boolean): boolean => 
     if (done()) {
       return true
     }
-    driver.session.tick(TICK_MS)
-    driver.ticks += 1
-    driver.now += TICK_MS
+    tickFor(driver, TICK_MS)
   }
   return done()
 }
@@ -250,10 +276,15 @@ const hubChute = (maze: MazeModel): Chute => {
 export function replayRoute(
   maze: MazeModel,
   plan: RoutePlan,
-  options: { createSession?: (maze: MazeModel) => GameSession } = {},
+  options: {
+    createSession?: (maze: MazeModel) => GameSession
+    /** Observes every simulated tick's snapshot, in order (the demo reel's recorder). */
+    onTick?: (snapshot: SessionSnapshot) => void
+  } = {},
 ): ReplayResult {
   const driver: Driver = {
     session: options.createSession ? options.createSession(maze) : new GameSession(maze),
+    onTick: options.onTick ?? null,
     now: 0,
     ticks: 0,
   }

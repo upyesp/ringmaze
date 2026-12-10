@@ -28,22 +28,29 @@
   --pocket: #fbbf24;
   --trap: #ef4444;
   --home: #22c55e;
+  --ball: #f8fafc;
+  --ball-stroke: #0b1317;
   --tier-warm-up: #4ade80;
   --tier-traps: #fb923c;
   --tier-against-the-clock: #60a5fa;
 }
 
 /* A Tier section carries its accent; every card inside inherits it
-   (spec: "each Tier has its own accent palette within each theme"). */
-.tier-section[data-tier='warm-up'] {
+   (spec: "each Tier has its own accent palette within each theme"). The
+   landing demo wears its reel's Tier's accent the same way, from the
+   data-tier the mount sets on the svg. */
+.tier-section[data-tier='warm-up'],
+.maze-demo[data-tier='warm-up'] {
   --tier-accent: var(--tier-warm-up);
 }
 
-.tier-section[data-tier='traps'] {
+.tier-section[data-tier='traps'],
+.maze-demo[data-tier='traps'] {
   --tier-accent: var(--tier-traps);
 }
 
-.tier-section[data-tier='against-the-clock'] {
+.tier-section[data-tier='against-the-clock'],
+.maze-demo[data-tier='against-the-clock'] {
   --tier-accent: var(--tier-against-the-clock);
 }
 
@@ -97,6 +104,32 @@ h1 {
 .tagline {
   color: var(--muted);
   font-size: 15px;
+}
+
+/* The landing demo (GLOSSARY: Demo): the looping play-through under the
+   tagline — the Maze at human par speed. Sized like a Maze card's
+   preview, centred by the gallery's flex column; its markup reuses the
+   previews' named-part classes, so it draws with the theme's colours and
+   restyles live on a theme change. */
+#demo {
+  width: min(76vw, 340px);
+  line-height: 0;
+}
+
+#demo[hidden] {
+  display: none;
+}
+
+.maze-demo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.maze-demo .demo-ball {
+  fill: var(--ball);
+  stroke: var(--ball-stroke);
+  stroke-width: 1.5;
 }
 
 /* The stage box: Phaser scales the 9:16 logical stage uniformly into
@@ -251,32 +284,39 @@ h1 {
 }
 
 /* The previews draw the Maze from the same named colours the scene uses:
-   the theme controller's variables, so previews restyle live. */
-.maze-preview .wall {
+   the theme controller's variables, so previews restyle live. The landing
+   demo's markup (demo-screen.ts) reuses these same named parts, so the
+   Maze it plays wears the theme too. */
+.maze-preview .wall,
+.maze-demo .wall {
   fill: none;
   stroke: var(--wall);
   stroke-width: 5;
   stroke-linecap: round;
 }
 
-.maze-preview .paddle {
+.maze-preview .paddle,
+.maze-demo .paddle {
   stroke: var(--paddle);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
-.maze-preview .pocket-lip {
+.maze-preview .pocket-lip,
+.maze-demo .pocket-lip {
   stroke: var(--pocket);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 /* A Cove's checker, between its lips: the lips' colour, as the scene fills it. */
-.maze-preview .cove-check {
+.maze-preview .cove-check,
+.maze-demo .cove-check {
   fill: var(--pocket);
 }
 
-.maze-preview .trap {
+.maze-preview .trap,
+.maze-demo .trap {
   fill: var(--trap);
   /* As clearly as the scene draws it: the one hazard is never floor. */
   fill-opacity: 0.5;
@@ -284,28 +324,33 @@ h1 {
   stroke-width: 2;
 }
 
-.maze-preview .home {
+.maze-preview .home,
+.maze-demo .home {
   fill: var(--home);
 }
 
 /* The preview's Spout wears the Maze's Tier accent, like the stage's. */
-.maze-preview .spout {
+.maze-preview .spout,
+.maze-demo .spout {
   fill: var(--tier-accent, var(--accent));
 }
 
-.maze-preview .spout-stem {
+.maze-preview .spout-stem,
+.maze-demo .spout-stem {
   stroke: var(--tier-accent, var(--accent));
   stroke-width: 4;
   stroke-linecap: round;
 }
 
-.maze-preview .timer-badge circle {
+.maze-preview .timer-badge circle,
+.maze-demo .timer-badge circle {
   fill: none;
   stroke: var(--star);
   stroke-width: 2.5;
 }
 
-.maze-preview .timer-badge line {
+.maze-preview .timer-badge line,
+.maze-demo .timer-badge line {
   stroke: var(--star);
   stroke-width: 2.5;
   stroke-linecap: round;

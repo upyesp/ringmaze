@@ -82,6 +82,68 @@ function ringMarkup(maze: MazeModel, ring: RingModel): string {
   return parts.join('')
 }
 
+/**
+ * A Ring's parts, drawn at angle zero: the markup one Ring contributes
+ * (walls, Paddles, Traps). Shared by the gallery's card previews and the
+ * landing demo, which wraps each Ring's group so it can turn it — one
+ * drawing rule for every vector surface (ADR 0015's spirit: the scene,
+ * the previews and the demo draw the same arcs from the same model).
+ */
+export function mazeRingMarkup(maze: MazeModel, ring: RingModel): string {
+  return ringMarkup(maze, ring)
+}
+
+/**
+ * The Maze's fixed furniture, drawn at its absolute angles: the Pockets'
+ * lips, the hub post at Home, the Spout and, for a Timer Tier, its badge.
+ * Everything that belongs to no Ring — shared by the previews and the
+ * landing demo.
+ */
+export function mazeFixedMarkup(maze: MazeModel): string {
+  const { x: cx, y: cy } = maze.centre
+  const parts: string[] = []
+  for (const pocket of maze.pockets) {
+    for (const side of [-1, 1] as const) {
+      const root = point(cx, cy, pocket.innerRadius, pocket.angle + side * pocket.halfAngle)
+      const tip = point(cx, cy, pocket.outerRadius, pocket.angle + side * pocket.halfAngle)
+      parts.push(
+        `<line class="pocket-lip" x1="${fix(root.x)}" y1="${fix(root.y)}" x2="${fix(tip.x)}" y2="${fix(tip.y)}"/>`,
+      )
+    }
+  }
+  parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
+  const tail = spoutTailEnd(maze)
+  parts.push(
+    `<line class="spout-stem" x1="${fix(maze.spout.x)}" y1="${fix(maze.spout.y)}" x2="${fix(tail.x)}" y2="${fix(tail.y)}"/>`,
+  )
+  parts.push(`<circle class="spout" cx="${fix(maze.spout.x)}" cy="${fix(maze.spout.y)}" r="10"/>`)
+  if (maze.hasTimer) {
+    parts.push(timerBadge(cx - mazeViewBoxReach(maze) + 16, cy - mazeViewBoxReach(maze) + 16, 11))
+  }
+  return parts.join('')
+}
+
+/** The Coves' checker polygons: drawn under everything else. */
+export function mazeCoveMarkup(maze: MazeModel): string {
+  const parts: string[] = []
+  for (const pocket of maze.pockets) {
+    if (isCove(maze, pocket)) {
+      for (const cell of coveCheckerboard(maze.centre, pocket)) {
+        const points = cell.map((point) => `${fix(point.x)},${fix(point.y)}`).join(' ')
+        parts.push(`<polygon class="cove-check" points="${points}"/>`)
+      }
+    }
+  }
+  return parts.join('')
+}
+
+/** Half the square viewBox's side: the rim (or Spout's reach) plus margin. */
+export function mazeViewBoxReach(maze: MazeModel): number {
+  const { x: cx, y: cy } = maze.centre
+  const spoutReach = Math.hypot(maze.spout.x - cx, maze.spout.y - cy)
+  return Math.max(maze.outer.outerWall.radius, spoutReach) + 14
+}
+
 /** A small clock face: the badge of a Tier that plays against the Timer. */
 function timerBadge(x: number, y: number, radius: number): string {
   const hand = (length: number, angle: number): { x: number; y: number } => ({
@@ -102,53 +164,24 @@ function timerBadge(x: number, y: number, radius: number): string {
 /**
  * The Maze's preview: self-contained SVG markup, decorative (the card's
  * text carries the Stars, time and name), scalable to any card size via
- * its viewBox.
+ * its viewBox. Composed from the shared pieces ({@link mazeCoveMarkup},
+ * {@link mazeRingMarkup}, {@link mazeFixedMarkup}) so the previews, the
+ * landing demo and the scene can never drift apart.
  */
 export function mazePreviewSvg(maze: MazeModel): string {
   const { x: cx, y: cy } = maze.centre
-  const spoutReach = Math.hypot(maze.spout.x - cx, maze.spout.y - cy)
-  const reach = Math.max(maze.outer.outerWall.radius, spoutReach) + 14
+  const reach = mazeViewBoxReach(maze)
   const parts: string[] = []
 
   // The Coves' checker goes under everything: the walls drawn next cover
   // its root and tip edges, the lips after them its sides.
-  for (const pocket of maze.pockets) {
-    if (isCove(maze, pocket)) {
-      for (const cell of coveCheckerboard(maze.centre, pocket)) {
-        const points = cell.map((point) => `${fix(point.x)},${fix(point.y)}`).join(' ')
-        parts.push(`<polygon class="cove-check" points="${points}"/>`)
-      }
-    }
-  }
+  parts.push(mazeCoveMarkup(maze))
 
   parts.push(ringMarkup(maze, maze.outer))
   parts.push(ringMarkup(maze, maze.inner))
 
-  // Pockets are fixed, absolute-angle lips — two per Pocket.
-  for (const pocket of maze.pockets) {
-    for (const side of [-1, 1] as const) {
-      const root = point(cx, cy, pocket.innerRadius, pocket.angle + side * pocket.halfAngle)
-      const tip = point(cx, cy, pocket.outerRadius, pocket.angle + side * pocket.halfAngle)
-      parts.push(
-        `<line class="pocket-lip" x1="${fix(root.x)}" y1="${fix(root.y)}" x2="${fix(tip.x)}" y2="${fix(tip.y)}"/>`,
-      )
-    }
-  }
-
-  // Home: the fixed hub post at the centre.
-  parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
-
-  // The Spout above the rim, its tail on the bearing of the Cove the
-  // entry drop comes to rest at.
-  const tail = spoutTailEnd(maze)
-  parts.push(
-    `<line class="spout-stem" x1="${fix(maze.spout.x)}" y1="${fix(maze.spout.y)}" x2="${fix(tail.x)}" y2="${fix(tail.y)}"/>`,
-  )
-  parts.push(`<circle class="spout" cx="${fix(maze.spout.x)}" cy="${fix(maze.spout.y)}" r="10"/>`)
-
-  if (maze.hasTimer) {
-    parts.push(timerBadge(cx - reach + 16, cy - reach + 16, 11))
-  }
+  // Pockets, Home and the Spout: fixed, absolute-angle furniture.
+  parts.push(mazeFixedMarkup(maze))
 
   return [
     `<svg class="maze-preview" viewBox="${fix(cx - reach)} ${fix(cy - reach)} ${fix(reach * 2)} ${fix(reach * 2)}" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">`,

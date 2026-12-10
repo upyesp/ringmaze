@@ -244,6 +244,9 @@ _Avoid_: home, exit
 
 ### On the Gallery and Settings screens
 
+**Demo**:\nThe looping play-through under the **Gallery**'s tagline: Warm-Up 4 recorded from its **Route** and played back at human par speed in the **Theme**'s colours, pausing at **Home** before it repeats. It shows a new player how the game plays; it is not an **Attempt** and records nothing.
+_Avoid_: trailer, attract mode, preview (that is the **Card**'s still Maze)
+
 **Lifetime total**:
 The **Gallery** header's count of **Stars** earned across the whole played set ("★ 12 / 90").
 _Avoid_: total score, progress bar

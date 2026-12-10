@@ -166,12 +166,15 @@ export function cssVariables(palette: ThemePalette): Record<string, string> {
     '--star': palette.star,
     '--hint': palette.hint,
     // The gallery previews draw the Maze from the same named colours the
-    // scene uses, so the previews restyle with the theme too.
+    // scene uses, so the previews restyle with the theme too. The landing
+    // demo's Ball joins them: it is the one moving part the previews lack.
     '--wall': palette.wall,
     '--paddle': palette.paddle,
     '--pocket': palette.pocket,
     '--trap': palette.trap,
     '--home': palette.home,
+    '--ball': palette.ball,
+    '--ball-stroke': palette.ballStroke,
     '--tier-warm-up': palette.tiers['warm-up'],
     '--tier-traps': palette.tiers.traps,
     '--tier-against-the-clock': palette.tiers['against-the-clock'],

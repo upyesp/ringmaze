@@ -55,6 +55,18 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   await expect(cards.nth(29).locator('.maze-name')).toHaveText('Against the Clock 10')
   await expect(page.locator('#gallery .maze-card svg.maze-preview').first()).toBeVisible()
   expect(await page.locator('#gallery svg.maze-preview image').count()).toBe(0)
+  // The tagline tells the player what the game is and how it plays, and
+  // the demo (GLOSSARY: Demo) under it shows it: Warm-Up 4 playing
+  // itself, an animated reel — its Ball really moves.
+  await expect(page.locator('#gallery .tagline')).toHaveText(
+    'A maze of concentric rings. Guide the ball home, to the middle.',
+  )
+  const demoBall = page.locator('#demo svg.maze-demo .demo-ball')
+  await expect(demoBall).toBeVisible()
+  const demoBallX = await demoBall.getAttribute('cx')
+  await expect
+    .poll(() => demoBall.getAttribute('cx'), { timeout: 9000 })
+    .not.toBe(demoBallX)
   // A fresh device: the first Maze unlocked, everything else locked.
   await expect(cards.first()).toBeEnabled()
   for (let i = 1; i < PLAYED_MAZES.length; i++) {
@@ -284,6 +296,9 @@ test('dragging turns the Ring one-to-one (read from the debug snapshot)', async 
   await page.goto('/')
   // Enter the Maze through the gallery's real button, as a player does.
   await openMazeFromGallery(page)
+  // The landing demo rides the gallery: opening a Maze takes it away too,
+  // so nothing animates behind the play surface.
+  await expect(page.locator('#demo')).toBeHidden()
   const canvas = page.locator('#game canvas')
   await expect(canvas).toBeVisible()
 

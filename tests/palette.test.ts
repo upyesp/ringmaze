@@ -192,6 +192,15 @@ describe('the CSS variables', () => {
     expect(cssVariables(PALETTES.light)['--on-fail']).toBe(PALETTES.light.onFail)
     expect(cssVariables(PALETTES.dark)['--on-fail']).toBe(PALETTES.dark.onFail)
   })
+
+  it('carry the Ball and its outline, so the landing demo plays in theme', () => {
+    // The landing demo is DOM vector markup (demo-screen.ts): its Ball
+    // reads the same named colours the scene draws the Ball with.
+    expect(cssVariables(PALETTES.light)['--ball']).toBe(PALETTES.light.ball)
+    expect(cssVariables(PALETTES.light)['--ball-stroke']).toBe(PALETTES.light.ballStroke)
+    expect(cssVariables(PALETTES.dark)['--ball']).toBe(PALETTES.dark.ball)
+    expect(cssVariables(PALETTES.dark)['--ball-stroke']).toBe(PALETTES.dark.ballStroke)
+  })
 })
 
 describe('the scene helper', () => {

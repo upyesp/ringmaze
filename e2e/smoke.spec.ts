@@ -453,7 +453,7 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   await expect(coach).toBeHidden()
   await expect
     .poll(async () =>
-      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v2') ?? '{}').coachSeen),
+      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v3') ?? '{}').coachSeen),
     )
     .toBe(true)
   // The lifecycle, read live: the release started the Attempt clock, and
@@ -577,10 +577,10 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
   // progress key before the app boots, as a previous session left it.
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v2', stored)
+      window.localStorage.setItem('ringmaze.progress.v3', stored)
     },
     JSON.stringify({
-      version: 2,
+      version: 3,
       bestStars: { [firstKey]: 2 },
       bestSolveTimeMs: { [firstKey]: 3210 },
     }),
@@ -759,12 +759,12 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   const firstKey = `${first.tier}:${first.seed}`
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v2', stored.progress!)
+      window.localStorage.setItem('ringmaze.progress.v3', stored.progress!)
       window.localStorage.setItem('ringmaze.preferences.v1', stored.preferences!)
     },
     {
       progress: JSON.stringify({
-        version: 2,
+        version: 3,
         bestStars: { [firstKey]: 3 },
         bestSolveTimeMs: { [firstKey]: 4210 },
         hintConfirmed: true,
@@ -798,7 +798,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
   await expect(cards.first()).toBeEnabled()
   await expect(cards.nth(1)).toBeDisabled()
-  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v2') ?? '{}'))
+  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v3') ?? '{}'))
   expect(progress.bestStars).toEqual({})
   // The coach flag clears with the results: the first-run coach would
   // show again on Maze 1.

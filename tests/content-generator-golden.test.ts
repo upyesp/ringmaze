@@ -68,3 +68,36 @@ describe('generator version 2, pinned', () => {
     }
   })
 })
+
+/**
+ * Golden pins for generator version 3 (issue #24): version 2's bands and
+ * placements with the rim's extra Gates separated from the forced Entry
+ * Gate, arc-aware, and kept out of the entry corridor. Same six seeds,
+ * frozen the moment it shipped. The RNG draw order is version 2's; seeds
+ * whose version 2 rim broke one of the new constraints re-draw from
+ * their first rejected placement onward, which is why these hashes differ
+ * from version 2's (the divergence is documented in the generator header).
+ */
+const VERSION_3 = 3
+const PINS_V3: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
+  ['quiet-harbour', 'warm-up', '761630d42e8171e1e6ef0b9ea97e51612f376b4846eb12974021c47c86b7e70a'],
+  ['bramble', 'warm-up', '0a13f0cd0a768a2f41aabd00f9ebfb044b0dbc6a7220aa717e954838c5589aed'],
+  ['aldford', 'traps', '502a32fb588d986670413fa985d016f20a6d96fc00d8c7e29a6a300e7c40af1b'],
+  ['sassafras', 'traps', 'c7c32b0bf1e5495f3e720936ed8abbea8296d68b045e78f21edbcadac470fb0b'],
+  ['9-volt', 'against-the-clock', '73ec5e77bad24688a00c3df193bde78e0ddf824bcc3e1b74c1b700afdcea7ff2'],
+  ['zephyr-42', 'against-the-clock', '076eea6ecafb1e9aece73a4e816ba26565ead5d7d1ce1a4db4633bf4f7e21f71'],
+]
+
+describe('generator version 3, pinned', () => {
+  it('regenerates six Mazes byte for byte', () => {
+    for (const [seed, tier, sha256] of PINS_V3) {
+      expect(digest(seed, tier, VERSION_3), `${tier} ${seed}`).toBe(sha256)
+    }
+  })
+
+  it('names the pinned version on every Maze it pins', () => {
+    for (const [seed, tier] of PINS_V3) {
+      expect(generateMaze(seed, tier, VERSION_3).generatorVersion).toBe(VERSION_3)
+    }
+  })
+})

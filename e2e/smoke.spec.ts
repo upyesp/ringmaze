@@ -279,10 +279,12 @@ const alignSpout = async (page: Page): Promise<void> => {
   await page.mouse.up()
   // The settle poll runs under CI's two-worker load, where a drag's
   // frames arrive in bursts; three seconds flaked there while the same
-  // drag passed locally. Eight covers the loaded case without slowing
-  // the passing path (the poll returns as soon as spoutReady flips).
+  // drag passed locally, and eight flaked once more (a loaded runner
+  // stretches the paced drag itself). Sixteen covers the loaded case
+  // without slowing the passing path (the poll returns as soon as
+  // spoutReady flips).
   await expect
-    .poll(async () => (await debugSnapshot(page)).spoutReady, { timeout: 8000 })
+    .poll(async () => (await debugSnapshot(page)).spoutReady, { timeout: 16000 })
     .toBe(true)
 }
 

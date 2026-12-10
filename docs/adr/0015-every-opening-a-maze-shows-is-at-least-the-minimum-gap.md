@@ -142,9 +142,13 @@ stays frozen and named; version 2's output is pinned by golden tests.
 
 **The curation ran again** (spec: seeds are kept only when solvable,
 never a straight drop, and within their Tier's Pars band). Warm-Up is
-unchanged. Traps swaps mistral (Pars outside the band) for 9-volt;
-Against the Clock swaps spindle (no route) for aldford and 9-volt, and
-oubl(i)ette moves to number 10 while quixotic is no longer reached.
+unchanged. Traps swaps mistral (Pars outside the band) for 9-volt, and
+zephyr-42 (whose checked-in route proved platform-fragile — its home
+step's measured rest is a tick-boundary flip between CI's Ubuntu and
+macOS, a 0.004 rad swing no honest pin window survives) for spindle.
+Against the Clock swaps spindle (no route there) for aldford and
+9-volt, and oubliette moves to number 10 while quixotic is no longer
+reached.
 **The storage version moved** (the storage contract: a generator change
 that alters seeded output is a storage-version change), so bests earned
 on version 1's Mazes never masquerade as version 2's.

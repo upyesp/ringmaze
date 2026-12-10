@@ -47,12 +47,12 @@ describe('generator version 1, pinned', () => {
  */
 const VERSION_2 = 2
 const PINS_V2: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
-  ['quiet-harbour', 'warm-up', '7bf8efec67569027551754d601ee95c602beb06e95f559b156fe2df6cd7ab40b'],
-  ['bramble', 'warm-up', '737b3c5692949eade04b037335e25ec7c474d5c8dc6b0f9102ee841c7be81f81'],
-  ['aldford', 'traps', 'e54ecd22f839e8cf9fbd845fee6059b9919b21543dc93b950eb2beab98694420'],
-  ['sassafras', 'traps', '33a0e9c0d0e3e93e5748ad820df80e54f984816de8e78ab10d8dbb2c5c44dc30'],
-  ['9-volt', 'against-the-clock', '24a491b2430be6909a69c0009938ecd9a175cb10c3f71d7c51ed888c3aaed0a8'],
-  ['zephyr-42', 'against-the-clock', 'dda3a94343ac675f196284b2d144a2649e6f7432da3fe50a1d745c14f39a293f'],
+  ['quiet-harbour', 'warm-up', '702bebf036bdd1fcb2308d490c8c05bc689e9a150a804bf0f1179974a80fdda3'],
+  ['bramble', 'warm-up', '6d2af1e21f10ca4f0de1f2779d78fef17f3ad838a5dd4a9bea555ccb0bad7ba8'],
+  ['aldford', 'traps', 'f43b15df945867e412f35d3442abf079907a4d83d808b5c97ccb1e9e77eb0d83'],
+  ['sassafras', 'traps', '1b7f6f7899b94e0d098a76f5eb4974b43f8a08a6404d2d039414668af3df38f1'],
+  ['9-volt', 'against-the-clock', '7dddc1e22bcfcb2b7c6137260ffc33d11ea0827288c87ed95b94d1ee5b119f4d'],
+  ['zephyr-42', 'against-the-clock', '5d955056a410f98962fdbc784b1992217b8e9a9d575de9d4e4c5e1edffc88121'],
 ]
 
 describe('generator version 2, pinned', () => {

@@ -443,11 +443,14 @@ function generateV1(seed: string, tier: Tier): MazeModel {
  *
  * - The **home wall** keeps the reference size, 36.4–44.8 units (the
  *   size the product owner picked as good).
- * - The **rim Gates** shrink to 57.2–66.0 units. That band is the
- *   kicked entry drop's own floor, measured: the Spout's kick carries
- *   the Ball sideways about 12 units while it crosses the Rim, and a
+ * - The **rim Gates** shrink to 79.2–88.0 units. The Spout's kick
+ *   carries the Ball sideways about 12 units while it crosses the Rim
+ *   (and the wall's chord pieces overhang each Gate mouth), so a
  *   44-unit Gate let the Ball land on the Rim's face instead of
- *   through the Gate. 57.2-unit Gates pocket the drop cleanly.
+ *   through the Gate; and a Gate near that floor makes the whole Maze's
+ *   route platform-fragile — the pocketed Ball's arrival differs
+ *   enough between CI's Ubuntu and macOS that checked-in Routes stop
+ *   reproducing. 79.2-unit Gates cross cleanly and reproduce.
  * - The **moat wall and its Transfer Gates** keep version 1's ranges:
  *   one coupled passage, whose per-Gate variance is load-bearing —
  *   uniform bands there left as few as 7–9 of the thirty curated

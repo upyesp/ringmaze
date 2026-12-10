@@ -17,7 +17,7 @@ import { playedMazes } from '../src/content/played-mazes'
  * The gap sizes (ADR 0015, amended 2026-12-10). Each wall's Gates are
  * cut at a small fixed band, so gaps no longer grow with their ring:
  * the home wall carries the reference size (36.4–44.8 units), the rim
- * Gates the entry drop's measured floor (57.2–66 units), and the moat
+ * Gates the entry drop's clean-crossing floor (79.2–88 units), and the moat
  * wall and its Transfer Gates version 1's coupled ranges (one passage
  * whose per-Gate variance the aligned drop needs). Beneath them all,
  * MIN_GAP_UNITS stays the floor: every opening — a Gate or several
@@ -135,10 +135,10 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
     // The rim band put an end to the hairline for good: this rim once
     // drew as a closed circle with a 4.17-unit crack (its Gates'
     // mutual overlap, under the old per-renderer arc rules). Version 2
-    // cuts each Gate at 57.2–66 units, and none of them overlap — each
+    // cuts each Gate at 79.2–88 units, and none of them overlap — each
     // Gate is exactly one opening.
     expect(rim.gates.length).toBe(4)
-    expect(openings.map((units) => units.toFixed(1))).toEqual(['58.2', '59.2', '62.5', '64.4'])
+    expect(openings.map((units) => units.toFixed(1))).toEqual(['80.2', '81.2', '84.5', '86.4'])
     for (const units of openings) {
       expect(units).toBeGreaterThanOrEqual(RIM_GAP_SIZE_MIN_UNITS)
       expect(units).toBeLessThanOrEqual(RIM_GAP_SIZE_MAX_UNITS)

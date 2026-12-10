@@ -80,10 +80,10 @@ describe('curation', () => {
   })
 
   it('keeps a real seed whose best route is a straight drop out of content', () => {
-    // quiet-harbour in Against the Clock: a moat Gate sits under the rim
+    // mistral in Against the Clock: a moat Gate sits under the rim
     // Pocket at an Entry alignment and the Ball runs Home with no
     // counted turn.
-    const verdict = curateSeed('quiet-harbour', 'against-the-clock')
+    const verdict = curateSeed('mistral', 'against-the-clock')
     expect(verdict.verified).not.toBeNull()
     expect(verdict.verified!.route.rotation).toBeLessThan(STRAIGHT_DROP_ROTATION_PAR / (1 + PAR_MARGIN))
     expect(verdict.rejection).toBe('straight-drop')

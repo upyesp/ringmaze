@@ -131,8 +131,8 @@ export interface MazeModel {
  */
 export const GAP_SIZE_MIN_UNITS = 36.4
 export const GAP_SIZE_MAX_UNITS = 44.8
-export const RIM_GAP_SIZE_MIN_UNITS = 57.2
-export const RIM_GAP_SIZE_MAX_UNITS = 66
+export const RIM_GAP_SIZE_MIN_UNITS = 79.2
+export const RIM_GAP_SIZE_MAX_UNITS = 88
 
 /**
  * The narrowest opening a Maze may show (ADR 0015). Every wall's Gates

@@ -33,7 +33,7 @@ The starting position at the top of the screen where the **Ball** waits before i
 _Avoid_: start, start position, launcher
 
 **Home**:
-The target position at the centre of the **Inner Ring**. Reaching it solves the **Maze**.
+The target position at the centre of the **Inner Ring**. Reaching it solves the **Maze**, and it rewards the solve with a pulse — soft halos rippling out of the **Hub** while the **Results** show — drawn the same on the stage and in the **Demo**. Reduced motion keeps it still.
 _Avoid_: goal, exit, finish, hole
 
 **Attempt**:
@@ -244,7 +244,7 @@ _Avoid_: home, exit
 
 ### On the Gallery and Settings screens
 
-**Demo**:\nThe looping play-through under the **Gallery**'s tagline: Warm-Up 4 recorded from its **Route** and played back at human par speed in the **Theme**'s colours, pausing at **Home** before it repeats. It shows a new player how the game plays; it is not an **Attempt** and records nothing.
+**Demo**:\nThe looping play-through under the **Gallery**'s tagline: Warm-Up 4 recorded from its **Route** and played back at human par speed in the **Theme**'s colours, pausing at **Home** — with **Home**'s reward pulse — before it repeats. It shows a new player how the game plays; it is not an **Attempt** and records nothing.
 _Avoid_: trailer, attract mode, preview (that is the **Card**'s still Maze)
 
 **Lifetime total**:

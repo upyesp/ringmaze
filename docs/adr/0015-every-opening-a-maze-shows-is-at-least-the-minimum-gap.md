@@ -166,7 +166,7 @@ version 1's Mazes never masquerade as version 2's.
   rejected Maze. zephyr-42 failed that gate at the 57.2-unit band and
   passes at 79.2.
 - The deferred generator-side work is done, in generator version 3
-  (issue #22): the forced Entry Gate now starts in its wall's placed
+  (issue #24): the forced Entry Gate now starts in its wall's placed
   set, rim separation reads whole arcs instead of centre windows, and
   no extra rim Gate may sit in the entry corridor — no two Gates of one
   wall can overlap, and an acceptance sweep over the played set plus a

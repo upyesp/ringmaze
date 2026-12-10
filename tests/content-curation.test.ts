@@ -9,7 +9,8 @@ import {
   withinTierBand,
   type Pars,
 } from '../src/content/pars'
-import { createHandmadeMaze, type MazeModel } from '../src/content/maze'
+import { createHandmadeMaze, MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from '../src/content/maze'
+import { playedMazes } from '../src/content/played-mazes'
 import { curateSeed, judgeMaze, toCuratedList, type Rejection, type VerifiedMaze } from '../src/content/verify'
 import { TIERS, type Tier } from '../src/content/tiers'
 
@@ -88,6 +89,29 @@ describe('curation', () => {
       inner: { ...handmade.inner, innerWall: { ...handmade.inner.innerWall, gates: [{ angle: 0, halfAngle: 0.1 }] } },
     }
     expect(judgeMaze(verifiedOnMaze(hairline, 'aldford', 'traps'), 'aldford', 'traps').rejection).toBe('below-min-gap')
+  })
+
+  it('passes every played Maze through the minimum-gap check', () => {
+    // The shipped thirty were curated before the floor joined the
+    // pipeline; the check must accept every one of them, measured on
+    // the generated model, not assumed from the gap-size tests.
+    for (const { curated, maze, route } of playedMazes()) {
+      expect(
+        minOpeningUnits(maze),
+        `${curated.tier} ${curated.number} (${curated.seed}) narrowest opening`,
+      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
+      const verified: VerifiedMaze = {
+        seed: curated.seed,
+        tier: curated.tier,
+        generatorVersion: curated.generatorVersion,
+        maze,
+        route,
+        pars: curated.pars,
+        timer: curated.timerMs !== null,
+        validations: 1,
+      }
+      expect(judgeMaze(verified, curated.seed, curated.tier).rejection, `${curated.tier} ${curated.number} (${curated.seed})`).toBeNull()
+    }
   })
 
   it('rejects Pars outside the Tier\'s band, above the floor or beyond the ceiling', () => {

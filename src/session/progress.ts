@@ -41,8 +41,8 @@ export class InMemoryProgressAdapter implements ProgressAdapter {
  * also carries the version, and anything that does not match is treated
  * as unknown data and reset (never crash on stored data).
  */
-export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v2'
-export const PROGRESS_STORAGE_VERSION = 2
+export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v3'
+export const PROGRESS_STORAGE_VERSION = 3
 
 /**
  * A Maze's storage key: its Tier and Seed (GLOSSARY: "the same Seed in
@@ -57,12 +57,15 @@ export function mazeStorageKey(tier: Tier, seed: string): string {
 }
 
 /**
- * The persisted payload (version 2). The version is part of the key, so
+ * The persisted payload (version 3). The version is part of the key, so
  * a shape change that old code could not read would move keys; the one
  * field added after the first v1 payload shipped — the first-Hint
  * confirmation — is optional and defaulted (unconfirmed), so v1 code
  * that predates it still reads these payloads, and these readers accept
- * payloads without the field.
+ * payloads without the field. Version 3 exists for the same reason v2
+ * did: generator v3 changed the seeded Mazes themselves (issue #24), so
+ * bests earned on them reset instead of masquerading as the new Maze's
+ * (ADR 0006; ADR 0002).
  */
 interface ProgressPayload {
   readonly version: number

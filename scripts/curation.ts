@@ -12,15 +12,16 @@
  *   pnpm curation --json                   the curated list as content data, routes included
  *
  * A candidate is accepted only when the solver finds a route for its Maze,
- * the route is not a straight drop, and both Pars lie in the Tier's band.
+ * the route is not a straight drop, every opening clears the minimum gap
+ * (ADR 0015's floor), and both Pars lie in the Tier's band.
  * The exit code is 0 when every Tier has its full complement and 1 when
  * the candidates ran out first.
  */
 import { GENERATOR_VERSION } from '../src/content/generator'
-import type { MazeModel } from '../src/content/maze'
+import { MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from '../src/content/maze'
 import type { Route, RouteStep } from '../src/content/solver'
 import { TIERS, type Tier } from '../src/content/tiers'
-import { type CuratedMaze, type Rejection, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
+import { type CurationVerdict, type CuratedMaze, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
 import { wrapToPi } from '../src/session/geometry'
 
 /** Candidate seed words, tried in this order for each Tier. */
@@ -84,12 +85,13 @@ const USAGE = `curation — pick the seeds that ship, Tier by Tier
 
 Candidate seeds are tried in order for each Tier; a seed is kept when the
 solver finds a route for its Maze (Traps included), the route is not a
-straight drop, and both Pars lie in the Tier's band. The first n (default
-10) kept per Tier form the curated list. --details prints each accepted
-Maze with its route, Pars and a plan view; --json prints the list as
-content data with each Maze's checked-in Route (ADR 0002: the Routes are
-content, pinned by a test against fresh solves). Exit code 1 when a Tier
-runs out of candidates first.`
+straight drop, every opening clears the minimum gap (ADR 0015), and both
+Pars lie in the Tier's band. The first n (default 10) kept per Tier form
+the curated list. --details prints each accepted Maze with its route,
+Pars and a plan view; --json prints the list as content data with each
+Maze's checked-in Route (ADR 0002: the Routes are content, pinned by a
+test against fresh solves). Exit code 1 when a Tier runs out of
+candidates first.`
 
 const rad = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)} rad`
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
@@ -188,10 +190,23 @@ function cell(maze: MazeModel, r: number, theta: number): string {
   return ' '
 }
 
-const REJECTION_EXPLAINED: Record<Rejection, (pars: { rotationPar: number; solveTimeParMs: number } | null) => string> = {
-  unsolvable: () => 'no route reached Home',
-  'straight-drop': (pars) => `a straight drop: rotation par ${pars!.rotationPar.toFixed(2)} rad is below the straight-drop threshold`,
-  'par-outside-band': (pars) => `Pars outside the band: rotation ${pars!.rotationPar.toFixed(2)} rad, solve time ${(pars!.solveTimeParMs / 1000).toFixed(1)} s`,
+/** Why a rejected seed is not content, in the curator's words. 'unsolvable'
+ * is the only verdict without a built Maze — judgeMaze rejects a generated
+ * Maze only after the solver verified it — so the other rejections' lines
+ * read that Maze's Pars and openings. */
+function explainRejection(verdict: CurationVerdict): string {
+  const { rejection, verified } = verdict
+  if (rejection === null || rejection === 'unsolvable' || verified === null) {
+    return 'no route reached Home'
+  }
+  switch (rejection) {
+    case 'below-min-gap':
+      return `an opening spans ${minOpeningUnits(verified.maze).toFixed(2)} units, below the ${MIN_GAP_UNITS}-unit floor (ADR 0015)`
+    case 'straight-drop':
+      return `a straight drop: rotation par ${verified.pars.rotationPar.toFixed(2)} rad is below the straight-drop threshold`
+    case 'par-outside-band':
+      return `Pars outside the band: rotation ${verified.pars.rotationPar.toFixed(2)} rad, solve time ${(verified.pars.solveTimeParMs / 1000).toFixed(1)} s`
+  }
 }
 
 function printDetails(verified: VerifiedMaze, started: number): void {
@@ -241,7 +256,7 @@ function main(argv: readonly string[]): number {
       tried[tier] += 1
       if (verdict.rejection !== null || verdict.verified === null) {
         if (!options.json) {
-          console.log(`  ✗ ${seed}: ${REJECTION_EXPLAINED[verdict.rejection](verdict.verified?.pars ?? null)}`)
+          console.log(`  ✗ ${seed}: ${explainRejection(verdict)}`)
         }
         continue
       }

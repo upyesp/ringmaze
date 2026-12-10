@@ -40,8 +40,8 @@ const storedPayload = (adapter: ProgressAdapter): unknown =>
 
 describe('the versioned storage key', () => {
   it('names the data version, so a shape change moves the key', () => {
-    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v2')
-    expect(PROGRESS_STORAGE_VERSION).toBe(2)
+    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v3')
+    expect(PROGRESS_STORAGE_VERSION).toBe(3)
   })
 
   it('keys a Maze by its Tier and Seed (the same Seed and Tier is the same Maze)', () => {
@@ -72,7 +72,7 @@ describe('recording a solve', () => {
     // the one-time coach flag (ticket #15), defaulted false like
     // hintConfirmed so pre-flag payloads still read.
     expect(storedPayload(adapter)).toEqual({
-      version: 2,
+      version: 3,
       bestStars: { 'warm-up:quiet-harbour': 3 },
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
       hintConfirmed: false,
@@ -130,8 +130,26 @@ describe('unknown or corrupt stored data', () => {
     expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
   })
 
+  it('resets the previous storage version wholesale: old bests never read as this Maze\'s', () => {
+    // Generator v3 re-drew six of the thirty curated Mazes (the three
+    // brambles, spindle, oubliette and quixotic; issue #24) — the other
+    // twenty-four regenerate version 2 bit for bit — and a generator
+    // change that alters seeded output is a storage-version change
+    // (ADR 0006), so the key moved to ringmaze.progress.v3: a best
+    // earned on version 2's Maze resets instead of masquerading as
+    // version 3's.
+    const raw = JSON.stringify({
+      version: 2,
+      bestStars: { 'warm-up:bramble': 3 },
+      bestSolveTimeMs: { 'warm-up:bramble': 4000 },
+    })
+    const store = new ProgressStore(seededAdapter(raw))
+    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+  })
+
   it('resets to defaults when the payload is not an object of the expected shape', () => {
-    for (const raw of ['"a string"', '42', 'null', '[1,2]', '{"bestStars":[]}', '{"version":2,"bestStars":"x"}']) {
+    for (const raw of ['"a string"', '42', 'null', '[1,2]', '{"bestStars":[]}', '{"version":3,"bestStars":"x"}']) {
       const store = new ProgressStore(seededAdapter(raw))
       expect(store.bestStars(mazeStorageKey('warm-up', 'bramble')), raw).toBeNull()
       expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble')), raw).toBeNull()
@@ -140,7 +158,7 @@ describe('unknown or corrupt stored data', () => {
 
   it('drops entries whose values are not plausible bests, keeping the rest', () => {
     const raw = JSON.stringify({
-      version: 2,
+      version: 3,
       bestStars: { 'warm-up:bramble': 3, 'warm-up:aldford': 'three', 'warm-up:lantern': 17 },
       bestSolveTimeMs: { 'warm-up:bramble': 4000, 'warm-up:aldford': -5 },
     })
@@ -175,7 +193,7 @@ describe('the first-Hint confirmation', () => {
     expect(store.hintConfirmationNeeded()).toBe(true)
     store.recordHintConfirmation()
     expect(store.hintConfirmationNeeded()).toBe(false)
-    expect(storedPayload(adapter)).toMatchObject({ version: 2, hintConfirmed: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 3, hintConfirmed: true })
   })
 
   it('survives a reload and a later solve', () => {
@@ -190,7 +208,7 @@ describe('the first-Hint confirmation', () => {
   })
 
   it('is needed again when stored data is unknown or corrupt', () => {
-    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, hintConfirmed: true }), JSON.stringify({ version: 2 })]) {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, hintConfirmed: true }), JSON.stringify({ version: 2 }), JSON.stringify({ version: 3 })]) {
       const store = new ProgressStore(seededAdapter(raw))
       expect(store.hintConfirmationNeeded(), String(raw)).toBe(true)
     }
@@ -210,7 +228,7 @@ describe('the coach-seen flag (ticket #15)', () => {
     expect(store.coachSeen()).toBe(false)
     store.recordCoachSeen()
     expect(store.coachSeen()).toBe(true)
-    expect(storedPayload(adapter)).toMatchObject({ version: 2, coachSeen: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 3, coachSeen: true })
   })
 
   it('survives a reload: the coach never returns after it is recorded', () => {
@@ -235,7 +253,7 @@ describe('the coach-seen flag (ticket #15)', () => {
   it('reads as unset from a payload that predates the flag', () => {
     const key = mazeStorageKey('warm-up', 'quiet-harbour')
     const store = new ProgressStore(
-      seededAdapter(JSON.stringify({ version: 2, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
+      seededAdapter(JSON.stringify({ version: 3, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
     )
     expect(store.coachSeen()).toBe(false)
     // The Bests ride along untouched.
@@ -243,7 +261,7 @@ describe('the coach-seen flag (ticket #15)', () => {
   })
 
   it('reads as unset when stored data is unknown or corrupt', () => {
-    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 2 })]) {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 2 }), JSON.stringify({ version: 3 })]) {
       const store = new ProgressStore(seededAdapter(raw))
       expect(store.coachSeen(), String(raw)).toBe(false)
     }

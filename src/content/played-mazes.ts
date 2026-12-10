@@ -37,13 +37,13 @@ export interface PlayedMaze {
 const PLAYED_SEEDS: readonly { readonly tier: Tier; readonly seeds: readonly string[] }[] = [
   { tier: 'warm-up', seeds: ['quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt', 'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern'] },
   { tier: 'traps', seeds: ['bramble', 'aldford', 't-1000', 'paprika', 'zephyr-42', 'sassafras', 'mistral', 'lantern', 'fourteen', 'loden'] },
-  { tier: 'against-the-clock', seeds: ['bramble', 'paprika', 'zephyr-42', 'sassafras', 'lantern', 'fourteen', 'loden', 'spindle', 'oubliette', 'quixotic'] },
+  { tier: 'against-the-clock', seeds: ['bramble', 'paprika', 'zephyr-42', 'sassafras', 'lantern', 'fourteen', 'loden', 'spindle', 'oubliette', 'kestrel'] },
 ]
 
 /** The checked-in pars for a seed, as produced by `pnpm curation`. */
 const CURATED_PARS: ReadonlyMap<string, { rotationPar: number; solveTimeParMs: number }> = new Map([
   ["warm-up:quiet-harbour", { rotationPar: 4.376578540111044, solveTimeParMs: 4331.666666666667 }],
-  ["warm-up:bramble", { rotationPar: 5.6637490986850345, solveTimeParMs: 5405 }],
+  ["warm-up:bramble", { rotationPar: 5.588166710324289, solveTimeParMs: 6286.666666666667 }],
   ["warm-up:aldford", { rotationPar: 5.01839084401755, solveTimeParMs: 5002.5 }],
   ["warm-up:t-1000", { rotationPar: 6.339845198214446, solveTimeParMs: 6689.166666666666 }],
   ["warm-up:9-volt", { rotationPar: 4.188869327416575, solveTimeParMs: 4331.666666666667 }],
@@ -62,16 +62,16 @@ const CURATED_PARS: ReadonlyMap<string, { rotationPar: number; solveTimeParMs: n
   ["traps:lantern", { rotationPar: 2.324596133786565, solveTimeParMs: 2338.3333333333335 }],
   ["traps:fourteen", { rotationPar: 4.734876429355484, solveTimeParMs: 5213.333333333334 }],
   ["traps:loden", { rotationPar: 3.3464409824018597, solveTimeParMs: 2300 }],
-  ["against-the-clock:bramble", { rotationPar: 5.1835108207882294, solveTimeParMs: 4197.5 }],
+  ["against-the-clock:bramble", { rotationPar: 4.520382443849811, solveTimeParMs: 5270.833333333334 }],
   ["against-the-clock:paprika", { rotationPar: 4.504232124179069, solveTimeParMs: 4887.5 }],
   ["against-the-clock:zephyr-42", { rotationPar: 4.51386124345235, solveTimeParMs: 3545.833333333333 }],
   ["against-the-clock:sassafras", { rotationPar: 5.157548895819902, solveTimeParMs: 4715 }],
   ["against-the-clock:lantern", { rotationPar: 4.094206565307851, solveTimeParMs: 3104.9999999999995 }],
   ["against-the-clock:fourteen", { rotationPar: 1.8991973591740847, solveTimeParMs: 2338.3333333333335 }],
   ["against-the-clock:loden", { rotationPar: 5.313744777244565, solveTimeParMs: 4523.333333333333 }],
-  ["against-the-clock:spindle", { rotationPar: 3.194383952000162, solveTimeParMs: 2817.5 }],
-  ["against-the-clock:oubliette", { rotationPar: 2.1580911936894087, solveTimeParMs: 1916.6666666666665 }],
-  ["against-the-clock:quixotic", { rotationPar: 2.3145231996877667, solveTimeParMs: 2242.5 }],
+  ["against-the-clock:spindle", { rotationPar: 5.467016756896278, solveTimeParMs: 5654.166666666667 }],
+  ["against-the-clock:oubliette", { rotationPar: 3.679672070767181, solveTimeParMs: 3449.9999999999995 }],
+  ["against-the-clock:kestrel", { rotationPar: 3.83984193777083, solveTimeParMs: 2932.5 }],
 ])
 
 /**
@@ -117,13 +117,13 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
   }],
   ["warm-up:bramble", {
     steps: [
-      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: 0.37321596066281537, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 2.020839210512497, role: 'align' },
-      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0.8427801007648144, role: 'align' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.800000000000002, role: 'carry' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.28221911548304046, role: 'align' },
+      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: -1.1215775118967053, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.5695948169531744, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: -0.7020378833106906, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.6000000000000014, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.5572375169712984, role: 'align' },
     ],
-    rotation: 4.924999216247857,
+    rotation: 4.859275400281991,
   }],
   ["warm-up:aldford", {
     steps: [
@@ -302,13 +302,13 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
   }],
   ["against-the-clock:bramble", {
     steps: [
-      { ring: 'outer', wall: 'entry', gateIndex: 1, rotation: 0.37321596066281537, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.5695948169531744, role: 'align' },
-      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: 0.8618559073715855, role: 'align' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.3000000000000016, role: 'carry' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.34554480635730833, role: 'align' },
+      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.6658392105124964, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.2350718680344008, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: -0.43076734247809534, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.5000000000000018, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0, role: 'align' },
     ],
-    rotation: 4.507400713728895,
+    rotation: 3.930767342478097,
   }],
   ["against-the-clock:paprika", {
     steps: [
@@ -369,30 +369,31 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
   }],
   ["against-the-clock:spindle", {
     steps: [
-      { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: 1.0543760804587743, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: 1.7874843624835548, role: 'align' },
-      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: -2.777725175652315, role: 'align' },
-      { ring: 'inner', wall: 'home', gateIndex: 1, rotation: 0, role: 'align' },
+      { ring: 'outer', wall: 'entry', gateIndex: 3, rotation: 1.2972645929859672, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.3746104507745307, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 0, rotation: 1.0143954551303143, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -3.5000000000000018, role: 'carry' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.23953215956210006, role: 'align' },
     ],
-    rotation: 2.777725175652315,
+    rotation: 4.753927614692416,
   }],
   ["against-the-clock:oubliette", {
     steps: [
-      { ring: 'outer', wall: 'entry', gateIndex: 4, rotation: 1.0144889826581909, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.1055293544458809, role: 'align' },
-      { ring: 'outer', wall: 'moat', gateIndex: 3, rotation: 0, role: 'align' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -1.8766010379907905, role: 'align' },
+      { ring: 'outer', wall: 'entry', gateIndex: 4, rotation: 2.4372282231497273, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: -2.281507033626356, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: -1.0677392404915365, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.1319756036538386, role: 'align' },
     ],
-    rotation: 1.8766010379907905,
+    rotation: 3.199714844145375,
   }],
-  ["against-the-clock:quixotic", {
+  ["against-the-clock:kestrel", {
     steps: [
-      { ring: 'outer', wall: 'entry', gateIndex: 3, rotation: 2.1299120333054535, role: 'align' },
-      { ring: 'inner', wall: 'transfer', gateIndex: 1, rotation: 3.108178769083875, role: 'align' },
-      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0.39113047192775063, role: 'align' },
-      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -1.6214983973659596, role: 'align' },
+      { ring: 'outer', wall: 'entry', gateIndex: 0, rotation: 0, role: 'align' },
+      { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: 1.9870020660196097, role: 'align' },
+      { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: -0.6811729761692726, role: 'align' },
+      { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.657820013196667, role: 'align' },
     ],
-    rotation: 2.01262886929371,
+    rotation: 3.3389929893659396,
   }],
 ])
 

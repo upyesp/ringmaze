@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ENTRY_CORRIDOR_CLEARANCE_UNITS,
+  ENTRY_GATE_ANGLE,
+  MOAT_ENTRY_CORRIDOR_WINDOW,
+  generateMaze,
+} from '../src/content/generator'
+import {
   GAP_SIZE_MAX_UNITS,
   GAP_SIZE_MIN_UNITS,
   MIN_GAP_UNITS,
@@ -11,6 +17,8 @@ import {
   type MazeModel,
   type WallModel,
 } from '../src/content/maze'
+import { TIERS } from '../src/content/tiers'
+import { wrapToPi } from '../src/session/geometry'
 import { playedMazes } from '../src/content/played-mazes'
 
 /**
@@ -134,9 +142,11 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
       .sort((a, b) => a - b)
     // The rim band put an end to the hairline for good: this rim once
     // drew as a closed circle with a 4.17-unit crack (its Gates'
-    // mutual overlap, under the old per-renderer arc rules). Version 2
-    // cuts each Gate at 79.2–88 units, and none of them overlap — each
-    // Gate is exactly one opening.
+    // mutual overlap, under the old per-renderer arc rules). The rim
+    // band cuts each Gate at 79.2–88 units, and since generator v3 the
+    // wall's separation keeps them apart as well — each Gate is exactly
+    // one opening, and the numbers below survived the v3 re-placement
+    // (only a Gate's angle re-drew; its size did not).
     expect(rim.gates.length).toBe(4)
     expect(openings.map((units) => units.toFixed(1))).toEqual(['80.2', '81.2', '84.5', '86.4'])
     for (const units of openings) {
@@ -166,6 +176,139 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
           expect(covered, `${played.curated.tier} ${played.curated.number} (${played.curated.seed}) ${name}`).toBe(false)
         }
       }
+    }
+  })
+})
+
+/**
+ * The acceptance sweep (issue #24). Version 2's rim separation never saw
+ * the forced Entry Gate (`placeWall` seeds `placed: []` per wall, and the
+ * Entry Gate is pushed straight onto `rimGates`), and it separated Gates
+ * by centre windows only — so two rim Gates could overlap and draw, play
+ * and build as one merged opening. The sweep walks every wall of a
+ * deterministic set of Mazes — the thirty curated seeds, plus a broad
+ * sweep of 64 fresh seeds across all three Tiers — and pins the three
+ * invariants v3 exists to keep:
+ *
+ * - no two Gates of one wall ever overlap (arcs, not centre windows);
+ * - no Gate intrudes into the entry corridor at -π/2 — the Rim's Gates
+ *   keep the Entry Gate's arc plus the kick's 12 units of clear wall on
+ *   each side, and the moat wall's Gates keep the ±0.55 window the
+ *   generator has always banned there;
+ * - every opening still spans at least MIN_GAP_UNITS (ADR 0015's floor).
+ *
+ * A fourth pin is the curated set's alone: every curated Maze's rim
+ * wall pieces stay at least MIN_GAP_UNITS wide — the wall-piece
+ * ladder's first rung. Instrumented across the whole set, no rim ever
+ * left that rung, so the fallback rungs have never been needed and the
+ * curated set pins the floor it actually keeps.
+ *
+ * The Mazes are generated at the shipping generator version, so the
+ * sweep pins the invariants for every future version too, not only v3.
+ */
+const BROAD_SWEEP_SEEDS = 64
+
+/** Angular distance between two angles, in [0, π]. */
+const angularDist = (a: number, b: number): number => Math.abs(wrapToPi(a - b))
+
+/** Every overlapping pair of a wall's Gates, as a readable label. The
+ * overlap check is re-implemented here rather than maze.ts's
+ * `gateOpenings` reused — DELIBERATE: an independent pin of the merge
+ * rule, not a copy of it (ADR 0015: the divergence between copies is
+ * what hid the original bug). */
+const overlappingPairs = (wall: WallModel): readonly string[] => {
+  const pairs: string[] = []
+  for (let i = 0; i < wall.gates.length; i++) {
+    for (let j = i + 1; j < wall.gates.length; j++) {
+      const a = wall.gates[i]!
+      const b = wall.gates[j]!
+      if (angularDist(a.angle, b.angle) < a.halfAngle + b.halfAngle - 1e-9) {
+        pairs.push(`(${a.angle.toFixed(3)}±${a.halfAngle.toFixed(3)}) × (${b.angle.toFixed(3)}±${b.halfAngle.toFixed(3)})`)
+      }
+    }
+  }
+  return pairs
+}
+
+/** The sweep set: the curated thirty, then 64 broad seeds per Tier. */
+const sweepMazes = (): readonly { readonly label: string; readonly maze: MazeModel }[] => {
+  const mazes: { label: string; maze: MazeModel }[] = []
+  for (const { curated, maze } of playedMazes()) {
+    mazes.push({ label: `${curated.tier} ${curated.number} (${curated.seed})`, maze })
+  }
+  for (let i = 0; i < BROAD_SWEEP_SEEDS; i++) {
+    for (const tier of TIERS) {
+      mazes.push({ label: `${tier} sweep-${i}`, maze: generateMaze(`sweep-${i}`, tier) })
+    }
+  }
+  return mazes
+}
+
+describe('the acceptance sweep: wall Gates never overlap and the entry corridor stays clear', () => {
+  it('never lets two Gates of one wall overlap, in any swept Maze', () => {
+    for (const { label, maze } of sweepMazes()) {
+      for (const { name, wall } of wallsOf(maze)) {
+        const pairs = overlappingPairs(wall)
+        expect(pairs, `${label} ${name}: ${wall.gates.length} Gates, ${pairs.length} overlapping pair(s)`).toEqual([])
+      }
+    }
+  })
+
+  it('keeps every other rim Gate the Entry Gate\'s arc plus 12 units away from it', () => {
+    for (const { label, maze } of sweepMazes()) {
+      const rim = maze.outer.outerWall
+      const entry = rim.gates.find((gate) => gate.angle === ENTRY_GATE_ANGLE)
+      expect(entry, `${label} rim: an Entry Gate under the Spout`).toBeDefined()
+      for (const gate of rim.gates) {
+        if (gate === entry) {
+          continue
+        }
+        const edgeToEdge = angularDist(gate.angle, entry!.angle) - gate.halfAngle - entry!.halfAngle
+        expect(
+          edgeToEdge * rim.radius,
+          `${label} rim: Gate at ${gate.angle.toFixed(3)} sits ${edgeToEdge * rim.radius} units from the Entry Gate's arc`,
+        ).toBeGreaterThanOrEqual(ENTRY_CORRIDOR_CLEARANCE_UNITS - 1e-6)
+      }
+    }
+  })
+
+  it('keeps every moat Gate out of the entry corridor at the initial angles', () => {
+    for (const { label, maze } of sweepMazes()) {
+      for (const gate of maze.outer.innerWall.gates) {
+        expect(
+          angularDist(gate.angle, ENTRY_GATE_ANGLE),
+          `${label} moat: Gate at ${gate.angle.toFixed(3)} in the entry corridor`,
+        ).toBeGreaterThan(MOAT_ENTRY_CORRIDOR_WINDOW - 1e-9)
+      }
+    }
+  })
+
+  it('shows every opening of every swept Maze at or above the minimum gap', () => {
+    for (const { label, maze } of sweepMazes()) {
+      for (const { name, wall } of wallsOf(maze)) {
+        for (const units of openingUnits(wall)) {
+          expect(units, `${label} ${name}: opening ${units.toFixed(2)}u`).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
+        }
+      }
+    }
+  })
+
+  it("keeps every curated Maze's rim wall pieces on the ladder's first rung", () => {
+    // The rim's wall-piece ladder can fall back to 8- or 4-unit pieces
+    // when a layout cannot open wider ones. Instrumented over the whole
+    // sweep set, no rim ever left the first rung — the narrowest curated
+    // piece measured 17.97 units (oubliette) — so the curated thirty pin
+    // the floor they actually keep: a generator change that pushed a
+    // curated rim onto a fallback rung fails here, and curation should
+    // look again. The broad seeds stay unpinned; the ladder exists for
+    // their unlucky layouts.
+    for (const { curated, maze } of playedMazes()) {
+      const rim = maze.outer.outerWall
+      const narrowest = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
+      expect(
+        narrowest,
+        `${curated.tier} ${curated.number} (${curated.seed}) narrowest rim wall piece ${narrowest.toFixed(2)}u`,
+      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
     }
   })
 })

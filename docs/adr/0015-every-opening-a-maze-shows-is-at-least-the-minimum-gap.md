@@ -160,13 +160,28 @@ version 1's Mazes never masquerade as version 2's.
   wall's band".
 - Gap growth with radius flattens from roughly 2.7× (home → rim) to
   about 2.1×. Going lower is the entry drop's floor, not a rendering
-  choice; issue #22 (rim Gates must not overlap the forced Entry Gate;
-  enforce the floor at curation) stays deferred, and its generator-side
-  separation work is version 2's successor's.
+  choice.
 - The route-pin platform window (5 decimal places) is now a content
   gate: a Maze whose route reproduces only on one platform is a
   rejected Maze. zephyr-42 failed that gate at the 57.2-unit band and
   passes at 79.2.
+- The deferred generator-side work is done, in generator version 3
+  (issue #24): the forced Entry Gate now starts in its wall's placed
+  set, rim separation reads whole arcs instead of centre windows, and
+  no extra rim Gate may sit in the entry corridor — no two Gates of one
+  wall can overlap, and an acceptance sweep over the played set plus a
+  broad seed range pins it. Curation also rejects any Maze whose
+  narrowest opening is below the minimum gap, so the floor binds at the
+  pipeline and not only in the tests.
+- The version 3 re-curation kept twenty-nine of version 2's thirty
+  seeds, every one in its old place. Six Mazes re-drew — the three
+  brambles, spindle, oubliette and quixotic, whose version 2 rims broke
+  a new constraint — and five of them kept their seeds with re-pinned
+  Pars and Routes. Against the Clock 10 is the one substitution:
+  quixotic's re-drawn layout solves at a 0.50-rad Rotation par, under
+  its Tier's 1.5 floor, so kestrel takes the slot. The other
+  twenty-four Mazes regenerate version 2 bit for bit. Storage stays at
+  the version the generator bump moved it to (`ringmaze.progress.v3`).
 - `MIN_GAP_UNITS` stays 16.68: beneath every band, still never drawn.
 
 GLOSSARY footer follows.

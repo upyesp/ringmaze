@@ -349,15 +349,14 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     }
     if (isHome(s)) return
 
-    // Settle in the Inner Ring.
-    s = await waitFor((cur) => isHome(cur) || speedOf(cur) < 15, 6000, 'the Inner Ring settle')
-    if (isHome(s)) return
-
     // Carry: the Paddle sweeps the Ball into the chute. The validated
     // route's sweep is executed exactly (the headless driver's watched
     // break lands on the same rotation; in real time a threshold break can
-    // fire a moment early and leave the Ball short of its seat).
+    // fire a moment early and leave the Ball short of its seat). The Ball
+    // settles first: the carry ploughs a Ball at rest.
     if (p.carry !== null) {
+      s = await waitFor((cur) => isHome(cur) || speedOf(cur) < 15, 6000, 'the Inner Ring settle')
+      if (isHome(s)) return
       await pacedTurn(box, maze, 'inner', p.carry.rotation, undefined, 30_000)
       const carried = await snap()
       console.log(`[plan] after carry: ball ${JSON.stringify(carried.ball)} seated ${seated(carried)}`)
@@ -367,15 +366,28 @@ test('captures the UI glossary screenshots', async ({ page }) => {
       s = await snap()
       if (isHome(s)) return
     } else {
-      await waitFor((cur) => isHome(cur) || speedOf(cur) < 15, 6000, 'the chute settle')
-      s = await snap()
-      if (isHome(s)) return
+      // No carry in the route: the Ball was expected to seat itself in
+      // the hub chute on the drop — the headless driver fails a no-carry
+      // route that doesn't, so its validated route always does. A
+      // real-time drag can drop the Ball a hand's width off the chute,
+      // and it rolls away down the channel, where no home Gate can ever
+      // reach it: the Ball passes inward only near 12 o'clock, gravity's
+      // side. So plough it back at once, the way the Inner Paddle
+      // carries a carried route's Ball: turn toward the chute along the
+      // shorter arc and let the Paddle dam the rolling Ball and walk it
+      // into the chute — at the reference speed, and without waiting for
+      // the Ball to settle first, because a rolling Ball is met earlier
+      // and carried a shorter way. Speed matters twice over: Against the
+      // Clock's Timer expires underneath a slow plough, and its
+      // automatic Restart then hands the next attempt a Ball still held
+      // at the Spout. Watched, so the turn breaks the moment the Ball
+      // seats (a Ball that would have seated itself is barely touched).
       if (!seated(s)) {
-        // The route expected a self-seat the real-time drop didn't
-        // deliver: improvise the Paddle carry (a slow lap) — any solve
-        // reaches Home, whatever its Stars.
-        await pacedTurn(box, maze, 'inner', Math.PI * 2, (cur) => isHome(cur) || seated(cur), 40_000, 0.7)
+        const dir = wrapToPi(HUB_POCKET_ANGLE - ballPolar(s)) >= 0 ? 1 : -1
+        console.log(`[plough] start solveMs ${(await snap()).solveTimeMs} dir ${dir}`)
+        await pacedTurn(box, maze, 'inner', dir * Math.PI * 2, (cur) => isHome(cur) || seated(cur), 40_000, 2)
         s = await snap()
+        console.log(`[plough] broke at solveMs ${s.solveTimeMs} seated ${seated(s)}`)
         if (isHome(s)) return
         await waitFor((cur) => isHome(cur) || (seated(cur) && speedOf(cur) < 15), 6000, 'the improvised chute rest')
         s = await snap()
@@ -384,25 +396,27 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     }
     if (!seated(s)) throw new Error(`the Ball never seated itself: ${JSON.stringify(s.ball)}`)
 
-    // Home: the nearest home Gate in the planned direction.
-    const dir = p.home.dir
+    // Home: the nearest home Gate, shortest way round. The route's own
+    // planned direction belongs to the driver's ring angles; a real-time
+    // plough stops wherever the Ball met the Paddle, and from the live
+    // ring angle the planned direction can be the long way round — which
+    // Against the Clock's Timer does not survive at a walk.
     const ball = ballPolar(s)
     let best: { rotation: number } | null = null
     for (const gate of maze.inner.innerWall.gates) {
-      const raw = dir === 1 ? wrapToPi(ball - (gate.angle + s.innerAngle)) : wrapToPi(gate.angle + s.innerAngle - ball)
-      const rotation = raw > 0 ? raw : raw + Math.PI * 2
-      if (best === null || rotation < Math.abs(best.rotation)) best = { rotation: dir * rotation }
+      const raw = wrapToPi(ball - (gate.angle + s.innerAngle))
+      if (best === null || Math.abs(raw) < Math.abs(best.rotation)) best = { rotation: raw }
     }
     if (best === null) throw new Error('no home Gate')
     // Turn home slowly: a long sweep at reference pace drags the seated
     // Ball out of the chute in real time; at a walk it stays seated until
     // its Gate arrives.
     console.log(
-      `[home] ball polar ${ballPolar(s).toFixed(3)} r ${ballRadius(s).toFixed(1)} seated ${seated(s)} dir ${dir} sweep ${best.rotation.toFixed(3)} innerAngle ${s.innerAngle.toFixed(3)}`,
+      `[home] solveMs ${s.solveTimeMs} ball polar ${ballPolar(s).toFixed(3)} r ${ballRadius(s).toFixed(1)} seated ${seated(s)} sweep ${best.rotation.toFixed(3)} innerAngle ${s.innerAngle.toFixed(3)}`,
     )
     await pacedTurn(box, maze, 'inner', best.rotation, (cur) => isHome(cur), 60_000, 0.7)
     const after = await snap()
-    console.log(`[home] after: innerAngle ${after.innerAngle.toFixed(3)} ball ${JSON.stringify(after.ball)} phase ${after.phase}`)
+    console.log(`[home] after solveMs ${after.solveTimeMs}: innerAngle ${after.innerAngle.toFixed(3)} ball ${JSON.stringify(after.ball)} phase ${after.phase}`)
     const deadline = Date.now() + 8000
     for (;;) {
       const cur = await snap()
@@ -995,7 +1009,7 @@ async function seedProgress(page: Page, opts: { through: number }): Promise<void
   }
   await page.evaluate(
     (payload) => {
-      window.localStorage.setItem('ringmaze.progress.v2', JSON.stringify({ version: 2, coachSeen: true, ...payload }))
+      window.localStorage.setItem('ringmaze.progress.v3', JSON.stringify({ version: 3, coachSeen: true, ...payload }))
     },
     { bestStars, bestSolveTimeMs },
   )

@@ -202,7 +202,11 @@ const BROAD_SWEEP_SEEDS = 64
 /** Angular distance between two angles, in [0, π]. */
 const angularDist = (a: number, b: number): number => Math.abs(wrapToPi(a - b))
 
-/** Every overlapping pair of a wall's Gates, as a readable label. */
+/** Every overlapping pair of a wall's Gates, as a readable label. The
+ * overlap check is re-implemented here rather than maze.ts's
+ * `gateOpenings` reused — DELIBERATE: an independent pin of the merge
+ * rule, not a copy of it (ADR 0015: the divergence between copies is
+ * what hid the original bug). */
 const overlappingPairs = (wall: WallModel): readonly string[] => {
   const pairs: string[] = []
   for (let i = 0; i < wall.gates.length; i++) {

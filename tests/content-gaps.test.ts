@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { generateMaze } from '../src/content/generator'
+import {
+  ENTRY_CORRIDOR_CLEARANCE_UNITS,
+  ENTRY_GATE_ANGLE,
+  MOAT_ENTRY_CORRIDOR_WINDOW,
+  generateMaze,
+} from '../src/content/generator'
 import {
   GAP_SIZE_MAX_UNITS,
   GAP_SIZE_MIN_UNITS,
@@ -192,17 +197,25 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
  *   generator has always banned there;
  * - every opening still spans at least MIN_GAP_UNITS (ADR 0015's floor).
  *
+ * A fourth pin is the curated set's alone: every curated Maze's rim
+ * wall pieces stay at least MIN_GAP_UNITS wide — the wall-piece
+ * ladder's first rung. Instrumented across the whole set, no rim ever
+ * left that rung, so the fallback rungs have never been needed and the
+ * curated set pins the floor it actually keeps.
+ *
  * The Mazes are generated at the shipping generator version, so the
  * sweep pins the invariants for every future version too, not only v3.
  */
-const ENTRY_CORRIDOR_CLEARANCE_UNITS = 12
-const MOAT_ENTRY_CORRIDOR_WINDOW = 0.55
 const BROAD_SWEEP_SEEDS = 64
 
 /** Angular distance between two angles, in [0, π]. */
 const angularDist = (a: number, b: number): number => Math.abs(wrapToPi(a - b))
 
-/** Every overlapping pair of a wall's Gates, as a readable label. */
+/** Every overlapping pair of a wall's Gates, as a readable label. The
+ * overlap check is re-implemented here rather than maze.ts's
+ * `gateOpenings` reused — DELIBERATE: an independent pin of the merge
+ * rule, not a copy of it (ADR 0015: the divergence between copies is
+ * what hid the original bug). */
 const overlappingPairs = (wall: WallModel): readonly string[] => {
   const pairs: string[] = []
   for (let i = 0; i < wall.gates.length; i++) {
@@ -244,7 +257,7 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
   it('keeps every other rim Gate the Entry Gate\'s arc plus 12 units away from it', () => {
     for (const { label, maze } of sweepMazes()) {
       const rim = maze.outer.outerWall
-      const entry = rim.gates.find((gate) => gate.angle === -Math.PI / 2)
+      const entry = rim.gates.find((gate) => gate.angle === ENTRY_GATE_ANGLE)
       expect(entry, `${label} rim: an Entry Gate under the Spout`).toBeDefined()
       for (const gate of rim.gates) {
         if (gate === entry) {
@@ -263,7 +276,7 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
     for (const { label, maze } of sweepMazes()) {
       for (const gate of maze.outer.innerWall.gates) {
         expect(
-          angularDist(gate.angle, -Math.PI / 2),
+          angularDist(gate.angle, ENTRY_GATE_ANGLE),
           `${label} moat: Gate at ${gate.angle.toFixed(3)} in the entry corridor`,
         ).toBeGreaterThan(MOAT_ENTRY_CORRIDOR_WINDOW - 1e-9)
       }
@@ -277,6 +290,25 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
           expect(units, `${label} ${name}: opening ${units.toFixed(2)}u`).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
         }
       }
+    }
+  })
+
+  it("keeps every curated Maze's rim wall pieces on the ladder's first rung", () => {
+    // The rim's wall-piece ladder can fall back to 8- or 4-unit pieces
+    // when a layout cannot open wider ones. Instrumented over the whole
+    // sweep set, no rim ever left the first rung — the narrowest curated
+    // piece measured 17.97 units (oubliette) — so the curated thirty pin
+    // the floor they actually keep: a generator change that pushed a
+    // curated rim onto a fallback rung fails here, and curation should
+    // look again. The broad seeds stay unpinned; the ladder exists for
+    // their unlucky layouts.
+    for (const { curated, maze } of playedMazes()) {
+      const rim = maze.outer.outerWall
+      const narrowest = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
+      expect(
+        narrowest,
+        `${curated.tier} ${curated.number} (${curated.seed}) narrowest rim wall piece ${narrowest.toFixed(2)}u`,
+      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
     }
   })
 })

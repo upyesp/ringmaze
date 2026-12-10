@@ -21,7 +21,7 @@ import { GENERATOR_VERSION } from '../src/content/generator'
 import { MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from '../src/content/maze'
 import type { Route, RouteStep } from '../src/content/solver'
 import { TIERS, type Tier } from '../src/content/tiers'
-import { type CurationVerdict, type CuratedMaze, type Rejection, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
+import { type CurationVerdict, type CuratedMaze, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
 import { wrapToPi } from '../src/session/geometry'
 
 /** Candidate seed words, tried in this order for each Tier. */
@@ -190,11 +190,23 @@ function cell(maze: MazeModel, r: number, theta: number): string {
   return ' '
 }
 
-const REJECTION_EXPLAINED: Record<Rejection, (verdict: CurationVerdict) => string> = {
-  unsolvable: () => 'no route reached Home',
-  'straight-drop': (verdict) => `a straight drop: rotation par ${verdict.verified!.pars.rotationPar.toFixed(2)} rad is below the straight-drop threshold`,
-  'par-outside-band': (verdict) => `Pars outside the band: rotation ${verdict.verified!.pars.rotationPar.toFixed(2)} rad, solve time ${(verdict.verified!.pars.solveTimeParMs / 1000).toFixed(1)} s`,
-  'below-min-gap': (verdict) => `an opening spans ${minOpeningUnits(verdict.verified!.maze).toFixed(2)} units, below the ${MIN_GAP_UNITS}-unit floor (ADR 0015)`,
+/** Why a rejected seed is not content, in the curator's words. 'unsolvable'
+ * is the only verdict without a built Maze — judgeMaze rejects a generated
+ * Maze only after the solver verified it — so the other rejections' lines
+ * read that Maze's Pars and openings. */
+function explainRejection(verdict: CurationVerdict): string {
+  const { rejection, verified } = verdict
+  if (rejection === null || rejection === 'unsolvable' || verified === null) {
+    return 'no route reached Home'
+  }
+  switch (rejection) {
+    case 'below-min-gap':
+      return `an opening spans ${minOpeningUnits(verified.maze).toFixed(2)} units, below the ${MIN_GAP_UNITS}-unit floor (ADR 0015)`
+    case 'straight-drop':
+      return `a straight drop: rotation par ${verified.pars.rotationPar.toFixed(2)} rad is below the straight-drop threshold`
+    case 'par-outside-band':
+      return `Pars outside the band: rotation ${verified.pars.rotationPar.toFixed(2)} rad, solve time ${(verified.pars.solveTimeParMs / 1000).toFixed(1)} s`
+  }
 }
 
 function printDetails(verified: VerifiedMaze, started: number): void {
@@ -244,7 +256,7 @@ function main(argv: readonly string[]): number {
       tried[tier] += 1
       if (verdict.rejection !== null || verdict.verified === null) {
         if (!options.json) {
-          console.log(`  ✗ ${seed}: ${REJECTION_EXPLAINED[verdict.rejection](verdict)}`)
+          console.log(`  ✗ ${seed}: ${explainRejection(verdict)}`)
         }
         continue
       }

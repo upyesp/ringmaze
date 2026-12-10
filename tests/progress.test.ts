@@ -131,9 +131,13 @@ describe('unknown or corrupt stored data', () => {
   })
 
   it('resets the previous storage version wholesale: old bests never read as this Maze\'s', () => {
-    // Generator v3 changed every curated Maze's geometry (issue #24), so
-    // the key moved to ringmaze.progress.v3 (ADR 0006): a best earned on
-    // version 2's Maze resets instead of masquerading as version 3's.
+    // Generator v3 re-drew six of the thirty curated Mazes (the three
+    // brambles, spindle, oubliette and quixotic; issue #24) — the other
+    // twenty-four regenerate version 2 bit for bit — and a generator
+    // change that alters seeded output is a storage-version change
+    // (ADR 0006), so the key moved to ringmaze.progress.v3: a best
+    // earned on version 2's Maze resets instead of masquerading as
+    // version 3's.
     const raw = JSON.stringify({
       version: 2,
       bestStars: { 'warm-up:bramble': 3 },

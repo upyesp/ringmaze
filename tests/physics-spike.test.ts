@@ -422,7 +422,7 @@ describe('determinism and cost', () => {
     expect(second.events).toEqual(first.events)
   })
 
-  it('a headless step costs under 2 ms', () => {
+  it('a headless step costs single-digit milliseconds', () => {
     const session = makeSession()
     tapSpout(session)
     runFor(session, 800)
@@ -433,18 +433,30 @@ describe('determinism and cost', () => {
       session.tick(TICK_MS)
     }
     const ticks = 600
-    let slowestMs = 0
-    const startedMs = performance.now()
+    const stepMs: number[] = []
     for (let i = 0; i < ticks; i++) {
       const stepStartMs = performance.now()
       session.tick(TICK_MS)
-      slowestMs = Math.max(slowestMs, performance.now() - stepStartMs)
+      stepMs.push(performance.now() - stepStartMs)
     }
-    const perStepMs = (performance.now() - startedMs) / ticks
+    const sorted = [...stepMs].sort((a, b) => a - b)
+    const at = (fraction: number): number =>
+      sorted[Math.min(Math.floor(ticks * fraction), sorted.length - 1)] as number
+    const medianMs = at(0.5)
+    const p95Ms = at(0.95)
+    const slowestMs = at(1)
     console.info(
-      `headless step: ${perStepMs.toFixed(3)} ms average, ${slowestMs.toFixed(3)} ms slowest (${ticks} ticks)`,
+      `headless step: ${medianMs.toFixed(3)} ms median, ${p95Ms.toFixed(3)} ms p95, ${slowestMs.toFixed(3)} ms slowest (${ticks} ticks)`,
     )
-    expect(perStepMs).toBeLessThan(2)
+    // The step itself costs ~0.4 ms locally (slowest ~0.6). The old pin —
+    // a mean under 2 ms — sat inside shared-runner noise and failed CI
+    // twice in one day on comment-only diffs (2.09 and 2.25 ms means;
+    // issue #30). Percentiles shrug off a few scheduler hiccups, and the
+    // ceilings keep the spike's contract: a regression that multiplies
+    // the real cost several-fold blows well past them (a step near the
+    // 16.7 ms frame budget fails 4× over).
+    expect(medianMs).toBeLessThan(4)
+    expect(p95Ms).toBeLessThan(8)
   })
 })
 

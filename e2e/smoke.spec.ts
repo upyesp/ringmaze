@@ -59,7 +59,7 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   // the demo (GLOSSARY: Demo) under it shows it: Warm-Up 4 playing
   // itself, an animated reel — its Ball really moves.
   await expect(page.locator('#gallery .tagline')).toHaveText(
-    'A maze of concentric rings. Guide the ball home, to the middle.',
+    'A maze of concentric rings. Guide the ball home.',
   )
   const demoBall = page.locator('#demo svg.maze-demo .demo-ball')
   await expect(demoBall).toBeVisible()

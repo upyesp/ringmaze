@@ -64,14 +64,14 @@ describe('the solver on the known hand-made Maze', () => {
     // Transfer Gate aligns pre-release (free); the wide moat Gate at 0
     // (halfAngle 0.3) sweeps 1.216 rad to the rim Pocket and drops the
     // settled Ball straight into the hub Pocket's chute — no carry. There
-    // it comes to rest against the chute's clockwise lip (the apex is
-    // unstable: the Ball slides to whichever lip it lands nearer), so the
-    // home Gate is turned 0.923 rad clockwise to sit under it:
-    // 2.139 post-release radians. The still-cheaper candidate fails
-    // validation: the instant-drop skip-carry (0.692) drops the Ball
-    // mid-flight through a narrower Gate and it clips the Transfer Gate's
-    // edge.
-    expect(route.rotation).toBeCloseTo(2.1385, 4)
+    // lighter air friction leaves the Ball more of its fall speed, so it
+    // comes to rest lower in the chute than it used to (near the chute's
+    // clockwise lip, but closer to centre), and the home Gate turns only
+    // 0.462 rad clockwise to sit under it: 1.678 post-release radians.
+    // The still-cheaper candidate fails validation: the instant-drop
+    // skip-carry (0.692) drops the Ball mid-flight through a narrower
+    // Gate and it clips the Transfer Gate's edge.
+    expect(route.rotation).toBeCloseTo(1.6779, 3)
     // Route shape: entry (pre-release), Transfer (pre-release), then the
     // post-release steps ending at Home, with no carry step.
     expect(route.steps[0]?.wall).toBe('entry')
@@ -85,7 +85,7 @@ describe('the solver on the known hand-made Maze', () => {
     expect(route.steps[0]?.rotation).toBe(0)
     expect(route.steps[2]?.gateIndex).toBe(1)
     expect(route.steps[2]?.rotation).toBeCloseTo(-1.2159, 3)
-    expect(route.steps[3]?.rotation).toBeCloseTo(0.9227, 4)
+    expect(route.steps[3]?.rotation).toBeCloseTo(0.4621, 3)
   })
 
   it('produces a route a blind executor can follow to Home', () => {

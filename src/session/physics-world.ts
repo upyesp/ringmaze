@@ -102,7 +102,10 @@ export class PhysicsWorld {
       restitution: 0.05,
       friction: CONTACT_FRICTION,
       frictionStatic: CONTACT_FRICTION_STATIC,
-      frictionAir: 0.01,
+      // Lighter than Matter's default so the Ball coasts along a wall a
+      // little further before Air friction settles it (half-life ~1.6 s
+      // at 120 steps/s, against ~1.1 s at 0.01).
+      frictionAir: 0.007,
     })
     this.#lastBall = { x: this.#ball.position.x, y: this.#ball.position.y, vx: 0, vy: 0 }
 

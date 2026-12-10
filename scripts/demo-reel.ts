@@ -43,6 +43,10 @@ const { curated, maze } = played
 const frames: number[] = []
 
 const result = replayRoute(maze, planFromRoute(played.route), {
+  // Record the Ball settling into the cup after the solve: the reel's
+  // last frame is the held solved frame, so the Ball must be at rest in
+  // the cup there, not mid-fall when Home's sensor fired.
+  settleMsAfterSolve: 600,
   onTick: (snapshot) => {
     frames.push(
       fix1(snapshot.ball.x),

@@ -15,13 +15,12 @@ import { TICK_MS, tapSpout, turnRingTo } from './helpers/drive'
  * content tests) are the independent source of truth for which step a
  * Hint must reveal.
  *
- * One played Maze drives the whole suite: warm-up quiet-harbour, whose
- * route is entry → transfer → drop (a Gate already covering the Pocket)
- → carry → home. Its drop rotation of zero means a Ball released on the
- * route drops inward by itself once pocketed, which the tests use to
- * reach the later progress points quickly.
+ * One played Maze drives the whole suite: warm-up bramble, whose route
+ * is entry → transfer → drop (the Moat-wall Gate swept under the
+ * Pocketed Ball) → carry → home. It carries every step role, so the
+ * tests can reach each progress point by driving the route itself.
  */
-const played = playedMazes()[0]!
+const played = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.seed === 'bramble')!
 const maze = played.maze
 const route = played.route
 
@@ -118,13 +117,21 @@ function watchedSweep(
   session.pointerDown(sample(startPolar, 0))
   let done = 0
   let now = 0
-  while (Math.abs(done) < Math.abs(total) - 1e-9 && !stop(session.snapshot)) {
+  let stopped = false
+  while (Math.abs(done) < Math.abs(total) - 1e-9 && !stopped) {
     const next = Math.sign(total) * Math.min(Math.abs(total) - Math.abs(done), 0.1)
     const moveMs = (Math.abs(next) / 2) * 1000
     now += moveMs
     session.pointerMove(sample(startPolar + done + next, now))
     done += next
-    waitUntil(session, moveMs, () => false)
+    const ticks = Math.round(moveMs / TICK_MS)
+    for (let i = 0; i < ticks; i++) {
+      session.tick(TICK_MS)
+      if (stop(session.snapshot)) {
+        stopped = true
+        break
+      }
+    }
   }
   now += 260
   session.pointerUp(sample(startPolar + done, now))
@@ -144,6 +151,19 @@ function releaseOnRoute(session: GameSession): void {
   turnRingTo(session, TRANSFER.ring, TRANSFER.rotation)
   tapSpout(session)
   expect(waitUntil(session, 2000, (snapshot) => snapshot.phase === 'running')).toBe(true)
+}
+
+/** The route's drop step (the Moat-wall Gate swept under the Pocketed Ball). */
+const DROP = stepOf('moat')
+
+/** Wait for the released Ball to settle into the rim Pocket, then sweep
+ * the route's drop so it crosses the Moat inward. The Ball must first be
+ * seen in full fall — it hops the Spout's lip on leaving, and that
+ * bounce reads momentarily as rest. */
+function dropInward(session: GameSession): void {
+  expect(waitUntil(session, 5000, (snapshot) => speedOf(snapshot) > 200)).toBe(true)
+  expect(waitUntil(session, 5000, (snapshot) => snapshot.ball.region === 'outer' && speedOf(snapshot) < 15)).toBe(true)
+  watchedSweep(session, DROP.ring, DROP.rotation, (snapshot) => snapshot.ball.region !== 'outer')
 }
 
 /** The signed home turn bringing the home Gate under the Ball's measured position, in `dir`. */
@@ -228,18 +248,50 @@ describe('Hints', () => {
     const transferGate = maze.inner.outerWall.gates[TRANSFER.gateIndex]!
     expect(transfer?.gateAngle).toBe(transferGate.angle)
 
-    // A quiet-harbour drop is a Gate already covering the Pocket: the
-    // Ball crosses the Moat with no further turning. The Transfer
-    // highlight persists while it is in the Moat…
-    expect(waitUntilRegion(session, 'moat')).toBe(true)
-    expect(session.snapshot.hint?.wall).toBe('transfer')
-    // …and clears the moment the Ball passes the Transfer Gate inward.
+    // The Ball settles into the rim Pocket with the Transfer highlight
+    // standing, and sweeping the route's drop sends it across the Moat.
+    // The crossing is quick, so the sweep records tick by tick: the
+    // Transfer highlight persists the whole way over the Moat — …
+    expect(waitUntil(session, 5000, (snapshot) => speedOf(snapshot) > 200)).toBe(true)
+    expect(waitUntil(session, 5000, (snapshot) => snapshot.ball.region === 'outer' && speedOf(snapshot) < 15)).toBe(true)
+    let sawMoatWithTransfer: boolean | null = null
+    const observe = (): void => {
+      if (session.snapshot.ball.region === 'moat' && sawMoatWithTransfer === null) {
+        sawMoatWithTransfer = session.snapshot.hint?.wall === 'transfer'
+      }
+    }
+    const dropRadius = DROP.ring === 'outer' ? 185 : 100
+    const dropStartPolar = DROP.ring === 'outer' ? 0 : Math.PI / 4
+    const dropSample = (polar: number, timestampMs: number): PointerSample => ({ ...at(dropRadius, polar), timestampMs })
+    session.pointerDown(dropSample(dropStartPolar, 0))
+    let dropDone = 0
+    let dropNow = 0
+    while (Math.abs(dropDone) < Math.abs(DROP.rotation) - 1e-9) {
+      const next = Math.sign(DROP.rotation) * Math.min(Math.abs(DROP.rotation) - Math.abs(dropDone), 0.1)
+      const moveMs = (Math.abs(next) / 2) * 1000
+      dropNow += moveMs
+      session.pointerMove(dropSample(dropStartPolar + dropDone + next, dropNow))
+      dropDone += next
+      for (let i = 0; i < Math.round(moveMs / TICK_MS); i++) {
+        session.tick(TICK_MS)
+        observe()
+      }
+    }
+    dropNow += 260
+    session.pointerUp(dropSample(dropStartPolar + dropDone, dropNow))
+    for (let i = 0; i < Math.round(260 / TICK_MS); i++) {
+      session.tick(TICK_MS)
+      observe()
+    }
+    expect(sawMoatWithTransfer).toBe(true)
+    // …and clears once the Ball has passed the Transfer Gate inward.
     expect(waitUntilRegion(session, 'inner')).toBe(true)
     expect(session.snapshot.hint).toBeNull()
 
     // The Ball runs down to the Inner Ring's bottom, unseated: the next
-    // unpassed step is the carry, with the route's direction.
-    expect(waitUntil(session, 4000, (snapshot) => speedOf(snapshot) < 15)).toBe(true)
+    // unpassed step is the carry, with the route's direction. (Lighter
+    // air friction lets it coast longer before resting — allow for it.)
+    expect(waitUntil(session, 8000, (snapshot) => speedOf(snapshot) < 15)).toBe(true)
     session.useHint()
     const carry = session.snapshot.hint
     expect(carry?.role).toBe('carry')
@@ -271,6 +323,7 @@ describe('Hints', () => {
   it('a Hint when the Ball is seated reveals the home step for the seated Ball, and clears at Home', () => {
     const session = hintedSession()
     releaseOnRoute(session)
+    dropInward(session)
     expect(waitUntilRegion(session, 'inner')).toBe(true)
     carryAndSeat(session)
     expect(seated(session.snapshot)).toBe(true)
@@ -302,8 +355,9 @@ describe('Hints', () => {
     // One Hint was spent, and one HintShown announced it.
     const events = session.takeEvents().map((event) => event.type)
     expect(events.filter((type) => type === 'hintShown')).toHaveLength(1)
-    // Three pars met, one Hint spent: two Stars.
-    expect(finished.stars).toBe(2)
+    // The driven carry laps the Ring, so the Rotation par is missed:
+    // one Par met, one Hint spent — the scoring floor keeps one Star.
+    expect(finished.stars).toBe(1)
   })
 
   it('with the Transfer misaligned, a Ball held in the Moat is still shown the Transfer step', () => {

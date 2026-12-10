@@ -280,6 +280,13 @@ export function replayRoute(
     createSession?: (maze: MazeModel) => GameSession
     /** Observes every simulated tick's snapshot, in order (the demo reel's recorder). */
     onTick?: (snapshot: SessionSnapshot) => void
+    /** Extra ticks after the solve, still observed through `onTick` (the
+     * demo reel's settle: Home's sensor fires the tick the falling Ball
+     * enters its zone, and a fast drop is mid-air on that tick — the
+     * recording should end with the Ball at rest, as the live game's
+     * Results do). The result's `durationMs` stops at the solve either
+     * way, so pars and curation are untouched. */
+    settleMsAfterSolve?: number
   } = {},
 ): ReplayResult {
   const driver: Driver = {
@@ -316,7 +323,18 @@ export function replayRoute(
     })
     return best
   }
-  const done = (gateIndex: number): ReplayResult => finish(driver, releaseTick, phases, gateIndex)
+  /** The solve's result, recording the settle tail when asked for. The
+   * settle is recording-only: report the solve's own duration. */
+  const solveResult = (gateIndex: number): ReplayResult => {
+    const settleMs = options.settleMsAfterSolve ?? 0
+    if (settleMs > 0) {
+      const solvedTick = driver.ticks
+      tickFor(driver, settleMs)
+      return finish({ ...driver, ticks: solvedTick }, releaseTick, phases, gateIndex)
+    }
+    return finish(driver, releaseTick, phases, gateIndex)
+  }
+  const done = (gateIndex: number): ReplayResult => solveResult(gateIndex)
 
   /**
    * Seated: in the Inner Ring, on the hub wall (not perched on a lip's
@@ -470,7 +488,7 @@ export function replayRoute(
   if (lost()) {
     return fail('transfer')
   }
-  return homed ? finish(driver, releaseTick, phases, homeGate.gateIndex) : fail('home')
+  return homed ? solveResult(homeGate.gateIndex) : fail('home')
 }
 
 /**

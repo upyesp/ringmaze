@@ -76,6 +76,9 @@ describe('the demo reel', () => {
     () => {
       const frames: number[] = []
       const result = replayRoute(played.maze, planFromRoute(played.route), {
+        // The same settle the reel records: the film ends with the Ball
+        // at rest in the cup, not mid-fall when Home's sensor fired.
+        settleMsAfterSolve: 600,
         onTick: (snapshot: SessionSnapshot) => {
           frames.push(
             Number(snapshot.ball.x.toFixed(1)),

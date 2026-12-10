@@ -238,6 +238,20 @@ export function gateOpenings(gates: readonly GateModel[]): readonly GateOpening[
   return openings
 }
 
+/**
+ * A Maze's narrowest player-visible opening, in stage units of arc: the
+ * smallest of every wall's openings ({@link gateOpenings}) at its wall's
+ * radius. Curation judges a generated Maze against
+ * {@link MIN_GAP_UNITS} with this measure, so ADR 0015's floor binds
+ * the pipeline itself — not only the content tests over shipped Mazes.
+ */
+export function minOpeningUnits(maze: MazeModel): number {
+  const walls = [maze.outer.outerWall, maze.outer.innerWall, maze.inner.outerWall, maze.inner.innerWall]
+  return Math.min(
+    ...walls.flatMap((wall) => gateOpenings(wall.gates).map((opening) => opening.span * wall.radius)),
+  )
+}
+
 const gate = (angle: number, halfAngle: number): GateModel => ({ angle, halfAngle })
 
 /**

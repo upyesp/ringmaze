@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
 import { RingMazeApp } from '../src/session/app'
 import { mazeLabel, tierSections } from '../src/session/gallery'
-import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
+import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { progressionFixture } from './helpers/progression'
 
 const mazes = playedMazes()
@@ -107,7 +107,7 @@ describe('returning to the Gallery', () => {
     const { app: fresh, adapter } = app()
     fresh.openMaze(0)
     fresh.toGallery()
-    expect(adapter.read('ringmaze.progress.v1')).toBeNull()
+    expect(adapter.read(PROGRESS_STORAGE_KEY)).toBeNull()
   })
 
   it('notifies the presentation of the navigation', () => {

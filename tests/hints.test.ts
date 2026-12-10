@@ -4,7 +4,7 @@ import { playedMazes } from '../src/content/played-mazes'
 import type { RouteStep } from '../src/content/solver'
 import { wrapToPi } from '../src/session/geometry'
 import { GameSession, type PointerSample } from '../src/session/game-session'
-import { InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
+import { InMemoryProgressAdapter, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { TICK_MS, tapSpout, turnRingTo } from './helpers/drive'
 
@@ -39,7 +39,6 @@ const CARRY = route.steps.find((candidate) => candidate.role === 'carry')!
 
 const ENTRY = stepOf('entry')
 const TRANSFER = stepOf('transfer')
-const MOAT = stepOf('moat')
 const HOME = stepOf('home', 'align')
 
 /** A scored Session over the played Maze, with its checked-in Route. */
@@ -308,10 +307,22 @@ describe('Hints', () => {
   })
 
   it('with the Transfer misaligned, a Ball held in the Moat is still shown the Transfer step', () => {
-    const session = hintedSession()
+    // Warm-Up t-1000 carries the scenario since the fixed rim sizes: on
+    // quiet-harbour the Ball's Moat slide now carries it to a Moat-wall
+    // Gate at the bottom and hands it back to the Outer Ring; on
+    // t-1000 it settles, which is what this scenario needs.
+    const playedMaze = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.seed === 't-1000')!
+    const scenarioMaze = playedMaze.maze
+    const scenarioRoute = playedMaze.route
+    const stepOfWall = (wall: RouteStep['wall']): RouteStep =>
+      scenarioRoute.steps.find((candidate) => candidate.wall === wall)!
+    const ENTRY_STEP = stepOfWall('entry')
+    const MOAT_STEP = stepOfWall('moat')
+    const TRANSFER_STEP = stepOfWall('transfer')
+    const session = new GameSession(scenarioMaze, { pars: playedMaze.curated.pars, route: scenarioRoute, progress: null })
     // Align the Entry Gate only; the Transfer Gate stays away from the
     // Pocket, so a drop through the Moat wall cannot deliver the Ball.
-    turnRingTo(session, 'outer', ENTRY.rotation)
+    turnRingTo(session, ENTRY_STEP.ring, ENTRY_STEP.rotation)
     tapSpout(session)
     expect(waitUntil(session, 2000, (snapshot) => snapshot.phase === 'running')).toBe(true)
 
@@ -322,7 +333,7 @@ describe('Hints', () => {
     // Sweep the route's Moat Gate over the Pocket: the Ball drops into
     // the Moat, finds no Transfer Gate, and rests at its bottom.
     const outerAngle = session.snapshot.rings.outer.angle
-    const moatGate = maze.outer.innerWall.gates[MOAT.gateIndex]!
+    const moatGate = scenarioMaze.outer.innerWall.gates[MOAT_STEP.gateIndex]!
     const sweep = wrapToPi(POCKET_ANGLE_DROP_ZONE - (moatGate.angle + outerAngle))
     if (Math.abs(sweep) > 1e-9) {
       watchedSweep(session, 'outer', sweep, (snapshot) => snapshot.ball.region !== 'outer')
@@ -337,8 +348,8 @@ describe('Hints', () => {
     // still the Transfer step, aimed at the drop zone — stands.
     const hint = session.snapshot.hint
     expect(hint?.wall).toBe('transfer')
-    expect(hint?.gateIndex).toBe(TRANSFER.gateIndex)
-    const transferGate = maze.inner.outerWall.gates[TRANSFER.gateIndex]!
+    expect(hint?.gateIndex).toBe(TRANSFER_STEP.gateIndex)
+    const transferGate = scenarioMaze.inner.outerWall.gates[TRANSFER_STEP.gateIndex]!
     const expected = wrapToPi(POCKET_ANGLE_DROP_ZONE - (transferGate.angle + session.snapshot.rings.inner.angle))
     expect(hint?.rotationToTarget).toBeCloseTo(expected, 9)
   })
@@ -398,7 +409,7 @@ describe('Hints', () => {
     session.confirmHintCost()
     expect(session.snapshot.hintConfirmationNeeded).toBe(false)
     // Persisted under the versioned key.
-    const payload = JSON.parse(adapter.read('ringmaze.progress.v1') ?? '{}') as { hintConfirmed?: boolean }
+    const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY) ?? '{}') as { hintConfirmed?: boolean }
     expect(payload.hintConfirmed).toBe(true)
     // A store built on the same adapter remembers.
     const next = hintedSession({ progress: new ProgressStore(adapter) })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
-import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
+import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { formatLifetime, galleryCards, isUnlocked, lifetimeStars, tierSections } from '../src/session/gallery'
 import { TIERS } from '../src/content/tiers'
 import { progressionFixture } from './helpers/progression'
@@ -63,7 +63,7 @@ describe('the sequential unlock rule', () => {
     const adapter = new InMemoryProgressAdapter()
     const first = mazes[0]!
     new ProgressStore(adapter).recordSolve(mazeStorageKey(first.curated.tier, first.curated.seed), 2, 900)
-    adapter.write('ringmaze.progress.v1', '{"version":99,"bestStars":{}}')
+    adapter.write(PROGRESS_STORAGE_KEY, '{"version":99,"bestStars":{}}')
     const reset = new ProgressStore(adapter)
     expect(isUnlocked(reset, mazes, 1)).toBe(false)
   })

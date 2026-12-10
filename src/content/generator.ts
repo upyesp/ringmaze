@@ -4,6 +4,8 @@ import {
   type MazeModel,
   type PaddleModel,
   type PocketModel,
+  RIM_GAP_SIZE_MAX_UNITS,
+  RIM_GAP_SIZE_MIN_UNITS,
   type RingModel,
   type TrapModel,
 } from './maze'
@@ -77,12 +79,37 @@ import { TIER_RULES, type Tier } from './tiers'
  * Gates, the Inner Paddle's offset past the bottom, Home Gates, the
  * Outer Paddle, Traps, extra Pocket). Rejection sampling is bounded and
  * falls back to a deterministic grid scan, so every seed terminates with
- * the same Maze. Any change here is a generator version bump; version
- * 1's output is pinned by golden tests.
+ * the same Maze. Any change here is a generator version bump; each
+ * shipped version's output is pinned by golden tests.
+ *
+ * ## Version 2: fixed gap sizes (ADR 0015, amended 2026-12-10)
+ *
+ * Version 2 keeps version 1's placements — its RNG stream is version
+ * 1's, draw for draw, so every seed keeps version 1's Gate angles,
+ * Paddle angles, Trap placements and Pockets — and changes only how a
+ * rim Gate's drawn half-angle is read: as a fraction of the wall's
+ * version 1 draw range, mapped onto the rim's fixed size band
+ * (RIM_GAP_SIZE_MIN_UNITS–RIM_GAP_SIZE_MAX_UNITS) and cut at the Rim's
+ * radius. Before, every wall drew roughly the same *angle*, so a
+ * Gate's arc — and the gap a player sees — grew with its ring: a Rim
+ * Gate spanned about three times what a home Gate did. The rim Gates
+ * now span 57.2–66 units — the kicked entry drop's own floor, measured
+ * (a 44-unit Gate let the kicked Ball land on the Rim's face instead
+ * of through the Gate; 57.2-unit Gates pocket the drop cleanly), and
+ * every rim Gate carries the same band.
+ *
+ * The home wall already sits at the reference size
+ * (GAP_SIZE_MIN_UNITS–GAP_SIZE_MAX_UNITS) and is untouched. The moat
+ * wall and its Transfer Gates keep version 1's sizes, because they are
+ * one coupled passage and cannot take a uniform band: the aligned drop
+ * threads both walls in one falling slide, and uniform bands there
+ * left as few as 7–9 of the thirty curated Mazes solvable — the
+ * passage needs version 1's per-Gate variance. Version 1's pair ranges
+ * are its proven floor and stay.
  */
 
 /** The version of the generator implemented in this module. */
-export const GENERATOR_VERSION = 1
+export const GENERATOR_VERSION = 2
 
 /** Absolute angle of the rim Pocket — and so of every inward drop (the
  * entry drop lands here; the solver aligns Gates to this angle). */
@@ -401,13 +428,267 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     spout: FRAME.spout,
     pockets,
     homeRadius: FRAME.homeRadius,
-    generatorVersion: GENERATOR_VERSION,
+    // Version 1, named: the module's GENERATOR_VERSION moved on (version
+    // 2 is the fixed gap size), and version 1's output — its name
+    // included — never changes (ADR 0002).
+    generatorVersion: 1,
+    hasTimer: rules.timer,
+  })
+}
+
+/**
+ * The fixed gap sizes (ADR 0015, amended 2026-12-10), in stage units of
+ * arc. Each wall's Gates are cut at a small fixed band — the same band
+ * for every Gate on the wall — instead of growing with their ring:
+ *
+ * - The **home wall** keeps the reference size, 36.4–44.8 units (the
+ *   size the product owner picked as good).
+ * - The **rim Gates** shrink to 57.2–66.0 units. That band is the
+ *   kicked entry drop's own floor, measured: the Spout's kick carries
+ *   the Ball sideways about 12 units while it crosses the Rim, and a
+ *   44-unit Gate let the Ball land on the Rim's face instead of
+ *   through the Gate. 57.2-unit Gates pocket the drop cleanly.
+ * - The **moat wall and its Transfer Gates** keep version 1's ranges:
+ *   one coupled passage, whose per-Gate variance is load-bearing —
+ *   uniform bands there left as few as 7–9 of the thirty curated
+ *   Mazes solvable (the aligned drop threads both walls in one
+ *   falling slide).
+ */
+const RIM_GAP_SIZE = { min: RIM_GAP_SIZE_MIN_UNITS, max: RIM_GAP_SIZE_MAX_UNITS } as const
+
+/** Version 1's per-wall half-angle draw ranges, named so the size
+ * mapping can read a draw as a fraction of its own range. The draws
+ * themselves stay version 1's, bit for bit. */
+const ENTRY_GATE_DRAW = { min: 0.24, max: 0.28 } as const
+const RIM_GATE_DRAW = { min: 0.22, max: 0.28 } as const
+
+/**
+ * Read a version 1 half-angle draw as a fixed gap size: the draw as a
+ * fraction of its wall's draw range, mapped onto the wall's size band
+ * and cut at the Gate's own wall radius (`halfAngle = size / (2 ×
+ * radius)`). The RNG stream is untouched — the same draw, read
+ * differently — so every seed keeps version 1's angles throughout.
+ */
+const gapAt = (
+  drawn: number,
+  drawRange: { readonly min: number; readonly max: number },
+  sizeBand: { readonly min: number; readonly max: number },
+  radius: number,
+): number => {
+  const fraction = (drawn - drawRange.min) / (drawRange.max - drawRange.min)
+  const size = sizeBand.min + fraction * (sizeBand.max - sizeBand.min)
+  return size / (2 * radius)
+}
+
+/**
+ * Version 2 of the generator: version 1's placements with the rim Gates
+ * cut at their fixed size band (ADR 0015, amended). The body is version
+ * 1's, draw for draw; only where a rim Gate is built is its drawn
+ * half-angle read at the rim band, cut at the Rim's radius. The moat
+ * wall and its Transfer Gates keep version 1's sizes — one coupled
+ * passage whose per-Gate variance the aligned drop needs (see the
+ * Transfer Gates in the body). Home Gates already sit at the reference
+ * size (radius 70 is its home). Version 2's output is pinned by golden
+ * tests.
+ */
+function generateV2(seed: string, tier: Tier): MazeModel {
+  const rng = createRng(seed)
+  const rules = TIER_RULES[tier]
+
+  // 1. Entry Gates: one forced under the Spout, the rest sampled. Extras
+  //    avoid the rim Pocket's zone (no outward escape at the drop point)
+  //    and the moat-bottom resting zone (no alcove traps for the return).
+  const rimGates: GateModel[] = []
+  const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
+  rimGates.push(gate(-Math.PI / 2, gapAt(rng.range(ENTRY_GATE_DRAW.min, ENTRY_GATE_DRAW.max), ENTRY_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim)))
+  for (const { angle, halfAngle } of placeWall(
+    rng,
+    rimCount - 1,
+    RIM_GATE_DRAW,
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.7) && !near(angle, Math.PI / 2, 0.7),
+  )) {
+    rimGates.push(gate(angle, gapAt(halfAngle, RIM_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim)))
+  }
+
+  // 2. Moat-wall Gates (Transfer + return candidates). Avoid the rim
+  //    Pocket's zone (no straight drop) and the entry corridor. These
+  //    keep version 1's sizes: the moat Gate and its Transfer Gate are
+  //    one coupled passage, and the aligned drop that threads both
+  //    walls floors their sizes together (see the Transfer Gates
+  //    below).
+  const moatGates: GateModel[] = []
+  const moatCount = rng.int(rules.moatGates.min, rules.moatGates.max)
+  for (const { angle, halfAngle } of placeWall(
+    rng,
+    moatCount,
+    { min: 0.22, max: 0.26 },
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, -Math.PI / 2, 0.55),
+  )) {
+    moatGates.push(gate(angle, halfAngle))
+  }
+
+  // 3. Transfer Gates: an exact-angle subset of the moat Gates, always
+  //    narrower than the Gate they ride in.
+  const transferGates: GateModel[] = []
+  const transferCount = rng.int(rules.transferGates.min, rules.transferGates.max)
+  const order = moatGates.map((_, index) => index)
+  for (let i = order.length - 1 > 0 ? order.length - 1 : 0; i > 0; i--) {
+    const j = rng.int(0, i)
+    const swap = order[i]!
+    order[i] = order[j]!
+    order[j] = swap
+  }
+  for (const index of order.slice(0, transferCount)) {
+    const host = moatGates[index]!
+    // Version 1's sizes, unchanged: the Transfer Gate is the inner half
+    // of the aligned double-wall drop — the Ball falls through the moat
+    // Gate and the Transfer Gate in one fall, sliding tangentially as
+    // it goes. Uniform bands there broke the drop: every uniform width
+    // tried (from the fixed size up to version 1's own maximum, moat
+    // one clearance wider) left at most 9 of the thirty curated Mazes
+    // solvable, while version 1's drawn ranges solve all thirty — the
+    // passage needs the per-Gate variance. The moat Gate must stay
+    // wider than its Transfer Gate by the 0.04-rad anti-sneak
+    // clearance; version 1's ranges already sit on those floors.
+    transferGates.push(gate(host.angle, Math.min(rng.range(0.18, 0.22), host.halfAngle - 0.04)))
+  }
+
+  // 4. Home Gates in the innermost wall, and 5. the Inner Paddle —
+  //    placed together, from the route every Maze has in common. After
+  //    a turned drop the Ball comes to rest at the bottom of the Inner
+  //    Ring; the Inner Paddle is set just clockwise of that bottom once
+  //    the first Transfer Gate sits under the rim Pocket, so it reaches
+  //    the Ball at once and carries it counter-clockwise up to the hub
+  //    Pocket in about half a turn — the carry a route cannot avoid,
+  //    kept near its floor. The carried Ball then rests against the
+  //    chute's counter-clockwise lip, the Paddle just clockwise of the
+  //    apex; the first home Gate is set a little counter-clockwise of
+  //    that resting place, so the home turn is a short nudge clockwise
+  //    that carries the Gate to the Ball while the Paddle moves away —
+  //    it cannot pin the Ball against the lip first. Later home Gates
+  //    are free.
+  const firstTransfer = transferGates[0]
+  const transferAlignment =
+    firstTransfer === undefined ? 0 : wrapToPi(POCKET_ANGLE_DROP_ZONE - firstTransfer.angle)
+  const carryOffset = rng.range(0.15, 0.6)
+  const plannedCarry = -(Math.PI + carryOffset)
+  const innerPaddle: PaddleModel = {
+    angle: wrapToPi(BOTTOM_ANGLE + carryOffset - transferAlignment),
+    innerRadius: FRAME.innerPaddle.innerRadius,
+    outerRadius: FRAME.innerPaddle.outerRadius,
+  }
+  // A home Gate within reach of the chute at any Transfer alignment
+  // would let a released Ball drop straight Home once the Rings are
+  // lined up before the release (which is free).
+  const transferAlignments = transferGates.map((transfer) => wrapToPi(POCKET_ANGLE_DROP_ZONE - transfer.angle))
+  const underChute = (angle: number, halfAngle: number): boolean =>
+    transferAlignments.some(
+      (alignment) => Math.abs(wrapToPi(angle + alignment - HUB_POCKET_ANGLE)) <= halfAngle + HOME_GATE_CHUTE_CLEARANCE,
+    )
+  const homeGates: GateModel[] = []
+  const homeCount = rng.int(rules.homeGates.min, rules.homeGates.max)
+  for (let i = 0; i < homeCount; i++) {
+    if (i === 0) {
+      const halfAngle = rng.range(0.26, 0.32)
+      const angle = wrapToPi(CARRIED_BALL_REST_ANGLE - rng.range(0.15, 0.5) - transferAlignment - plannedCarry)
+      // Should another Transfer alignment put it under the chute, slide
+      // it counter-clockwise past that alignment's reach: the home turn
+      // lengthens, but never to nothing.
+      let slid = angle
+      while (underChute(slid, halfAngle)) {
+        slid = wrapToPi(slid - 0.1)
+      }
+      homeGates.push(gate(slid, halfAngle))
+      continue
+    }
+    const { angle, halfAngle } = placeGate(
+      rng,
+      { min: 0.26, max: 0.32 },
+      (angle, halfAngle) => separated(angle, homeGates, HOME_GATE_SEPARATION) && !underChute(angle, halfAngle),
+      'home gate',
+    )
+    homeGates.push(gate(angle, halfAngle))
+  }
+
+  // The Outer Paddle is free (the spike's proven span).
+  const outerPaddle: PaddleModel = {
+    angle: rng.range(-Math.PI, Math.PI),
+    innerRadius: FRAME.outerPaddle.innerRadius,
+    outerRadius: FRAME.outerPaddle.outerRadius,
+  }
+
+  // 6. Traps (Outer Ring only, per the module constraints).
+  const traps: TrapModel[] = []
+  const trapCount = rng.int(rules.traps.min, rules.traps.max)
+  for (let i = 0; i < trapCount; i++) {
+    const placedTraps = traps
+    const placement = placeGate(
+      rng,
+      { min: 0.15, max: 0.24 },
+      // Sector bans: a Trap must never sweep across the entry corridor
+      // (at the initial angles) nor across the Pocketed Ball's zone
+      // during the drop turn (whose sweep the solver keeps under about
+      // 1.6 radians; longer sweeps are pruned by route validation).
+      // The corridor window sits inside the Pocket window, so the two
+      // bans together remove one 3.6-rad arc, leaving room for three
+      // separated Traps in what remains.
+      (angle, halfAngle) =>
+        !near(angle, -Math.PI / 2, 1.0) &&
+        !near(angle, POCKET_ANGLE_DROP_ZONE, 1.8) &&
+        placedTraps.every(
+          (trap) => !near(angle, trap.angle, 0.25 + trap.halfAngle + halfAngle),
+        ),
+      'trap',
+    )
+    traps.push({
+      angle: placement.angle,
+      halfAngle: placement.halfAngle,
+      innerRadius: FRAME.trap.innerRadius,
+      outerRadius: FRAME.trap.outerRadius,
+    })
+  }
+
+  // 7. Pockets: the rim and hub Pockets always; a third Pocket (an
+  //    alternate drop point mirrored on the counter-clockwise side of the
+  //    Spout, where the entry drop can never land) when the Tier asks.
+  const pockets: PocketModel[] = [
+    { angle: POCKET_ANGLE_DROP_ZONE, ...FRAME.rimPocket },
+    { angle: HUB_POCKET_ANGLE, ...FRAME.hubPocket },
+  ]
+  const pocketCount = rng.int(rules.pockets.min, rules.pockets.max)
+  if (pocketCount > 2) {
+    pockets.push({ angle: -Math.PI / 2 - 0.355, ...FRAME.rimPocket })
+  }
+
+  const inner: RingModel = {
+    outerWall: { radius: FRAME.innerOuterWall, gates: transferGates },
+    innerWall: { radius: FRAME.innermostWall, gates: homeGates },
+    paddles: [innerPaddle],
+    traps: [],
+  }
+  const outer: RingModel = {
+    outerWall: { radius: FRAME.rim, gates: rimGates },
+    innerWall: { radius: FRAME.outerInnerWall, gates: moatGates },
+    paddles: [outerPaddle],
+    traps,
+  }
+  return deepFreeze({
+    centre: FRAME.centre,
+    inner,
+    outer,
+    spout: FRAME.spout,
+    pockets,
+    homeRadius: FRAME.homeRadius,
+    // Version 2, named: the map keys this function as version 2, and a
+    // version's output — its name included — never changes (ADR 0002).
+    generatorVersion: 2,
     hasTimer: rules.timer,
   })
 }
 
 const GENERATORS: ReadonlyMap<number, (seed: string, tier: Tier) => MazeModel> = new Map([
-  [GENERATOR_VERSION, generateV1],
+  [1, generateV1],
+  [2, generateV2],
 ])
 
 /**

@@ -96,3 +96,55 @@ hue stays in the palette for hand-checks to borrow.
   openings sum to one turn) and that no drawn arc crosses an opening.
 - GLOSSARY: **Gate**, **Wall** — the ADR's "opening" is a Gate, or
   several overlapping Gates read as one gap.
+
+## Amendment 2026-12-10: the requirement is a fixed gap size, not an arc floor
+
+Looking at the shipped build, the product owner accepted the innermost
+walls' gap sizes and rejected the growth: because the generator drew
+every wall's Gates at roughly the same *angle*, a Gate's arc — and the
+gap a player sees — grew with its ring, until a Rim Gate spanned about
+three times what a home Gate did. **The requirement is redefined: every
+wall's Gates are cut at a small fixed band of arc lengths — the same
+band for every Gate on the wall — so gaps no longer grow with their
+ring.** The minimum gap above is unchanged and stays the safety net
+beneath every band.
+
+The bands are not one number, because each wall's passage has its own
+measured physics floor, and the floors themselves grow with the radius:
+
+- The **home wall** keeps the reference size, 36.4–44.8 units — the
+  size the owner picked as good.
+- The **rim Gates** are cut at 57.2–66 units. The Spout's kick carries
+  the released Ball sideways about 12 units while it crosses the Rim,
+  and the wall's chord pieces overhang each Gate mouth by their 25%
+  overlap (ADR 0015's own drawing rule), so a 44-unit Gate — the fixed
+  size — let the kicked Ball land on the Rim's face instead of through
+  the Gate. Measured: 44-unit Gates strand the Ball outside the Rim;
+  57.2-unit Gates pocket the drop cleanly, and every rim Gate serves
+  every entry alignment, so the floor binds them all.
+- The **moat wall and its Transfer Gates** keep version 1's coupled
+  ranges (66–78 and 46.8–57.2 units). They are one passage: the aligned
+  drop threads both walls in one falling slide, and the slide needs
+  version 1's per-Gate variance — every uniform band tried there, from
+  the fixed size up to version 1's own maximum with the moat one
+  clearance wider, left at most 9 of the thirty curated Mazes solvable,
+  while version 1's drawn ranges solve all thirty. The moat Gate must
+  also stay wider than its Transfer Gate by the 0.04-rad anti-sneak
+  clearance, which floors the pair together.
+
+**Generator version 2** (ADR 0002's rule: a change to output is a new
+version) keeps version 1's placements bit for bit — the RNG stream is
+untouched, so every seed keeps its Gate angles, Paddle angles, Traps
+and Pockets, and every Maze keeps its identity — and changes only how a
+rim Gate's drawn half-angle is read: as a fraction of the wall's draw
+range, mapped onto the rim band, cut at the Rim's radius. Version 1
+stays frozen and named; version 2's output is pinned by golden tests.
+
+**The curation ran again** (spec: seeds are kept only when solvable,
+never a straight drop, and within their Tier's Pars band). Warm-Up is
+unchanged. Traps swaps mistral (Pars outside the band) for 9-volt;
+Against the Clock swaps spindle (no route) for aldford and 9-volt, and
+oubl(i)ette moves to number 10 while quixotic is no longer reached.
+**The storage version moved** (the storage contract: a generator change
+that alters seeded output is a storage-version change), so bests earned
+on version 1's Mazes never masquerade as version 2's.

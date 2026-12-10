@@ -5,7 +5,7 @@ import { replayRoute } from '../src/content/simulate'
 import { verifySeed } from '../src/content/verify'
 import type { Tier } from '../src/content/tiers'
 import { GameSession } from '../src/session/game-session'
-import { InMemoryProgressAdapter, mazeStorageKey, ProgressStore } from '../src/session/progress'
+import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { planFromRoute } from './helpers/routes'
 
 /**
@@ -63,7 +63,7 @@ describe('the played Mazes play end to end, scored', () => {
           expect(snapshot.timerRemainingMs).not.toBeNull()
           expect(snapshot.timerRemainingMs).toBeGreaterThan(0)
         }
-        const payload = JSON.parse(adapter.read('ringmaze.progress.v1') ?? '{}') as {
+        const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY) ?? '{}') as {
           bestStars?: Record<string, number>
           bestSolveTimeMs?: Record<string, number>
         }

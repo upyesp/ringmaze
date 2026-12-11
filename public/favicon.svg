@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Opaque dark ground (PWA icon palette): if a launcher ever falls back
+       to this favicon, it must compose the rings onto the app's dark square,
+       never onto a white plate. Keep in sync with public/icons/. -->
+  <rect width="512" height="512" fill="#0b1317"/>
   <g fill="none" stroke-linecap="round" stroke-width="20">
     <circle cx="256" cy="256" r="210" stroke="#4a5f68" stroke-dasharray="1134.7 184.7" transform="rotate(25 256 256)"/>
     <circle cx="256" cy="256" r="168" stroke="#fb923c" stroke-dasharray="907.8 147.8" transform="rotate(205 256 256)"/>

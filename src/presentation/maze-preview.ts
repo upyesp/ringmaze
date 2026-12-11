@@ -1,4 +1,14 @@
-import { wallArcs, type MazeModel, type RingModel } from '../content/maze'
+import {
+  arcMinusBands,
+  jumpBand,
+  jumpBands,
+  jumpSurfaceRadius,
+  wallArcs,
+  wallArcsMinusBands,
+  type AngularSpan,
+  type MazeModel,
+  type RingModel,
+} from '../content/maze'
 import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
 
 /**
@@ -37,12 +47,16 @@ const arcPath = (cx: number, cy: number, radius: number, start: number, end: num
  * (`wallArcs`, ADR 0015; the same arcs the play scene draws and the
  * physics builds).
  */
-function wallPaths(maze: MazeModel, wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] }): string[] {
+function wallPaths(maze: MazeModel, wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] }, bands: readonly AngularSpan[] = []): string[] {
   const { x: cx, y: cy } = maze.centre
-  if (wall.gates.length === 0) {
+  if (wall.gates.length === 0 && bands.length === 0) {
     return [`<circle class="wall" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(wall.radius)}"/>`]
   }
-  return wallArcs(wall.gates).map(({ start, span }) => `<path class="wall" d="${arcPath(cx, cy, wall.radius, start, start + span)}"/>`)
+  const spans: readonly AngularSpan[] =
+    bands.length === 0
+      ? wallArcs(wall.gates).map(({ start, span }) => ({ start, end: start + span }))
+      : wallArcsMinusBands(wall.gates, bands)
+  return spans.map(({ start, end }) => `<path class="wall" d="${arcPath(cx, cy, wall.radius, start, end)}"/>`)
 }
 
 /** A Trap: a filled annular sector (it turns with its Ring; previews show angle zero). */
@@ -67,7 +81,7 @@ function trapPath(maze: MazeModel, trap: { angle: number; halfAngle: number; inn
 
 function ringMarkup(maze: MazeModel, ring: RingModel): string {
   const parts: string[] = []
-  parts.push(...wallPaths(maze, ring.outerWall))
+  parts.push(...wallPaths(maze, ring.outerWall, jumpBands(maze.jumps, ring.outerWall.radius)))
   parts.push(...wallPaths(maze, ring.innerWall))
   for (const paddle of ring.paddles) {
     const inner = point(maze.centre.x, maze.centre.y, paddle.innerRadius, paddle.angle)
@@ -112,6 +126,8 @@ export function mazeFixedMarkup(maze: MazeModel): string {
     }
   }
   parts.push(`<circle class="home" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`)
+  parts.push(mazeBlackHoleHubMarkup(maze))
+  parts.push(mazeJumpMarkup(maze))
   const tail = spoutTailEnd(maze)
   parts.push(
     `<line class="spout-stem" x1="${fix(maze.spout.x)}" y1="${fix(maze.spout.y)}" x2="${fix(tail.x)}" y2="${fix(tail.y)}"/>`,
@@ -121,6 +137,70 @@ export function mazeFixedMarkup(maze: MazeModel): string {
     parts.push(timerBadge(cx - mazeViewBoxReach(maze) + 16, cy - mazeViewBoxReach(maze) + 16, 11))
   }
   return parts.join('')
+}
+
+/**
+ * The Jumps' fixed furniture (GLOSSARY: Jump): the fixed floor across
+ * each pair's band (the hole left open), the Chasm's dashed edge, and
+ * the Ramp's rising surface — the same absolute-angle rule the physics
+ * builds and the play scene draws.
+ */
+export function mazeJumpMarkup(maze: MazeModel): string {
+  const parts: string[] = []
+  const { x: cx, y: cy } = maze.centre
+  for (const jump of maze.jumps ?? []) {
+    const band = jumpBand(jump)
+    const chasm: AngularSpan = {
+      start: Math.min(jump.rampEnd, jump.chasmEnd),
+      end: Math.max(jump.rampEnd, jump.chasmEnd),
+    }
+    for (const { start, end } of arcMinusBands(band.start, band.end - band.start, [chasm])) {
+      parts.push(`<path class="fixed-floor" d="${arcPath(cx, cy, jump.floorRadius, start, end)}"/>`)
+    }
+    parts.push(`<path class="chasm" d="${arcPath(cx, cy, jump.floorRadius, chasm.start, chasm.end)}"/>`)
+    const points: string[] = []
+    const steps = 8
+    for (let k = 0; k <= steps; k++) {
+      const angle = jump.rampStart + (jump.rampEnd - jump.rampStart) * (k / steps)
+      const p = point(cx, cy, jumpSurfaceRadius(jump, angle), angle)
+      points.push(`${fix(p.x)},${fix(p.y)}`)
+    }
+    parts.push(`<polyline class="ramp" points="${points.join(' ')}"/>`)
+  }
+  return parts.join('')
+}
+
+/** The Black Hole Maze's backdrop: the deep-space disc and its sparse,
+ * deterministic starfield, drawn behind the Maze. */
+export function mazeBlackHoleBackdropMarkup(maze: MazeModel): string {
+  if (maze.gravityMode !== 'radial') {
+    return ''
+  }
+  const { x: cx, y: cy } = maze.centre
+  const reach = mazeViewBoxReach(maze)
+  const parts = [`<circle class="bh-backdrop" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.outer.outerWall.radius + 12)}"/>`]
+  const stars = 34
+  for (let i = 0; i < stars; i++) {
+    const angle = i * 2.39996
+    const radius = reach * (0.16 + 0.78 * ((i * 0.61803398875) % 1))
+    parts.push(
+      `<circle class="bh-star" cx="${fix(cx + radius * Math.cos(angle))}" cy="${fix(cy + radius * Math.sin(angle))}" r="${fix(i % 5 === 0 ? 1.6 : 1)}"/>`,
+    )
+  }
+  return parts.join('')
+}
+
+/** The Black Hole Maze's hub: the dark core ringed by the accretion
+ * ring, standing in for the hub post. */
+export function mazeBlackHoleHubMarkup(maze: MazeModel): string {
+  if (maze.gravityMode !== 'radial') {
+    return ''
+  }
+  const { x: cx, y: cy } = maze.centre
+  return [
+    `<circle class="bh-core" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius)}"/>`,
+    `<circle class="bh-ring" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(maze.homeRadius + 9)}"/>`,
+  ].join('')
 }
 
 /** The Coves' checker polygons: drawn under everything else. */
@@ -174,7 +254,9 @@ export function mazePreviewSvg(maze: MazeModel): string {
   const parts: string[] = []
 
   // The Coves' checker goes under everything: the walls drawn next cover
-  // its root and tip edges, the lips after them its sides.
+  // its root and tip edges, the lips after them its sides. A Black Hole
+  // Maze's backdrop goes under even that.
+  parts.push(mazeBlackHoleBackdropMarkup(maze))
   parts.push(mazeCoveMarkup(maze))
 
   parts.push(ringMarkup(maze, maze.outer))

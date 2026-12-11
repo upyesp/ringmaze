@@ -79,6 +79,17 @@ interface ProgressPayload {
    * Optional-and-defaulted (false) so payloads from before the flag
    * existed still read: the coach simply shows once, which is its rule. */
   readonly coachSeen: boolean
+  /**
+   * How many Tier boundaries' unlock celebrations the device has seen
+   * (GLOSSARY: Tier Unlock; ADR 0017): solving the tenth Maze of a Tier
+   * names the next Tier on the banner once, and this count is the once.
+   * Optional-and-defaulted (0) so payloads from before it existed still
+   * read: every boundary simply celebrates once more, which is the rule
+   * after a reset anyway. Progress, not a preference: cleared by
+   * {@link ProgressStore.resetProgress} with the Bests, like the coach
+   * flag.
+   */
+  readonly tierUnlocksSeen?: number
 }
 
 const emptyPayload = (): ProgressPayload => ({
@@ -87,6 +98,7 @@ const emptyPayload = (): ProgressPayload => ({
   bestSolveTimeMs: {},
   hintConfirmed: false,
   coachSeen: false,
+  tierUnlocksSeen: 0,
 })
 
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
@@ -146,6 +158,13 @@ function parsePayload(raw: string | null): ProgressPayload {
     bestSolveTimeMs: times,
     hintConfirmed: parsed.hintConfirmed === true,
     coachSeen: parsed.coachSeen === true,
+    tierUnlocksSeen:
+      typeof parsed.tierUnlocksSeen === 'number' &&
+      Number.isFinite(parsed.tierUnlocksSeen) &&
+      Number.isInteger(parsed.tierUnlocksSeen) &&
+      parsed.tierUnlocksSeen >= 0
+        ? parsed.tierUnlocksSeen
+        : 0,
   }
 }
 
@@ -164,6 +183,8 @@ export class ProgressStore {
   #hintConfirmed: boolean
   /** The device's once-ever completion of the first-run coach. */
   #coachSeen: boolean
+  /** How many Tier boundaries' unlock celebrations the device has seen. */
+  #tierUnlocksSeen: number
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
@@ -178,6 +199,7 @@ export class ProgressStore {
     this.#bestSolveTimeMs = { ...payload.bestSolveTimeMs }
     this.#hintConfirmed = payload.hintConfirmed
     this.#coachSeen = payload.coachSeen
+    this.#tierUnlocksSeen = payload.tierUnlocksSeen ?? 0
   }
 
   /** The best Stars ever recorded for the Maze, or null for none. */
@@ -219,6 +241,23 @@ export class ProgressStore {
     return this.#coachSeen
   }
 
+  /** How many Tier boundaries' unlock celebrations the device has seen
+   * (GLOSSARY: Tier Unlock). Progress, not a preference: resetting
+   * progress clears it with the Bests, so a reset replays the next
+   * boundary's banner. */
+  tierUnlocksSeen(): number {
+    return this.#tierUnlocksSeen
+  }
+
+  /** Record the next boundary's celebration as seen (raising the count
+   * to at least `count`) and persist. A persistence failure is swallowed
+   * — the in-memory count stays set, so the running session never
+   * replays the banner. */
+  recordTierUnlockSeen(count: number): void {
+    this.#tierUnlocksSeen = Math.max(this.#tierUnlocksSeen, count)
+    this.#persist()
+  }
+
   /** Record the coach's completion and persist it. A persistence
    * failure is swallowed — the in-memory flag stays set, so the coach
    * stays done for the running session. */
@@ -240,6 +279,7 @@ export class ProgressStore {
     this.#bestStars = {}
     this.#bestSolveTimeMs = {}
     this.#coachSeen = false
+    this.#tierUnlocksSeen = 0
     this.#persist()
   }
 
@@ -264,6 +304,7 @@ export class ProgressStore {
       bestSolveTimeMs: this.#bestSolveTimeMs,
       hintConfirmed: this.#hintConfirmed,
       coachSeen: this.#coachSeen,
+      tierUnlocksSeen: this.#tierUnlocksSeen,
     }
     try {
       this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))

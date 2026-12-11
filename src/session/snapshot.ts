@@ -135,6 +135,17 @@ export interface SessionSnapshot {
    * moment in the stream. False from a restart (the Attempt is no longer
    * solved) and for every Maze that is not the set's last. */
   readonly celebratesCompletion: boolean
+  /**
+   * The Tier Unlock this solved Attempt celebrates, or null (GLOSSARY:
+   * Tier Unlock; ADR 0017): non-null while this Attempt is a solved one
+   * on the tenth Maze of a Tier whose boundary celebration the device
+   * has not seen yet — the banner over the Maze names the next Tier
+   * from it, once per boundary, tracked with the Bests. The one-shot
+   * `tierUnlocked` event names the moment in the stream. Same lifecycle
+   * as {@link celebratesCompletion}: null from a restart, and for every
+   * Maze that is not an uncelebrated boundary.
+   */
+  readonly tierUnlock: { readonly cleared: string; readonly next: string } | null
   /** The best Stars ever recorded for this Maze (maximum ever); null
    * when nothing is recorded yet or no store was injected. A worse
    * replay never lowers it. */

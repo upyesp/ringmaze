@@ -1,5 +1,16 @@
 import Phaser from 'phaser'
-import { wallArcs, type MazeModel, type RingId, type WallModel } from '../content/maze'
+import {
+  arcMinusBands,
+  jumpBand,
+  jumpBands,
+  jumpSurfaceRadius,
+  wallArcs,
+  wallArcsMinusBands,
+  type AngularSpan,
+  type MazeModel,
+  type RingId,
+  type WallModel,
+} from '../content/maze'
 import type { Tier } from '../content/tiers'
 import { TAU, polarPoint } from '../session/geometry'
 import { HINTS_PER_ATTEMPT } from '../session/game-session'
@@ -641,11 +652,13 @@ export class GameScene extends Phaser.Scene {
     this.#clearLayers()
 
     // The Maze, in its own coordinates (the layer carries the offset).
+    this.#drawBackdrop(snapshot)
     this.#drawTraps(snapshot)
     this.#drawPockets(maze)
     this.#drawRing(maze, 'outer', snapshot.rings.outer.angle, snapshot.activeRing)
     this.#drawRing(maze, 'inner', snapshot.rings.inner.angle, snapshot.activeRing)
     this.#drawGateGlow(snapshot)
+    this.#drawJumps(snapshot)
     // Home at the centre: the fixed hub post the Ball rests on.
     this.#drawHome(snapshot, timeMs)
     this.#drawSpout(snapshot, timeMs)
@@ -656,6 +669,122 @@ export class GameScene extends Phaser.Scene {
     this.#drawHud(snapshot, timeMs)
     this.#drawHintReveal(snapshot)
     this.#drawCelebration(snapshot, timeMs)
+    this.#drawTierUnlock(snapshot, timeMs)
+  }
+
+  /**
+   * A Black Hole Maze's deep-space backdrop (GLOSSARY: Black Hole; ADR
+   * 0018): the tier-accent-tinted disc behind the Maze and a sparse,
+   * deterministic starfield — the same closed-form scatter the preview
+   * draws. A still backdrop is not motion, so reduced motion keeps it.
+   */
+  #drawBackdrop(snapshot: SessionSnapshot): void {
+    const g = this.#mazeGraphics
+    if (g === undefined || snapshot.maze.gravityMode !== 'radial') {
+      return
+    }
+    const maze = snapshot.maze
+    const { x: cx, y: cy } = maze.centre
+    g.fillStyle(hexToInt(this.#accent(this.#openTier())), 0.16)
+    g.fillCircle(cx, cy, maze.outer.outerWall.radius + 12)
+    const reach = Math.max(maze.outer.outerWall.radius, Math.hypot(maze.spout.x - cx, maze.spout.y - cy)) + 14
+    const star = hexToInt(this.#palette.text)
+    for (let i = 0; i < 34; i++) {
+      const angle = i * 2.39996
+      const radius = reach * (0.16 + 0.78 * ((i * 0.61803398875) % 1))
+      g.fillStyle(star, i % 5 === 0 ? 0.6 : 0.4)
+      g.fillCircle(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle), i % 5 === 0 ? 1.6 : 1)
+    }
+  }
+
+  /**
+   * The Jumps' fixed furniture (GLOSSARY: Jump; ADR 0017): the fixed
+   * floor across each pair's band (wall colour — it is floor), the
+   * Chasm's dashed edge (the hole in the floor, in the Trap's colour,
+   * as clearly drawn as the one other hazard), and the Ramp's rising
+   * surface (the Paddle's colour — launch structure). All at absolute
+   * angles, never turning; the same rule the physics builds and the
+   * previews draw.
+   */
+  #drawJumps(snapshot: SessionSnapshot): void {
+    const g = this.#mazeGraphics
+    const maze = snapshot.maze
+    if (g === undefined || (maze.jumps?.length ?? 0) === 0) {
+      return
+    }
+    const { x: cx, y: cy } = maze.centre
+    for (const jump of maze.jumps!) {
+      const band = jumpBand(jump)
+      const chasm: AngularSpan = {
+        start: Math.min(jump.rampEnd, jump.chasmEnd),
+        end: Math.max(jump.rampEnd, jump.chasmEnd),
+      }
+      g.lineStyle(5, hexToInt(this.#palette.wall), 1)
+      for (const { start, end } of arcMinusBands(band.start, band.end - band.start, [chasm])) {
+        g.beginPath()
+        g.arc(cx, cy, jump.floorRadius, start, end)
+        g.strokePath()
+      }
+      g.lineStyle(2, hexToInt(this.#palette.trap), 0.9)
+      g.beginPath()
+      g.arc(cx, cy, jump.floorRadius, chasm.start, chasm.end)
+      g.strokePath()
+      g.lineStyle(4, hexToInt(this.#palette.paddle), 0.9)
+      g.beginPath()
+      const start0 = polarPoint(maze.centre, jumpSurfaceRadius(jump, jump.rampStart), jump.rampStart)
+      g.moveTo(start0.x, start0.y)
+      const steps = 8
+      for (let k = 1; k <= steps; k++) {
+        const angle = jump.rampStart + (jump.rampEnd - jump.rampStart) * (k / steps)
+        const p = polarPoint(maze.centre, jumpSurfaceRadius(jump, angle), angle)
+        g.lineTo(p.x, p.y)
+      }
+      g.strokePath()
+    }
+  }
+
+  /**
+   * The Tier Unlock (GLOSSARY: Tier Unlock; ADR 0017): the celebration
+   * banner carries the unlock's names, once per boundary — the moment a
+   * Tier's tenth Maze earns its first Star and the next Tier clears.
+   * The state is the snapshot's; the scene owns only the animation, and
+   * reduced motion draws the burst landed and still, as the completion
+   * celebration does.
+   */
+  #drawTierUnlock(snapshot: SessionSnapshot, timeMs: number): void {
+    const unlock = snapshot.tierUnlock
+    this.#celebrationTitleText?.setVisible(unlock !== null)
+    this.#celebrationBodyText?.setVisible(unlock !== null)
+    if (unlock === null) {
+      return
+    }
+    this.#celebrationTitleText?.setText(`${unlock.cleared} cleared!`)
+    this.#celebrationBodyText?.setText(`${unlock.next} unlocked`)
+    const g = this.#mazeGraphics
+    if (g === undefined) {
+      return
+    }
+    const elapsed =
+      this.#controller.reducedMotion || this.#solvedAtMs === null
+        ? CELEBRATION_BURST_MS
+        : timeMs - this.#solvedAtMs
+    const grow = Math.min(1, elapsed / CELEBRATION_BURST_MS)
+    const radius = CELEBRATION_BURST_INNER_RADIUS + (CELEBRATION_BURST_OUTER_RADIUS - CELEBRATION_BURST_INNER_RADIUS) * grow
+    const alpha =
+      this.#controller.reducedMotion
+        ? 0.85
+        : grow < 1
+          ? 0.3 + 0.7 * grow
+          : 0.75 + 0.25 * Math.sin((timeMs / 500) * TAU)
+    const centre = { x: CELEBRATION_TITLE_POINT.x, y: CELEBRATION_TITLE_POINT.y + 10 }
+    const star = hexToInt(this.#palette.star)
+    for (let i = 0; i < CELEBRATION_BURST_STARS; i++) {
+      const angle = (i / CELEBRATION_BURST_STARS) * TAU + Math.PI / CELEBRATION_BURST_STARS
+      g.fillStyle(star, alpha)
+      g.fillCircle(centre.x + radius * Math.cos(angle), centre.y + radius * Math.sin(angle), 6)
+    }
+    g.lineStyle(2, star, alpha * 0.5)
+    g.strokeCircle(centre.x, centre.y, radius)
   }
 
   /**
@@ -778,7 +907,7 @@ export class GameScene extends Phaser.Scene {
       return
     }
     this.#celebrationTitleText?.setText('Game Complete!')
-    this.#celebrationBodyText?.setText(`All ${this.#app.cards().length} Mazes solved`)
+    this.#celebrationBodyText?.setText('Every Maze solved')
     const g = this.#mazeGraphics
     if (g === undefined) {
       return
@@ -1151,7 +1280,7 @@ export class GameScene extends Phaser.Scene {
     }
     const ringModel = maze[ring]
     const color = activeRing === ring ? hexToInt(this.#accent(this.#openTier())) : hexToInt(this.#palette.wall)
-    this.#drawWall(maze.centre, ringModel.outerWall, angle, 5, color)
+    this.#drawWall(maze.centre, ringModel.outerWall, angle, 5, color, jumpBands(maze.jumps, ringModel.outerWall.radius))
     this.#drawWall(maze.centre, ringModel.innerWall, angle, 5, color)
     for (const paddle of ringModel.paddles) {
       const inner = polarPoint(maze.centre, paddle.innerRadius, paddle.angle + angle)
@@ -1178,15 +1307,20 @@ export class GameScene extends Phaser.Scene {
     ringAngle: number,
     lineWidth: number,
     color: number,
+    bands: readonly AngularSpan[] = [],
   ): void {
     const g = this.#mazeGraphics
-    if (g === undefined || wall.gates.length === 0) {
+    if (g === undefined || (wall.gates.length === 0 && bands.length === 0)) {
       return
     }
     g.lineStyle(lineWidth, color, 1)
-    for (const { start, span } of wallArcs(wall.gates)) {
+    const spans: readonly AngularSpan[] =
+      bands.length === 0
+        ? wallArcs(wall.gates).map(({ start, span }) => ({ start, end: start + span }))
+        : wallArcsMinusBands(wall.gates, bands)
+    for (const { start, end } of spans) {
       g.beginPath()
-      g.arc(centre.x, centre.y, wall.radius, start + ringAngle, start + span + ringAngle)
+      g.arc(centre.x, centre.y, wall.radius, start + ringAngle, end + ringAngle)
       g.strokePath()
     }
   }
@@ -1219,6 +1353,26 @@ export class GameScene extends Phaser.Scene {
       return
     }
     const maze = snapshot.maze
+    if (maze.gravityMode === 'radial') {
+      // A Black Hole Maze's hub draws as the black hole: the dark core
+      // ringed by a slowly turning accretion ring in the Tier's accent
+      // (GLOSSARY: Black Hole). Reduced motion holds the ring still —
+      // the core reads either way (ADR 0011).
+      const { x: cx, y: cy } = maze.centre
+      g.fillStyle(hexToInt(this.#palette.bg), 1)
+      g.fillCircle(cx, cy, maze.homeRadius)
+      g.lineStyle(1.5, hexToInt(this.#palette.text), 0.9)
+      g.strokeCircle(cx, cy, maze.homeRadius)
+      const spin = this.#controller.reducedMotion ? 0 : (timeMs / 2400) * TAU
+      g.lineStyle(3, hexToInt(this.#accent(this.#openTier())), 0.9)
+      for (let k = 0; k < 3; k++) {
+        const start = spin + (k / 3) * TAU
+        g.beginPath()
+        g.arc(cx, cy, maze.homeRadius + 9, start, start + 1.35)
+        g.strokePath()
+      }
+      return
+    }
     const solvedAtMs = this.#solvedAtMs
     if (solvedAtMs === null || this.#controller.reducedMotion) {
       g.fillStyle(hexToInt(this.#palette.home), 1)

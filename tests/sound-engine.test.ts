@@ -80,7 +80,7 @@ describe('the sound engine maps Session events to cues', () => {
       { type: 'returnedToOuterRing' },
       { type: 'hintShown' },
       { type: 'homeReached' },
-      { type: 'unlocked' },
+      { type: 'tierUnlocked', cleared: 'Warm-Up', next: 'Traps' },
     ]
     engine.handleEvents(events)
     expect(recording.calls).toEqual([])

@@ -40,6 +40,9 @@ const SAMPLES: Record<Tier, readonly string[]> = {
   'warm-up': ['bramble', 'quiet-harbour'],
   traps: ['aldford', 'zephyr-42'],
   'against-the-clock': ['9-volt', 'zephyr-42'],
+  dense: ['rush-hour', 'gridlock'],
+  ramps: ['pogo', 'high-wire'],
+  'black-hole': ['pulsar', 'void'],
 }
 
 describe('the content pipeline across many seeds', () => {

@@ -63,6 +63,31 @@ export interface TrapModel {
   readonly outerRadius: number
 }
 
+/**
+ * A Jump: a fixed Ramp beside a fixed Chasm in a channel floor's lower
+ * reach (GLOSSARY: Ramp, Chasm, Jump; ADR 0017). The pair belongs to no
+ * Ring and never turns — its angles are absolute, like a Pocket's. The
+ * floor under both (the channel's wall face at `floorRadius`) is replaced
+ * by fixed floor pieces, so the Chasm is a real hole: the Ball that rolls
+ * into it falls through, and the Ramp beside it is a rising arc that
+ * flings a fast Ball across. The Ball travels `rampStart` → `rampEnd` →
+ * `chasmEnd` (the carry's direction decides which way the angles run),
+ * climbing the Ramp (whose surface rises `rise` units inward) and leaving
+ * its top edge — the cliff — airborne over the gap.
+ */
+export interface JumpModel {
+  /** Absolute angle of the Ramp's base, where its surface meets the floor. */
+  readonly rampStart: number
+  /** Absolute angle of the Ramp's top edge — the cliff it launches from. */
+  readonly rampEnd: number
+  /** Absolute angle where the floor resumes past the Chasm. */
+  readonly chasmEnd: number
+  /** How far the Ramp's surface rises inward from the floor, stage units. */
+  readonly rise: number
+  /** The radius of the channel floor the pair sits in, stage units. */
+  readonly floorRadius: number
+}
+
 /** One of the two concentric, independently rotating circular mazes. */
 export interface RingModel {
   readonly outerWall: WallModel
@@ -112,6 +137,20 @@ export interface MazeModel {
   readonly generatorVersion: number
   /** Whether this Maze carries a Timer (a Tier-3 mechanic). */
   readonly hasTimer: boolean
+  /**
+   * How gravity pulls the Ball (GLOSSARY: Black Hole). Absent means the
+   * launch rule: down the screen. `'radial'` is the Black Hole Tier's
+   * constant pull toward the Maze's centre, the same strength as the
+   * vertical pull (ADR 0018). Optional, so the shipped versions' models
+   * stay byte-identical (ADR 0002).
+   */
+  readonly gravityMode?: 'radial'
+  /**
+   * The Maze's fixed Ramp/Chasm pairs (GLOSSARY: Jump; ADR 0017). Absent
+   * means none. Optional, so the shipped versions' models stay
+   * byte-identical (ADR 0002).
+   */
+  readonly jumps?: readonly JumpModel[]
 }
 
 /**
@@ -156,6 +195,116 @@ export interface WallArc {
   readonly start: number
   /** Angular span, radians in (0, 2π). */
   readonly span: number
+}
+
+/** A stretch of angle, `start` < `end`, raw radians (unwrapped). */
+export interface AngularSpan {
+  readonly start: number
+  readonly end: number
+}
+
+/** Unwrap `value` into [lo, lo + 2π). */const unwrapInto = (value: number, lo: number): number => {
+  let v = value
+  while (v < lo) {
+    v += TAU
+  }
+  while (v >= lo + TAU) {
+    v -= TAU
+  }
+  return v
+}
+
+/** True when the raw angle `value` lies in the span (start < end, raw). */
+const inSpan = (value: number, span: AngularSpan): boolean => value >= span.start && value <= span.end
+
+/**
+ * The parts of the raw arc [start, start + span] that fall outside every
+ * band (the fixed features that replace the wall there — a Jump's fixed
+ * floor band). One rule for the physics world and the play scene and the
+ * previews, like {@link wallArcs}: what is drawn is what the Ball
+ * collides with. The bands are expected small and disjoint; each of a
+ * band's edges is unwrapped into the arc's own coordinate line, and any
+ * piece of arc inside a band contributes nothing.
+ */
+export function arcMinusBands(start: number, span: number, bands: readonly AngularSpan[]): AngularSpan[] {
+  if (bands.length === 0) {
+    return [{ start, end: start + span }]
+  }
+  const end = start + span
+  const cuts = new Set<number>([start, end])
+  for (const band of bands) {
+    for (const edge of [band.start, band.end]) {
+      const value = unwrapInto(edge, start)
+      if (value > start && value < end) {
+        cuts.add(value)
+      }
+    }
+  }
+  const sorted = [...cuts].sort((a, b) => a - b)
+  const pieces: AngularSpan[] = []
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const from = sorted[i]!
+    const to = sorted[i + 1]!
+    const mid = (from + to) / 2
+    const inside = bands.some((band) => {
+      const bandStart = unwrapInto(band.start, start)
+      return inSpan(mid, { start: bandStart, end: bandStart + (band.end - band.start) })
+    })
+    if (!inside && to > from) {
+      pieces.push({ start: from, end: to })
+    }
+  }
+  return pieces
+}
+
+/**
+ * A wall's arc pieces with the given bands cut out (the same reading
+ * {@link arcMinusBands} makes, applied to {@link wallArcs}). The physics
+ * world builds its chord pieces from this; the play scene and the
+ * previews draw from it; a fixed feature a player can see is floor the
+ * Ball can use (or a hole it falls through).
+ */
+export function wallArcsMinusBands(
+  gates: readonly GateModel[],
+  bands: readonly AngularSpan[],
+): readonly AngularSpan[] {
+  return wallArcs(gates).flatMap((arc) => arcMinusBands(arc.start, arc.span, bands))
+}
+
+/** How far past each end of a Jump the fixed floor band extends, radians:
+ * a seam overlap, so the fixed floor and the rotating wall join without
+ * a lip the Ball could catch on. */
+export const JUMP_BAND_MARGIN_RAD = 0.08
+
+/**
+ * A Jump's fixed floor band: the stretch of its channel floor the pair
+ * owns, past {@link JUMP_BAND_MARGIN_RAD} beyond the Ramp's base and the
+ * Chasm's far edge. The rotating wall is cut out here; fixed floor
+ * pieces (minus the Chasm) fill it.
+ */
+export function jumpBand(jump: JumpModel): AngularSpan {
+  const start = Math.min(jump.rampStart, jump.chasmEnd) - JUMP_BAND_MARGIN_RAD
+  const end = Math.max(jump.rampStart, jump.chasmEnd) + JUMP_BAND_MARGIN_RAD
+  return { start, end }
+}
+
+/** All of a Maze's Jump bands, for the wall that carries them. */
+export function jumpBands(jumps: readonly JumpModel[] | undefined, floorRadius: number): AngularSpan[] {
+  return (jumps ?? []).filter((jump) => jump.floorRadius === floorRadius).map(jumpBand)
+}
+
+/**
+ * The radius of a Jump's Ramp surface at an angle between its base and
+ * its cliff: linear from the floor at `rampStart` to `rise` units inward
+ * at `rampEnd` — a gentle spiral the Ball climbs. Outside the Ramp the
+ * surface is the floor itself.
+ */
+export function jumpSurfaceRadius(jump: JumpModel, angle: number): number {
+  const from = jump.rampStart
+  const to = jump.rampEnd
+  const t = to === from ? 0 : (angle - from) / (to - from)
+  const clamped = Math.min(1, Math.max(0, t))
+  return jump.floorRadius - jump.rise * clamped
 }
 
 /** One opening in a wall: a Gate, or several overlapping Gates merged. */

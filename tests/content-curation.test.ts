@@ -35,8 +35,12 @@ const verifiedWith = (seed: string, tier: Tier, routeRotation: number, solveTime
 })
 
 describe('Pars bands and the Timer', () => {
-  it('rise with the Tier, and never admit a straight drop', () => {
-    for (let i = 1; i < TIERS.length; i++) {
+  it('rise with the launch Tiers, and never admit a straight drop', () => {
+    // The launch Tiers' floors rise. The expansion Tiers' bands are set
+    // per their mechanics (pars.ts: Dense's extra passages shorten
+    // routes; the Jump and the pull carry their Tiers' difficulty), so
+    // they hold their own floors and ceilings instead of rising on.
+    for (let i = 1; i < 3; i++) {
       const lower = TIER_PAR_BANDS[TIERS[i - 1]!]
       const higher = TIER_PAR_BANDS[TIERS[i]!]
       expect(higher.rotationPar[0]).toBeGreaterThanOrEqual(lower.rotationPar[0])
@@ -44,6 +48,9 @@ describe('Pars bands and the Timer', () => {
       expect(higher.solveTimeParMs[0]).toBeGreaterThanOrEqual(lower.solveTimeParMs[0])
       expect(higher.solveTimeParMs[1]).toBeGreaterThanOrEqual(lower.solveTimeParMs[1])
     }
+    expect(TIER_PAR_BANDS.dense).toEqual({ rotationPar: [1, 10], solveTimeParMs: [1500, 10_000] })
+    expect(TIER_PAR_BANDS.ramps).toEqual({ rotationPar: [1.5, 12], solveTimeParMs: [1500, 12_000] })
+    expect(TIER_PAR_BANDS['black-hole']).toEqual({ rotationPar: [1.5, 12], solveTimeParMs: [1500, 12_000] })
     for (const tier of TIERS) {
       expect(TIER_PAR_BANDS[tier].rotationPar[0]).toBeGreaterThanOrEqual(STRAIGHT_DROP_ROTATION_PAR)
     }

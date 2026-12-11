@@ -24,13 +24,35 @@ import { TIERS, type Tier } from '../src/content/tiers'
 import { type CurationVerdict, type CuratedMaze, curateSeed, toCuratedList, type VerifiedMaze } from '../src/content/verify'
 import { wrapToPi } from '../src/session/geometry'
 
-/** Candidate seed words, tried in this order for each Tier. */
+/** Candidate seed words for the launch Tiers, tried in this order. */
 const CANDIDATE_SEEDS = [
   'quiet-harbour', 'bramble', 'aldford', 't-1000', '9-volt', 'paprika', 'zephyr-42', 'sassafras',
   'mistral', 'lantern', 'fourteen', 'loden', 'spindle', 'mirror', 'seven of wands', 'oubliette',
   'quixotic', 'rummage', 'turntable', 'kestrel', 'halcyon', 'inkwell', 'juniper', 'kiln',
   'marble-arch', 'narrowboat', 'octave', 'persephone', 'rye', 'solstice',
 ] as const
+
+/**
+ * Candidate seeds for the expansion Tiers, themed per Tier and approved
+ * by the owner on 2026-12-11 (ADR 0017): crowding for Dense, flight for
+ * Ramps, cosmos for Black Hole. Twelve each — ten to ship, two spare.
+ */
+const CANDIDATE_SEEDS_BY_TIER: Partial<Record<Tier, readonly string[]>> = {
+  dense: [
+    'rush-hour', 'sardine-tin', 'logjam', 'mosh-pit', 'scrum', 'clutter',
+    'hoarder', 'packed-lunch', 'gridlock', 'full-house', 'wool-pack', 'stacked-deck',
+  ],
+  ramps: [
+    'pogo', 'ski-jump', 'trapeze', 'catapult', 'ejector-seat', 'birdman',
+    'stunt-double', 'air-mail', 'moon-boot', 'high-wire', 'leapfrog', 'paper-plane',
+    'trampoline', 'slingshot', 'hang-glider',
+  ],
+  'black-hole': [
+    'pulsar', 'quasar', 'magnetar', 'dark-star', 'red-shift', 'wormhole',
+    'nebula', 'warp-nine', 'andromeda', 'callisto', 'gravity-well', 'void',
+    'singularity', 'event-horizon', 'cosmos', 'eclipse', 'comet', 'meteor',
+  ],
+}
 
 interface Options {
   readonly tiers: readonly Tier[]
@@ -75,12 +97,12 @@ function parse(argv: readonly string[]): Options | null {
       throw new Error(`unknown argument "${arg}"`)
     }
   }
-  return { tiers: tiers.length > 0 ? tiers : TIERS, seeds: seeds.length > 0 ? seeds : CANDIDATE_SEEDS, count, details, json }
+  return { tiers: tiers.length > 0 ? tiers : TIERS, seeds, count, details, json }
 }
 
 const USAGE = `curation — pick the seeds that ship, Tier by Tier
 
-  pnpm curation [--tier <warm-up|traps|against-the-clock>]... [--seeds a,b,c]
+  pnpm curation [--tier <warm-up|traps|against-the-clock|dense|ramps|black-hole>]... [--seeds a,b,c]
                 [--count n] [--details] [--json]
 
 Candidate seeds are tried in order for each Tier; a seed is kept when the
@@ -246,12 +268,25 @@ function main(argv: readonly string[]): number {
     if (!options.json) {
       console.log(`${tier[0].toUpperCase()}${tier.slice(1)} — generator v${GENERATOR_VERSION}`)
     }
-    for (const seed of options.seeds) {
+    for (const seed of options.seeds.length > 0 ? options.seeds : CANDIDATE_SEEDS_BY_TIER[tier] ?? CANDIDATE_SEEDS) {
       if (kept >= options.count) {
         break
       }
       const started = performance.now()
-      const verdict = curateSeed(seed, tier)
+      let verdict: CurationVerdict
+      try {
+        verdict = curateSeed(seed, tier)
+      } catch (error) {
+        // A Maze the generator cannot place (every rung of every
+        // placement ladder failed) is not content: report and move on.
+        verdict = { seed, tier, verified: null, rejection: 'unsolvable' }
+        verdicts.push(verdict)
+        tried[tier] += 1
+        if (!options.json) {
+          console.log(`  \u2717 ${seed}: the generator could not place the Maze (${(error as Error).message})`)
+        }
+        continue
+      }
       verdicts.push(verdict)
       tried[tier] += 1
       if (verdict.rejection !== null || verdict.verified === null) {

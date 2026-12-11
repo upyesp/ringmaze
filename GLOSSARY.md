@@ -9,7 +9,7 @@ fixes the language used in design, code and content.
 ### The puzzle
 
 **Maze**:
-One complete puzzle: the layout of both **Rings**, their **Gates**, the **Coves**, the **Pocket** and the **Traps**, and in later **Tiers** a **Timer**.
+One complete puzzle: the layout of both **Rings**, their **Gates**, the **Coves**, the **Pocket**, the **Traps** and — in later **Tiers** — a **Timer**, **Ramps** over **Chasms**, or the **Black Hole**'s pull.
 _Avoid_: level, stage, board, labyrinth
 
 **Ring**:
@@ -53,7 +53,7 @@ Ending an **Attempt** with the back button, solved or not: nothing about it is k
 _Avoid_: quit, exit, leave
 
 **Tier**:
-One of three groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps and Against the Clock. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**.
+One of six groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps, Against the Clock, Dense, Ramps and Black Hole. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**, then density — more **Gates**, **Pockets** and **Traps** — then **Ramps** over **Chasms**, then the **Black Hole**'s pull.
 _Avoid_: world, chapter, zone, difficulty level
 
 **Gallery**:
@@ -65,7 +65,7 @@ One **Maze**'s tile in the **Gallery**: a real button that opens the **Maze** wh
 _Avoid_: tile, item, thumbnail
 
 **Preview**:
-A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Coves**, the **Pocket**, **Traps** and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
+A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Coves**, the **Pocket**, **Traps**, **Ramps** and **Chasms** where the **Tier** has them, and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
 _Avoid_: screenshot, image, snapshot
 
 **Theme**:
@@ -81,12 +81,16 @@ The sheet opened from the **Gallery**'s header: the **Theme** picker, the **Soun
 _Avoid_: options, preferences page, menu
 
 **Sound**:
-The game's short effects for release, rolling, passing a **Gate**, a **Trap**, failing and solving — synthesised at play time, started on the first user gesture, and governed by one toggle in **Settings** that defaults to on and is remembered. Toggle off, the game is completely silent.
+The game's short effects for release, rolling, passing a **Gate**, a **Trap**, a **Jump**, failing and solving — synthesised at play time, started on the first user gesture, and governed by one toggle in **Settings** that defaults to on and is remembered. Toggle off, the game is completely silent.
 _Avoid_: audio, music, noise, sfx
 
 **Timer**:
 An optional countdown on an **Attempt**; reaching zero fails the **Attempt**. It lasts three times the **Maze**'s **Solve Time** par. Distinct from **Solve Time**, which is how long an **Attempt** took.
 _Avoid_: clock, time limit, countdown
+
+**Black Hole**:
+The final **Tier**'s mechanic: gravity pulls the **Ball** toward the **Maze**'s centre instead of down the screen. The **Hub** draws as a black hole — a dark core ringed by a slowly turning accretion ring — over a deep-space-tinted backdrop scattered with drifting stars; the **Ball**, the **Rings** and every other rule keep their usual look. A dropped **Ball** never settles there — it circles the innermost wall — so the ending is a **home Gate** turned onto its path: the circling **Ball** drops through it.
+_Avoid_: singularity, event horizon, black hole mode
 
 ### Features of a Ring
 
@@ -143,7 +147,7 @@ The fixed **Wall** beyond the **Rim** that catches the **Ball** when it slips ou
 _Avoid_: fence, outer wall, boundary
 
 **Lost**:
-Out of the **Maze** for good: past the **Outer Ring**'s rim and below the **Maze**'s centre, where gravity pulls the **Ball** away from the **Maze** and nothing brings it back into play. A Lost **Ball** fails the **Attempt**, as a **Trap** does.
+Out of the **Maze** for good: past the **Outer Ring**'s rim and below the **Maze**'s centre, where gravity pulls the **Ball** away from the **Maze** and nothing brings it back into play — or settled below the centre inside the rim, on the moat bowl's bottom or the Rim's floor, where nothing collects it either (ADR 0017). A Lost **Ball** fails the **Attempt**, as a **Trap** does. In a **Black Hole** **Maze** the test is distance alone — a **Ball** beyond the **Rim** is **Lost**, wherever it sits.
 _Avoid_: dropped out, escaped, drained, stuck
 
 **Trap**:
@@ -151,8 +155,20 @@ A **Hazard**: an annular sector in the floor of a **Ring**'s **Channel** that sw
 _Avoid_: hole, pit, spike
 
 **Hazard**:
-A feature of a **Maze** that fails the **Attempt** when the **Ball** meets it. At launch the only **Hazard** is a **Trap**.
+A feature of a **Maze** that fails the **Attempt** when the **Ball** meets it: a **Trap** or a **Chasm**.
 _Avoid_: obstacle, enemy, danger
+
+**Ramp**:
+A fixed inclined arc beside a **Chasm**, which flings a **Ball** that reaches it with enough speed across the gap and down beyond it. Like a **Cove**, it belongs to no **Ring** and never turns.
+_Avoid_: jump ramp, spring, launcher
+
+**Chasm**:
+A **Hazard**: a gap in the floor of a **Channel**'s lower reach. A slow **Ball** falls through it and is **Lost**; a **Jump** clears it. Every **Chasm** ships with its **Ramp**, and a pair may sit off the **Route** as a pure hazard.
+_Avoid_: pit, hole, canyon, gap
+
+**Jump**:
+The **Ramp**-powered crossing of a **Chasm**: the player spins a **Ring** to speed the **Ball** along its **Channel** until it takes the **Ramp** fast enough to land beyond the gap.
+_Avoid_: leap, hop, launch
 
 ### Progress and scoring
 
@@ -179,6 +195,10 @@ _Avoid_: record, high score, personal best
 **Unlock**:
 The progression step that makes a **Maze** playable: **Maze** n + 1 **Unlocks** when **Maze** n has at least one **Star**; the first **Maze** is always **Unlocked**, and **Tier** boundaries follow the same rule. Unlock state is read from the stored **Bests** (ADR 0008), so it persists and resets with them.
 _Avoid_: open, enable, release
+
+**Tier Unlock**:
+The one-time announcement on the celebratory banner over the **Maze**: a **Tier**'s tenth **Maze** earning its first **Star** — the moment every **Maze** of the **Tier** has one — clears the next **Tier**, and the banner names it ("Warm-Up cleared — Traps unlocked!"). Shown once per boundary and tracked with the **Bests**, so a progress reset replays it.
+_Avoid_: unlock screen, interstitial, announcement
 
 **Hint**:
 A paid reveal of the next **Gate** the **Ball** must pass through, taken from the **Solver**'s **Route**.
@@ -248,7 +268,7 @@ _Avoid_: home, exit
 _Avoid_: trailer, attract mode, preview (that is the **Card**'s still Maze)
 
 **Lifetime total**:
-The **Gallery** header's count of **Stars** earned across the whole played set ("★ 12 / 90").
+The **Gallery** header's count of **Stars** earned across the whole played set ("★ 12 / 180").
 _Avoid_: total score, progress bar
 
 **Settings button**:

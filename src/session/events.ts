@@ -11,10 +11,16 @@ export type SessionEvent =
   | { readonly type: 'returnedToOuterRing' }
   | { readonly type: 'trapEntered' }
   /** The Ball is Lost (GLOSSARY: Lost): its centre passed the rim below
-   * the Maze's centre, so it is out of the Maze for good and the Attempt
-   * fails — like `trapEntered`, it names the cause right before
-   * `attemptFailed` (ADR 0014). */
+   * the Maze's centre (or, in a Black Hole Maze, past the rim plus a
+   * margin wherever it sits — ADR 0018), or it has come to rest out of
+   * play; it is out of the Maze for good and the Attempt fails — like
+   * `trapEntered`, it names the cause right before `attemptFailed`
+   * (ADR 0014). */
   | { readonly type: 'ballLost' }
+  /** The Ball took a Ramp — it climbed the cliff and is airborne over a
+   * Chasm (GLOSSARY: Jump; ADR 0017). Fires the Jump's sound cue; it
+   * names no rule of its own. */
+  | { readonly type: 'ballJumped' }
   | { readonly type: 'homeReached' }
   | { readonly type: 'timerExpired' }
   | { readonly type: 'hintShown' }
@@ -25,4 +31,12 @@ export type SessionEvent =
    * immediately after `attemptSolved`, once per such solve — every solve
    * of the completing Maze celebrates again. */
   | { readonly type: 'gameCompleted' }
-  | { readonly type: 'unlocked' }
+  /**
+   * The Attempt solved the tenth Maze of a Tier — the moment every Maze
+   * of the Tier has a Star — clearing the next Tier (GLOSSARY: Tier
+   * Unlock; ADR 0017). Fires immediately after `attemptSolved`, on a
+   * boundary whose celebration the device has not seen yet (tracked with
+   * the Bests, so a progress reset replays it); the solved Attempt's
+   * snapshot carries the same names while its results show.
+   */
+  | { readonly type: 'tierUnlocked'; readonly cleared: string; readonly next: string }

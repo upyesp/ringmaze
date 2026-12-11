@@ -76,11 +76,25 @@ export const STRAIGHT_DROP_ROTATION_PAR = 0.5
  * routes fell in 4.2–6.3 rad for Warm-Up and 1.5–5.3 for the other two,
  * with outliers at 10.1 and 16.3 rad — and are a design decision to
  * confirm or tune here.
+ *
+ * The three expansion Tiers' bands are set per their mechanics rather
+ * than by a rising floor. Dense's extra Transfer passages give the
+ * solver more drop lines, so its routes come out shorter than Against
+ * the Clock's — its band sits at Traps' level. The Jump is mandatory in
+ * every Ramps route by construction (a pair guards each carry side);
+ * under the radial pull the Ball lands on the innermost wall a third of
+ * a radian from the hub, so its carries are shorter than a vertical
+ * carry by construction. In all three the mechanic is the difficulty,
+ * not the rotation. Ceilings stay near the older ones — a route well
+ * past twelve radians is layout luck, not difficulty (ADR 0017).
  */
 export const TIER_PAR_BANDS: Record<Tier, ParBand> = {
   'warm-up': { rotationPar: [0.5, 7], solveTimeParMs: [1500, 9000] },
   traps: { rotationPar: [1, 10], solveTimeParMs: [1500, 10_000] },
   'against-the-clock': { rotationPar: [1.5, 10], solveTimeParMs: [1500, 10_000] },
+  dense: { rotationPar: [1, 10], solveTimeParMs: [1500, 10_000] },
+  ramps: { rotationPar: [1.5, 12], solveTimeParMs: [1500, 12_000] },
+  'black-hole': { rotationPar: [1.5, 12], solveTimeParMs: [1500, 12_000] },
 }
 
 /** The Timer of a Maze in a Tier that has one, in milliseconds; null otherwise. */

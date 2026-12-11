@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze, type MazeModel, type PocketModel, type Vec2 } from '../src/content/maze'
 import { POCKET_ANGLE_DROP_ZONE } from '../src/content/generator'
 import { playedMazes } from '../src/content/played-mazes'
+import type { Tier } from '../src/content/tiers'
 import { polarPoint, wrapToPi } from '../src/session/geometry'
 import {
   COVE_CHECKER_CELL,
@@ -144,11 +145,21 @@ describe("a Cove's checker", () => {
       expect(pocketOf(maze).outerRadius, 'the Pocket does not reach the Rim').toBeLessThan(maze.outer.outerWall.radius)
     }
     // A Maze's Pockets less the one at the Hub are all Coves: the warm-up
-    // Mazes have the one, Against the Clock adds the mirror, Traps may.
+    // Mazes have the one, Against the Clock adds the mirror (Traps may),
+    // Dense may add the fourth Pocket's Cove, and Ramps and Black Hole
+    // hold the two.
     expect(covesOf(handMade)).toHaveLength(1)
+    const coveBounds: Record<Tier, { min: number; max: number }> = {
+      'warm-up': { min: 1, max: 1 },
+      traps: { min: 1, max: 2 },
+      'against-the-clock': { min: 2, max: 2 },
+      dense: { min: 2, max: 3 },
+      ramps: { min: 2, max: 2 },
+      'black-hole': { min: 2, max: 2 },
+    }
     for (const played of playedMazes()) {
       const coves = covesOf(played.maze).length
-      const { min, max } = played.curated.tier === 'warm-up' ? { min: 1, max: 1 } : played.curated.tier === 'traps' ? { min: 1, max: 2 } : { min: 2, max: 2 }
+      const { min, max } = coveBounds[played.curated.tier]
       expect(coves, `${played.curated.tier}`).toBeGreaterThanOrEqual(min)
       expect(coves, `${played.curated.tier}`).toBeLessThanOrEqual(max)
     }

@@ -110,7 +110,14 @@ export function curateSeed(seed: string, tier: Tier): CurationVerdict {
  * order, numbered from 1, with their Pars and Timer.
  */
 export function toCuratedList(verdicts: readonly CurationVerdict[]): CuratedMaze[] {
-  const counts: Record<Tier, number> = { 'warm-up': 0, traps: 0, 'against-the-clock': 0 }
+const counts: Record<Tier, number> = {
+  'warm-up': 0,
+  traps: 0,
+  'against-the-clock': 0,
+  dense: 0,
+  ramps: 0,
+  'black-hole': 0,
+}
   const list: CuratedMaze[] = []
   for (const tier of TIERS) {
     for (const verdict of verdicts) {

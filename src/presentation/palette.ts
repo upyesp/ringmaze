@@ -56,8 +56,10 @@ export interface ThemePalette {
   readonly guide: string
   /** Per-Tier accents (spec: "progress feels like a journey"): gallery
    * sections and cards, the HUD, results and stage accents of the open
-   * Maze's Tier. Green, orange and blue — blue rather than the Hint's
-   * violet, so a Tier accent is never mistaken for a Hint. */
+   * Maze's Tier. Green, orange and blue for the launch Tiers — blue
+   * rather than the Hint's violet, so a Tier accent is never mistaken
+   * for a Hint — then pink for Dense, cyan for Ramps and indigo for the
+   * Black Hole, all keeping that same distance from the Hint. */
   readonly tiers: Record<Tier, string>
   /** The browser tab's and the manifest's theme colour for this theme. */
   readonly themeColor: string
@@ -88,6 +90,9 @@ const DARK: ThemePalette = {
     'warm-up': '#4ade80',
     traps: '#fb923c',
     'against-the-clock': '#60a5fa',
+    dense: '#f472b6',
+    ramps: '#22d3ee',
+    'black-hole': '#a5b4fc',
   },
   themeColor: '#0b1317',
 }
@@ -117,6 +122,9 @@ const LIGHT: ThemePalette = {
     'warm-up': '#15803d',
     traps: '#c2410c',
     'against-the-clock': '#1d4ed8',
+    dense: '#be185d',
+    ramps: '#0e7490',
+    'black-hole': '#4338ca',
   },
   themeColor: '#f1f5f6',
 }
@@ -178,5 +186,8 @@ export function cssVariables(palette: ThemePalette): Record<string, string> {
     '--tier-warm-up': palette.tiers['warm-up'],
     '--tier-traps': palette.tiers.traps,
     '--tier-against-the-clock': palette.tiers['against-the-clock'],
+    '--tier-dense': palette.tiers.dense,
+    '--tier-ramps': palette.tiers.ramps,
+    '--tier-black-hole': palette.tiers['black-hole'],
   }
 }

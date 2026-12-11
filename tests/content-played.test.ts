@@ -78,9 +78,16 @@ const expectRouteMatches = (entry: CuratedMaze, checkedIn: Route, fresh: Route):
 }
 
 describe('the played set of Mazes', () => {
-  it('is the full thirty Mazes, ten per Tier, in progression order', () => {
-    expect(PLAYED_MAZES).toHaveLength(30)
-    const perTier = { 'warm-up': 10, traps: 10, 'against-the-clock': 10 } as const
+  it('is the full sixty Mazes, ten per Tier, in progression order', () => {
+    expect(PLAYED_MAZES).toHaveLength(60)
+    const perTier = {
+      'warm-up': 10,
+      traps: 10,
+      'against-the-clock': 10,
+      dense: 10,
+      ramps: 10,
+      'black-hole': 10,
+    } as const
     let index = 0
     for (const tier of TIERS) {
       const ofTier = PLAYED_MAZES.filter((maze) => maze.tier === tier)

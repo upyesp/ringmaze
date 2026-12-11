@@ -3,7 +3,7 @@ import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
 import { wrapToPi } from './geometry'
 import { hintReveal, nextHintStepIndex, seatedInChute, stepPassed, type HintProgress } from './hints'
-import { HOME_SENSOR_RADIUS, PhysicsWorld } from './physics-world'
+import { HOME_SENSOR_RADIUS, PhysicsWorld, type StepOutcome } from './physics-world'
 import { ProgressStore } from './progress'
 import { starsFor } from './scoring'
 import type { SessionEvent } from './events'
@@ -96,7 +96,34 @@ export interface GameSessionOptions {
    * solved Attempt on such a Maze into the `gameCompleted` event and the
    * snapshot's `celebratesCompletion` state. Omitted: never celebrated. */
   completesGame?: boolean
+  /**
+   * The Tier Unlock this Maze's solve would celebrate, when the app
+   * opened a boundary Maze whose celebration the device has not seen yet
+   * (GLOSSARY: Tier Unlock; ADR 0017). The app computes it — it knows
+   * the played set and the store's seen count — and the Session turns a
+   * solved Attempt on such a Maze into the `tierUnlocked` event, the
+   * snapshot's `tierUnlock` state, and the store's seen count (once per
+   * boundary; tracked with the Bests). Null: nothing to celebrate.
+   */
+  tierUnlock?: { readonly cleared: string; readonly next: string } | null
+  /**
+   * Which Tier boundary this Maze is, 0-based within the played set
+   * (Maze 10 is 0, Maze 20 is 1, …): the count the solve records as seen.
+   * Only meaningful alongside `tierUnlock`.
+   */
+  boundaryCount?: number
 }
+/** Below this speed (stage units per second) the Ball counts as at rest.
+ * Exported: thresholds are part of the Session's stage-unit contract so
+ * tests can pin the boundaries. The same pace the route driver uses for
+ * its own moat-rest rule (simulate.ts's CALM_SPEED), stated here because
+ * the rules live on opposite sides of the content seam. */
+export const REST_SPEED_UNITS_PER_S = 15
+/** How many consecutive ticks the Ball must sit at rest before it is
+ * ruled to have settled out of play: a quarter of a second, the same
+ * margin the route driver uses, so a flicker through a Gate never ends
+ * an Attempt. */
+const REST_TICKS = 15
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
 /** Two physics substeps per tick keep fast turns from tunnelling walls. */
@@ -197,6 +224,16 @@ export class GameSession {
    * completes the game (the `gameCompleted` event and the snapshot's
    * `celebratesCompletion`). Injected by the app, which knows the set. */
   readonly #completesGame: boolean
+  /** The Tier Unlock this Maze's solve celebrates, or null (GLOSSARY:
+   * Tier Unlock) — injected by the app, which knows the boundary and the
+   * store's seen count. */
+  readonly #tierUnlock: { readonly cleared: string; readonly next: string } | null
+  /** Which Tier boundary this Maze is (0-based): the seen count a solve
+   * records. Zero when the app passed no Tier Unlock. */
+  readonly #boundaryCount: number
+  /** Consecutive ticks the Ball has sat at rest out of play (the
+   * out-of-play rest rule's debounce). */
+  #restTicks = 0
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -209,6 +246,8 @@ export class GameSession {
     this.#timerDurationMs = options.timerMs ?? null
     this.#timerRemainingMs = this.#timerDurationMs
     this.#completesGame = options.completesGame ?? false
+    this.#tierUnlock = options.tierUnlock ?? null
+    this.#boundaryCount = options.boundaryCount ?? 0
     this.#world = new PhysicsWorld(maze)
   }
 
@@ -351,6 +390,7 @@ export class GameSession {
     this.#angles.outer = 0
     this.#flick.inner = 0
     this.#flick.outer = 0
+    this.#restTicks = 0
     this.#drag = null
     this.#downSample = null
     this.#accumulatorMs = 0
@@ -410,7 +450,7 @@ export class GameSession {
    * nothing, so a Ball left rolling (a Timer expiry freezes nothing) can
    * neither solve the failed Attempt nor fail it again.
    */
-  #observeBall(outcome: { trapHit: boolean; homeReached: boolean; beyondRim: boolean }): void {
+  #observeBall(outcome: StepOutcome): void {
     if (!this.#attemptLive) {
       return
     }
@@ -435,6 +475,12 @@ export class GameSession {
     if (region !== this.#region) {
       this.#emitTransition(this.#region, region)
       this.#region = region
+    }
+    if (outcome.jumped) {
+      // The Ball took a Ramp (GLOSSARY: Jump; ADR 0017): a moment in the
+      // stream — the Jump's sound cue plays from it. No rule changes:
+      // the physics said whether the flight clears the Chasm.
+      this.#events.push({ type: 'ballJumped' })
     }
     if (outcome.trapHit) {
       this.#world.swallowBall()
@@ -468,6 +514,35 @@ export class GameSession {
       if (this.#completesGame) {
         this.#events.push({ type: 'gameCompleted' })
       }
+      // A solved Attempt on an uncelebrated Tier boundary celebrates the
+      // Tier Unlock (GLOSSARY: Tier Unlock; ADR 0017): the one-shot
+      // moment in the stream, and the seen count recorded with the
+      // Bests — once per boundary, reset with them.
+      if (this.#tierUnlock !== null) {
+        this.#events.push({ type: 'tierUnlocked', cleared: this.#tierUnlock.cleared, next: this.#tierUnlock.next })
+        this.#progress?.recordTierUnlockSeen(this.#boundaryCount + 1)
+      }
+    }
+    // A Ball that has settled out of play is Lost (GLOSSARY: Lost; ADR
+    // 0017): beached below the Maze's centre — on the moat bowl's bottom
+    // or on the Rim's floor — where gravity holds it away from anything
+    // that could bring it back into a route (the route driver rules the
+    // same states failures). Above the centre the same rests stay in
+    // play: the entry drop's stall on the moat wall's face is the state
+    // the drop turn collects, and an alcove Ball can be ploughed back
+    // out. A quarter of a second at rest counts, so a flicker through a
+    // Gate never ends an Attempt; the same shared fail path — banner,
+    // restart delay — as a Trap or a rim escape (ADR 0014).
+    const rested = this.#world.ball
+    const speed = Math.hypot(rested.vx, rested.vy)
+    const atRest = speed < REST_SPEED_UNITS_PER_S
+    this.#restTicks =
+      (region === 'moat' || region === 'outer') && atRest && rested.y > this.#maze.centre.y
+        ? this.#restTicks + 1
+        : 0
+    if (this.#restTicks >= REST_TICKS) {
+      this.#ballState = 'lost'
+      this.#failAttempt({ type: 'ballLost' })
     }
     this.#invalidate()
   }
@@ -549,6 +624,10 @@ export class GameSession {
       celebratesCompletion: this.#completesGame && this.#phase === 'results' && this.#result === 'solved',
       bestStars: this.#progress?.bestStars(this.#mazeKey ?? '') ?? null,
       bestSolveTimeMs: this.#progress?.bestSolveTimeMs(this.#mazeKey ?? '') ?? null,
+      tierUnlock:
+        this.#tierUnlock !== null && this.#phase === 'results' && this.#result === 'solved'
+          ? Object.freeze({ cleared: this.#tierUnlock.cleared, next: this.#tierUnlock.next })
+          : null,
       ball: Object.freeze({
         ...this.#world.ball,
         radius: this.#world.ballRadius,

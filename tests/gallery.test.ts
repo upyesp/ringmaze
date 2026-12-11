@@ -103,25 +103,32 @@ describe('the lifetime total', () => {
     expect(lifetimeStars(progress, mazes)).toEqual({ earned: 3, total: mazes.length * 3 })
   })
 
-  it('reads "0 / 90" on a fresh device with the thirty Mazes loaded', () => {
-    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe('0 / 90')
+  it('reads "0 / 180" on a fresh device with the sixty Mazes loaded', () => {
+    expect(formatLifetime(lifetimeStars(store(), mazes))).toBe('0 / 180')
   })
 
-  it('reads "n / 90" with some Stars earned across the thirty Mazes', () => {
+  it('reads "n / 180" with some Stars earned across the sixty Mazes', () => {
     const progress = store([
       { key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 3 },
       { key: mazeStorageKey('warm-up', 'bramble'), stars: 2 },
     ])
-    expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('5 / 90')
+    expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('5 / 180')
   })
 })
 
 describe('the Tier sections', () => {
-  it('group the cards into three sections in Tier order, named as content names them', () => {
+  it('group the cards into six sections in Tier order, named as content names them', () => {
     const sections = tierSections(galleryCards(store(), mazes))
     expect(sections).toHaveLength(TIERS.length)
     expect(sections.map((section) => section.tier)).toEqual(TIERS)
-    expect(sections.map((section) => section.label)).toEqual(['Warm-Up', 'Traps', 'Against the Clock'])
+    expect(sections.map((section) => section.label)).toEqual([
+      'Warm-Up',
+      'Traps',
+      'Against the Clock',
+      'Dense',
+      'Ramps',
+      'Black Hole',
+    ])
   })
 
   it('hold exactly ten cards each, numbered 1 to 10 within the Tier', () => {
@@ -142,7 +149,7 @@ describe('the Tier sections', () => {
   it("keep their Tier's cards when fewer Mazes are loaded; a section may be empty", () => {
     const sections = tierSections(galleryCards(store(), progressionFixture()))
     expect(sections).toHaveLength(TIERS.length)
-    expect(sections.map((section) => section.cards.length)).toEqual([10, 2, 0])
+    expect(sections.map((section) => section.cards.length)).toEqual([10, 2, 0, 0, 0, 0])
     expect(sections[2]?.cards).toEqual([])
   })
 })

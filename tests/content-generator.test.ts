@@ -32,7 +32,7 @@ describe('the generator', () => {
   })
 
   it('marks every Maze with the generator version that made it', () => {
-    expect(GENERATOR_VERSION).toBe(3)
+    expect(GENERATOR_VERSION).toBe(4)
     for (const tier of TIERS) {
       expect(generateMaze('bramble', tier).generatorVersion).toBe(GENERATOR_VERSION)
     }

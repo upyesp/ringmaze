@@ -90,6 +90,21 @@ const WAITS = {
 } as const
 /** Below this speed (stage units per second) the Ball counts as at rest. */
 const CALM_SPEED = 15
+/**
+ * How many ring radians a Black Hole carry sweeps per stage unit the
+ * Ball advances along the innermost wall: the Ball sits in the wall's
+ * valley while the Rings sweep underneath, so the paddle's push moves it
+ * roughly a tenth of the Ring's sweep. Measured on the solved routes;
+ * the carry's cap and the generator's home-Gate lag are sized against
+ * it with margin on both sides.
+ */
+const BH_CARRY_SLIP = 10
+/** The most ring radians a Black Hole carry may sweep: beyond the
+ * Ball's worst-case need (a half-turn paddle approach plus the ride,
+ * with margin) and inside the generator's home-Gate lag, so the sweep
+ * can never carry the Gate across the Ball. A Ball that needs more is
+ * not collected, and the candidate fails. */
+const BH_CARRY_SWEEP_CAP = 7.5
 /** Stage units of wall the Ball may hover above the hub wall and still
  * count as seated — the route driver's seat test, cited by the
  * Session-side hint's seat test (session/hints imports this constant),
@@ -411,11 +426,33 @@ export function replayRoute(
   let moatRestSamples = 0
   const lost = (): boolean => {
     const ball = snap().ball
-    if (isTrapped() || ball.region === 'outer') {
+    // The Session's own Lost ruling (a Ball that settled out of play, a
+    // Black Hole escape past the rim's margin) fails the Attempt in the
+    // stream: the route died with it.
+    if (isTrapped() || ball.state === 'lost' || ball.region === 'outer') {
       return true
     }
     moatRestSamples = ball.region === 'moat' && speedOf(driver) < CALM_SPEED ? moatRestSamples + 1 : 0
     return moatRestSamples >= 15
+  }
+
+  if (maze.gravityMode === 'radial') {
+    // The orbit ending (ADR 0018): a Black Hole Ball never settles — the
+    // pull keeps it circling the innermost wall's valley, which has no
+    // lowest point — so the route ends by turning a home Gate onto the
+    // orbit's path and letting the circling Ball drop through. No carry
+    // exists there; the turn is aimed at the Ball's measured position,
+    // and the wait spans laps.
+    const homeGate = chooseHomeTurn(driver, maze, plan.home.dir)
+    if (homeGate === null) {
+      return fail('home')
+    }
+    phases.home = turnBy(driver, maze, 'inner', homeGate.rotation, (home) => home || lost(), 20_000)
+    const homed = waitUntil(driver, WAITS.home * 2, () => isHome() || lost())
+    if (lost()) {
+      return fail('transfer')
+    }
+    return homed ? solveResult(homeGate.gateIndex) : fail('home')
   }
 
   // Let the Ball come to rest in the Inner Ring — unless it is lost on
@@ -436,14 +473,33 @@ export function replayRoute(
     return fail('carry')
   }
   if (plan.carry !== null) {
-    // The planned sweep is an estimate from a Ball resting at the
-    // bottom; a lap is added so a Ball elsewhere is still collected.
-    const lap = Math.sign(plan.carry.rotation) * TAU
+    let target: number
+    if (maze.gravityMode === 'radial') {
+      // A Black Hole carry is measured, never lapped (ADR 0018): the
+      // Ball rides the innermost wall quasi-statically — the pull holds
+      // it in the wall's valley while the Rings sweep underneath — so a
+      // lap would sweep the home Gate across the Ball and drop it in
+      // uninvited. Aim the push the short way to the chute: the paddle's
+      // approach to the Ball, then the Ball's ride at the slip the pull
+      // dictates, capped inside the home Gate's lag (the generator
+      // places the Gate one full sweep downstream, beyond this cap).
+      const paddle = maze.inner.paddles[0]
+      const ballNow = ballPolar(driver, maze)
+      const carryDir = distIn(ballNow, HUB_POCKET_ANGLE, 1) <= distIn(ballNow, HUB_POCKET_ANGLE, -1) ? 1 : -1
+      const approach = paddle === undefined ? 0 : distIn(wrapToPi(paddle.angle + snap().rings.inner.angle), ballNow, carryDir)
+      const ride = distIn(ballNow, HUB_POCKET_ANGLE, carryDir) * BH_CARRY_SLIP
+      target = carryDir * Math.min(approach + ride + 0.5, BH_CARRY_SWEEP_CAP)
+    } else {
+      // The planned sweep is an estimate from a Ball resting at the
+      // bottom; a lap is added so a Ball elsewhere is still collected.
+      const lap = Math.sign(plan.carry.rotation) * TAU
+      target = plan.carry.rotation + lap
+    }
     phases.carry = turnBy(
       driver,
       maze,
       'inner',
-      plan.carry.rotation + lap,
+      target,
       (home) => home || lost() || seated(),
       WAITS.carry,
     )

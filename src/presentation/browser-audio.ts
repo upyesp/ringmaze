@@ -114,6 +114,12 @@ const RECIPES: Record<SoundCue, (ctx: AudioContext, destination: AudioNode, nois
     note(ctx, out, { type: 'triangle', from: 659, duration: 0.28, gain: 0.16, at: 0.1 })
     note(ctx, out, { type: 'triangle', from: 784, duration: 0.4, gain: 0.18, at: 0.2 })
   },
+  // The Jump's whoosh: a rising sweep and a breath of noise, as the Ball
+  // leaves a Ramp's cliff (ADR 0017).
+  jump: (ctx, out, noise) => {
+    note(ctx, out, { type: 'sine', from: 240, to: 720, duration: 0.16, gain: 0.12 })
+    noiseBurst(ctx, out, noise, { duration: 0.12, gain: 0.1, filterHz: 1400 })
+  },
 }
 
 /** Half a second of white noise, generated once per context: the Trap's burst. */

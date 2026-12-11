@@ -77,6 +77,7 @@ describe('recording a solve', () => {
       bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
       hintConfirmed: false,
       coachSeen: false,
+      tierUnlocksSeen: 0,
     })
   })
 

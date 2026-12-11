@@ -54,6 +54,21 @@
   --tier-accent: var(--tier-against-the-clock);
 }
 
+.tier-section[data-tier='dense'],
+.maze-demo[data-tier='dense'] {
+  --tier-accent: var(--tier-dense);
+}
+
+.tier-section[data-tier='ramps'],
+.maze-demo[data-tier='ramps'] {
+  --tier-accent: var(--tier-ramps);
+}
+
+.tier-section[data-tier='black-hole'],
+.maze-demo[data-tier='black-hole'] {
+  --tier-accent: var(--tier-black-hole);
+}
+
 html,
 body {
   height: 100%;
@@ -334,6 +349,63 @@ h1 {
 .maze-preview .home,
 .maze-demo .home {
   fill: var(--home);
+}
+
+/* A Jump's parts: the Ramp reads as launch structure (the Paddle's
+   colour), the Chasm as the one other hazard — a hole in the floor,
+   edged in the Trap's colour. The fixed floor under the pair draws as
+   wall. */
+.maze-preview .ramp,
+.maze-demo .ramp {
+  fill: none;
+  stroke: var(--paddle);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .chasm,
+.maze-demo .chasm {
+  fill: none;
+  stroke: var(--trap);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+
+.maze-preview .fixed-floor,
+.maze-demo .fixed-floor {
+  fill: none;
+  stroke: var(--wall);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+/* A Black Hole Maze's backdrop and hub: the deep-space disc behind the
+   Maze, the dark core and the accretion ring at its centre. */
+.maze-preview .bh-backdrop,
+.maze-demo .bh-backdrop {
+  fill: color-mix(in srgb, var(--bg) 82%, var(--tier-accent, var(--accent)));
+}
+
+.maze-preview .bh-star,
+.maze-demo .bh-star {
+  fill: var(--text);
+  fill-opacity: 0.55;
+}
+
+.maze-preview .bh-core,
+.maze-demo .bh-core {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.maze-preview .bh-ring,
+.maze-demo .bh-ring {
+  fill: none;
+  stroke: var(--tier-accent, var(--accent));
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  stroke-opacity: 0.9;
 }
 
 /* The preview's Spout wears the Maze's Tier accent, like the stage's. */

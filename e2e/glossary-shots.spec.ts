@@ -340,7 +340,16 @@ test('captures the UI glossary screenshots', async ({ page }) => {
       `[drop] region ${afterDrop.ball.region} polar ${ballPolar(afterDrop).toFixed(3)} r ${ballRadius(afterDrop).toFixed(1)} speed ${speedOf(afterDrop).toFixed(1)} outer ${afterDrop.outerAngle.toFixed(3)} inner ${afterDrop.innerAngle.toFixed(3)} solveMs ${afterDrop.solveTimeMs}`,
     )
     console.log(`[plan] after drop: ball ${JSON.stringify(s.ball)} → now region ${(await snap()).ball.region}`)
-    s = await waitFor((cur) => isHome(cur) || cur.ball.region === 'inner', 6000, 'the Transfer')
+    // A Black Hole Maze gives a moat Ball no floor to settle on: under the
+    // radial pull it rides the Moat's inner wall and stalls wherever its
+    // last bounce leaves it (GLOSSARY: Black Hole). A stalled moat Ball is
+    // an outcome, not a timeout — the recovery below brings a Transfer
+    // Gate under it, the way a player would.
+    s = await waitFor(
+      (cur) => isHome(cur) || cur.ball.region === 'inner' || (cur.ball.region === 'moat' && speedOf(cur) < 8),
+      9000,
+      'the Transfer',
+    )
     if (!isHome(s) && s.ball.region === 'moat' && speedOf(s) < 8) {
       // The drop left the Ball resting in the Moat: bring a Transfer Gate
       // under it (the way a player would) and wait again.
@@ -348,6 +357,18 @@ test('captures the UI glossary screenshots', async ({ page }) => {
       s = await waitFor((cur) => isHome(cur) || cur.ball.region === 'inner', 6000, 'the Transfer recovery')
     }
     if (isHome(s)) return
+
+    // The Black Hole ending (GLOSSARY: Black Hole; ADR 0018): the dropped
+    // Ball never settles — it orbits the Inner Ring's inner wall. There is
+    // no carry and no chute seat; the route's home turn puts the home Gate
+    // on the orbit's path (the solver's radial ending), and the laps do
+    // the rest.
+    if (PLAYED[index]!.maze.gravityMode === 'radial') {
+      const homeStep = [...PLAYED[index]!.route.steps].reverse().find((st) => st.wall === 'home' && st.role === 'align')!
+      await pacedTurn(box, maze, 'inner', homeStep.rotation, (cur) => isHome(cur), 60_000, 1)
+      await waitFor((cur) => isHome(cur), 25_000, 'the orbit catch')
+      return
+    }
 
     // Carry: the Paddle sweeps the Ball into the chute. The validated
     // route's sweep is executed exactly (the headless driver's watched
@@ -808,8 +829,9 @@ test('captures the UI glossary screenshots', async ({ page }) => {
   // 8. The celebration: the played set's last Maze, solved
   // ======================================================================
   await seedProgress(page, { through: PLAYED.length - 1 })
-  // The last Maze runs against the Timer, so a slow real-time attempt can
-  // fail on its own; the player retries, and so does the capture.
+  // The played set's last Maze is a Black Hole Maze (no Timer), so a slow
+  // real-time attempt cannot fail on its own; the orbit catch just needs
+  // its laps, and the capture retries if a catch goes astray.
   let solvedLast = false
   for (let attempt = 0; attempt < 3 && !solvedLast; attempt++) {
     await page.reload()
@@ -820,7 +842,11 @@ test('captures the UI glossary screenshots', async ({ page }) => {
       solvedLast = true
     } catch (error) {
       console.log(`[celebration] attempt ${attempt + 1} failed: ${error instanceof Error ? error.message : String(error)}`)
-      await expect.poll(async () => phase(), { timeout: 8000 }).toBe('ready')
+      // A stalled Attempt (a Black Hole Maze has no Timer to end it) never
+      // reaches 'ready'; the next attempt's reload clears it anyway.
+      if ((await phase()) !== 'running') {
+        await expect.poll(async () => phase(), { timeout: 8000 }).toBe('ready')
+      }
     }
   }
   if (!solvedLast) throw new Error('the last Maze never solved in three attempts')

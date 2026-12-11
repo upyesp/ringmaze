@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { gateOpenings, type MazeModel } from '../src/content/maze'
+import {
+  jumpBands,
+  wallArcsMinusBands,
+  type MazeModel,
+} from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
 import { coveCheckerboard, isCove, spoutTailEnd } from '../src/presentation/maze-markings'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
@@ -7,11 +11,13 @@ import { mazePreviewSvg } from '../src/presentation/maze-preview'
 const mazes = playedMazes()
 const warmUp = mazes[0]!
 
-/** The four walls' total opening count: each opening makes one arc gap
- * (overlapping adjacent Gates merge into one — ADR 0015). */
+/** The four walls' total arc-piece count: each opening makes one arc gap
+ * (overlapping adjacent Gates merge into one — ADR 0015), and a wall
+ * carrying Jump bands is cut over them (ADR 0017) — the shared rule the
+ * preview draws and the physics builds. */
 const openingCount = (maze: MazeModel): number =>
   [maze.outer.outerWall, maze.outer.innerWall, maze.inner.outerWall, maze.inner.innerWall].reduce(
-    (total, wall) => total + gateOpenings(wall.gates).length,
+    (total, wall) => total + wallArcsMinusBands(wall.gates, jumpBands(maze.jumps, wall.radius)).length,
     0,
   )
 

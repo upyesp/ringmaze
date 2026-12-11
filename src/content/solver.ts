@@ -203,6 +203,12 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
 
   const candidates: Candidate[] = []
   const seen = new Set<string>()
+  // A Black Hole Maze's Ball never settles: the pull holds it in the
+  // innermost wall's valley, which has no lowest point, so after the
+  // drop it orbits until it crosses an opening. The route's ending is
+  // the home turn onto the orbit's path — no carry exists there.
+  const radial = maze.gravityMode === 'radial'
+  const carryDirs: readonly (0 | 1 | -1)[] = radial ? [0] : [0, 1, -1]
   for (let g = 0; g < rim.length; g++) {
     const rimGate = rim[g]
     if (rimGate === undefined) {
@@ -218,11 +224,15 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
       const paddleAbs = paddle.angle + transferRotation
       for (const dir of [1, -1] as const) {
         const drop = firstArrival(moat, entryRotation, dir)
-        for (const carryDir of [0, 1, -1] as const) {
+        for (const carryDir of carryDirs) {
           const carry = carryDir === 0 ? null : { rotation: carrySweep(paddleAbs, carryDir) }
           const innerAfter = transferRotation + (carry?.rotation ?? 0)
           for (const homeDir of [1, -1] as const) {
-            const ending = homeEstimate(home, innerAfter, homeDir)
+            const ending = radial
+              // The home turn onto the orbit's path is priced to bring
+              // the Gate to the Pocket's angle, where the orbit is born.
+              ? { gateIndex: 0, rotation: distIn(home[0]!.angle + transferRotation, POCKET_ANGLE_DROP_ZONE, homeDir) }
+              : homeEstimate(home, innerAfter, homeDir)
             const plan: RoutePlan = {
               entry: { gateIndex: g, rotation: entryRotation },
               transfer: { gateIndex: t, rotation: transferRotation },

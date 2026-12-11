@@ -1,6 +1,17 @@
 import * as Matter from 'matter-js'
-import { wallArcs, type MazeModel, type RingId } from '../content/maze'
-import { BALL_RADIUS } from '../content/generator'
+import {
+  arcMinusBands,
+  jumpBand,
+  jumpBands,
+  jumpSurfaceRadius,
+  wallArcs,
+  wallArcsMinusBands,
+  type AngularSpan,
+  type JumpModel,
+  type MazeModel,
+  type RingId,
+} from '../content/maze'
+import { BALL_RADIUS, HUB_POCKET_ANGLE } from '../content/generator'
 import { TAU, polarPoint, wrapToPi } from './geometry'
 
 /**
@@ -37,6 +48,26 @@ const CONTACT_FRICTION = 0.001
 /** Static contact friction would pin the Ball on near-flat walls; none. */
 const CONTACT_FRICTION_STATIC = 0
 
+/**
+ * The enclosure's gap under the Spout, in radians either side of 12
+ * o'clock: the entry corridor. In a Black Hole Maze the Ball's fall from
+ * the Spout starts past the rim (the Spout sits above it), so the Lost
+ * test keeps this corridor clear — the entry drop is the one passage
+ * through the rim that keeps the Ball in play, here as in every Tier.
+ */
+const ENCLOSURE_GAP_RAD = 0.32
+/**
+ * How far past the rim a Black Hole Maze's Ball must reach before it is
+ * ruled Lost (GLOSSARY: Lost — in these Mazes the test is distance
+ * alone). The margin keeps a Gate-mouth transit from firing the rule:
+ * the alcove behind a rim Gate is 18 units deep, and a Ball resting in
+ * one sits at rim + 13 — past this margin, so an escaped Ball is Lost
+ * wherever it sits, as the Enclosure holds it in view.
+ */
+const BH_LOST_MARGIN_UNITS = 12
+/** The thickness of a Jump pair's fixed bodies (the same as a wall's). */
+const JUMP_PIECE_THICKNESS = WALL_THICKNESS
+
 interface PieceSpec {
   readonly ring: RingId
   readonly radius: number
@@ -53,6 +84,10 @@ export interface StepOutcome {
    * from the Maze instead of back in. A raw geometric fact; the Session
    * rules it Lost. */
   readonly beyondRim: boolean
+  /** The Ball's centre crossed a Ramp's cliff in its travel direction
+   * this substep: it took the Ramp (GLOSSARY: Jump). A raw geometric
+   * fact; the Session turns it into the Jump's moment. */
+  readonly jumped: boolean
 }
 
 export interface BallReading {
@@ -73,6 +108,8 @@ export class PhysicsWorld {
   readonly #pieces: { body: Matter.Body; spec: PieceSpec }[] = []
   readonly #paddles: { body: Matter.Body; ring: RingId; innerRadius: number; outerRadius: number; angle: number }[] = []
   readonly #traps: readonly { ring: RingId; angle: number; halfAngle: number; innerRadius: number; outerRadius: number }[]
+  readonly #jumps: readonly JumpModel[]
+  readonly #radialGravity: boolean
   readonly #ringBodyAngles: Record<RingId, number> = { inner: 0, outer: 0 }
   #targets: Record<RingId, number> = { inner: 0, outer: 0 }
   #ballRemoved = false
@@ -81,6 +118,8 @@ export class PhysicsWorld {
   #wobbleSign = 1
   /** The last substep's duration, for converting Matter's per-step velocity. */
   #stepMs = 1000 / 120
+  /** Whether the Ball took a Ramp in the last substep (the Jump's moment). */
+  #jumped = false
 
   constructor(maze: MazeModel) {
     this.#maze = maze
@@ -92,10 +131,18 @@ export class PhysicsWorld {
     engine.gravity.y = 1
     engine.gravity.scale = 0.001
     this.#engine = engine
+    // A Black Hole Maze's pull (GLOSSARY: Black Hole; ADR 0018): the same
+    // strength as this vertical gravity, aimed at the centre — applied to
+    // the Ball per substep in step(), so Matter's own gravity is off.
+    this.#radialGravity = maze.gravityMode === 'radial'
+    if (this.#radialGravity) {
+      engine.gravity.y = 0
+    }
     this.#traps = [
       ...maze.inner.traps.map((trap) => ({ ...trap, ring: 'inner' as const })),
       ...maze.outer.traps.map((trap) => ({ ...trap, ring: 'outer' as const })),
     ]
+    this.#jumps = maze.jumps ?? []
 
     const { x: cx, y: cy } = maze.centre
     this.#ball = Matter.Bodies.circle(maze.spout.x, maze.spout.y, BALL_RADIUS, {
@@ -153,10 +200,13 @@ export class PhysicsWorld {
     ]
     statics.push(...this.#cup)
 
-    // Ring walls: arc pieces between Gates, plus Paddles.
+    // Ring walls: arc pieces between Gates, plus Paddles. A wall whose
+    // radius a Jump pair owns is cut out over the pair's fixed floor
+    // band (the one rule arcMinusBands works out, shared with the play
+    // scene and the previews).
     for (const ring of ['inner', 'outer'] as const) {
       for (const wall of [maze[ring].innerWall, maze[ring].outerWall]) {
-        this.#addWallPieces(ring, wall.radius, wall.gates)
+        this.#addWallPieces(ring, wall.radius, wall.gates, jumpBands(this.#jumps, wall.radius))
       }
       for (const paddle of maze[ring].paddles) {
         const midRadius = (paddle.innerRadius + paddle.outerRadius) / 2
@@ -169,6 +219,14 @@ export class PhysicsWorld {
         })
         this.#placePaddle(this.#paddles[this.#paddles.length - 1]!, 0)
       }
+    }
+
+    // The Jumps' fixed bodies (GLOSSARY: Jump; ADR 0017): static floor
+    // pieces across each pair's band minus its Chasm (the hole stays a
+    // hole), and the Ramp's rising surface — all at absolute angles,
+    // never turning.
+    for (const jump of this.#jumps) {
+      this.#addJumpStatics(maze, jump, statics)
     }
 
     Matter.Composite.add(engine.world, [
@@ -190,17 +248,25 @@ export class PhysicsWorld {
     })
   }
 
-  /** Approximate a wall (a circle pierced by Gates) with chord pieces. */
+  /** Approximate a wall (a circle pierced by Gates) with chord pieces.
+   * A wall carrying a Jump pair's band is cut out over the band: the
+   * fixed floor pieces replace it there (ADR 0017). */
   #addWallPieces(
     ring: RingId,
     radius: number,
     gates: readonly { angle: number; halfAngle: number }[],
+    bands: readonly AngularSpan[] = [],
   ): void {
     // The wall's arc pieces (ADR 0015): the same rule the play scene draws
     // and the previews draw, so a Gate a player can see is a gap the Ball
     // can pass through. Overlapping adjacent Gates are one continuous
     // opening; they contribute no piece between them.
-    for (const { start, span } of wallArcs(gates)) {
+    const spans: readonly AngularSpan[] =
+      bands.length === 0
+        ? wallArcs(gates).map(({ start, span }) => ({ start, end: start + span }))
+        : wallArcsMinusBands(gates, bands)
+    for (const { start, end } of spans) {
+      const span = end - start
       const arcLength = radius * span
       const count = Math.max(1, Math.ceil(arcLength / PIECE_LENGTH))
       const pieceLength = (arcLength / count) * 1.25
@@ -218,6 +284,68 @@ export class PhysicsWorld {
     }
   }
 
+  /**
+   * A Jump pair's fixed bodies: floor pieces across the band (the band
+   * minus the Chasm — the hole stays a hole), then the Ramp's rising
+   * surface as a chain of chords between surface points, each piece
+   * angled along its own stretch so the Ball rides the spiral smoothly.
+   */
+  #addJumpStatics(maze: MazeModel, jump: JumpModel, into: Matter.Body[]): void {
+    const band = jumpBand(jump)
+    const chasm: AngularSpan = {
+      start: Math.min(jump.rampEnd, jump.chasmEnd),
+      end: Math.max(jump.rampEnd, jump.chasmEnd),
+    }
+    for (const { start, end } of arcMinusBands(band.start, band.end - band.start, [chasm])) {
+      this.#addStaticArc(maze, jump.floorRadius, start, end, into)
+    }
+    const from = jump.rampStart
+    const to = jump.rampEnd
+    const span = Math.abs(to - from)
+    const arcLength = span * (jump.floorRadius - jump.rise / 2)
+    const count = Math.max(1, Math.ceil(arcLength / PIECE_LENGTH))
+    const surfaceAt = (t: number): { x: number; y: number } => {
+      const angle = from + (to - from) * t
+      return polarPoint(maze.centre, jumpSurfaceRadius(jump, angle), angle)
+    }
+    for (let k = 0; k < count; k++) {
+      const a = surfaceAt(k / count)
+      const b = surfaceAt((k + 1) / count)
+      const body = Matter.Bodies.rectangle(
+        (a.x + b.x) / 2,
+        (a.y + b.y) / 2,
+        Math.hypot(b.x - a.x, b.y - a.y) * 1.25,
+        JUMP_PIECE_THICKNESS,
+        {
+          isStatic: true,
+          angle: Math.atan2(b.y - a.y, b.x - a.x),
+          friction: CONTACT_FRICTION,
+          frictionStatic: CONTACT_FRICTION_STATIC,
+        },
+      )
+      into.push(body)
+    }
+  }
+
+  /** One static arc of fixed floor at absolute angles (a Jump band's
+   * piece): the enclosure-builder's shape, without a Ring. */
+  #addStaticArc(maze: MazeModel, radius: number, start: number, end: number, into: Matter.Body[]): void {
+    const span = end - start
+    const count = Math.max(1, Math.ceil((radius * span) / PIECE_LENGTH))
+    const pieceLength = ((radius * span) / count) * 1.25
+    for (let k = 0; k < count; k++) {
+      const baseAngle = start + (span * (k + 0.5)) / count
+      const body = Matter.Bodies.rectangle(0, 0, pieceLength, JUMP_PIECE_THICKNESS, {
+        isStatic: true,
+        angle: baseAngle + Math.PI / 2,
+        friction: CONTACT_FRICTION,
+        frictionStatic: CONTACT_FRICTION_STATIC,
+      })
+      Matter.Body.setPosition(body, polarPoint(maze.centre, radius, baseAngle))
+      into.push(body)
+    }
+  }
+
   #placePiece(piece: { body: Matter.Body; spec: PieceSpec }, ringAngle: number): void {
     const angle = piece.spec.baseAngle + ringAngle
     Matter.Body.setAngle(piece.body, angle + Math.PI / 2)
@@ -232,7 +360,7 @@ export class PhysicsWorld {
    */
   #addEnclosure(maze: MazeModel): void {
     const radius = 242
-    const gap = 0.32
+    const gap = ENCLOSURE_GAP_RAD
     const spans = [{ start: -Math.PI / 2 + gap, end: -Math.PI / 2 + TAU - gap }]
     for (const { start, end } of spans) {
       const span = end - start
@@ -295,11 +423,26 @@ export class PhysicsWorld {
       Matter.Body.setVelocity(this.#ball, { x: this.#wobbleSign * WOBBLE_KICK_VELOCITY, y: 0 })
     }
 
+    if (this.#radialGravity && !this.#ballRemoved) {
+      // The Black Hole's pull (GLOSSARY: Black Hole; ADR 0018): the same
+      // strength as Matter's vertical gravity (mass × gravity × scale),
+      // aimed at the Maze's centre. Applied every substep before the
+      // update, so the fall is as deterministic as the vertical one.
+      const position = this.#ball.position
+      const dx = this.#maze.centre.x - position.x
+      const dy = this.#maze.centre.y - position.y
+      const distance = Math.hypot(dx, dy) || 1
+      const force = this.#ball.mass * this.#engine.gravity.scale
+      Matter.Body.applyForce(this.#ball, position, { x: (dx / distance) * force, y: (dy / distance) * force })
+    }
+
     if (!this.#ballRemoved) {
+      const before = { x: this.#ball.position.x, y: this.#ball.position.y }
       Matter.Engine.update(this.#engine, dtMs)
+      this.#jumped = this.#jumpTaken(before)
       this.#rememberBall()
     }
-    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), beyondRim: this.#beyondRim() }
+    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), beyondRim: this.#beyondRim(), jumped: this.#jumped }
   }
 
   /** The Ball's radius, for snapshots and rendering. */
@@ -383,22 +526,64 @@ export class PhysicsWorld {
     return false
   }
 
+  /**
+   * True when the Ball's centre crossed a Ramp's cliff in its travel
+   * direction this substep: it climbed the Ramp and took off (GLOSSARY:
+   * Jump). The radius guard keeps the crossing test honest — the Ball
+   * taking a Ramp rides its surface, so its centre is inside the floor
+   * radius by roughly the Rise and the Ball's diameter; a Ball elsewhere
+   * crossing the cliff's antipode is not a Jump. Rolling back down a
+   * Ramp crosses the other way and never fires.
+   */
+  #jumpTaken(before: { x: number; y: number }): boolean {
+    if (this.#jumps.length === 0 || this.#ballRemoved) {
+      return false
+    }
+    const polar = this.#polarOfBall()
+    const radius = this.#radiusOfBall()
+    const previousPolar = Math.atan2(before.y - this.#maze.centre.y, before.x - this.#maze.centre.x)
+    for (const jump of this.#jumps) {
+      if (radius >= jump.floorRadius || radius < jump.floorRadius - jump.rise - 2 * BALL_RADIUS) {
+        continue
+      }
+      const decreasing = jump.chasmEnd < jump.rampEnd
+      const beforeRel = wrapToPi(previousPolar - jump.rampEnd)
+      const afterRel = wrapToPi(polar - jump.rampEnd)
+      if (decreasing ? beforeRel > 0 && afterRel <= 0 : beforeRel < 0 && afterRel >= 0) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** True when the Ball's centre is within Home's sensor radius. */
   #homeReached(): boolean {
     return !this.#ballRemoved && this.#radiusOfBall() <= HOME_SENSOR_RADIUS
   }
 
   /**
-   * True when the Ball's centre is past the rim, in the rim's lower half.
-   * The Entry drop is the one passage through the rim that keeps the
-   * Ball in play, and it crosses the rim right under the Spout at the
-   * top — so a Ball past the rim anywhere below the Maze's centre came
-   * out through a rim Gate and, with gravity pulling it away from the
-   * Maze there, is not coming back.
+   * True when the Ball's centre is past the rim. In the launch Tiers the
+   * test is ADR 0014's: past the rim, in the rim's lower half — the
+   * Entry drop is the one passage through the rim that keeps the Ball in
+   * play, and it crosses the rim right under the Spout at the top — so a
+   * Ball past the rim anywhere below the Maze's centre came out through
+   * a rim Gate and, with gravity pulling it away from the Maze there, is
+   * not coming back. In a Black Hole Maze the test is distance alone
+   * (GLOSSARY: Lost; ADR 0018): past the rim plus a margin, wherever it
+   * sits — the pull would drag a slow escapee back, but an escaped Ball
+   * is an Attempt failed — with the entry corridor kept clear, because
+   * the Ball's fall from the Spout starts past the rim.
    */
   #beyondRim(): boolean {
     if (this.#ballRemoved) {
       return false
+    }
+    if (this.#radialGravity) {
+      const polar = this.#polarOfBall()
+      if (Math.abs(wrapToPi(polar - HUB_POCKET_ANGLE)) <= ENCLOSURE_GAP_RAD) {
+        return false
+      }
+      return this.#radiusOfBall() > this.#maze.outer.outerWall.radius + BH_LOST_MARGIN_UNITS
     }
     return this.#ball.position.y > this.#maze.centre.y && this.#radiusOfBall() > this.#maze.outer.outerWall.radius
   }

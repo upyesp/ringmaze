@@ -1,6 +1,7 @@
 import {
   deepFreeze,
   type GateModel,
+  type JumpModel,
   type MazeModel,
   MIN_GAP_UNITS,
   type PaddleModel,
@@ -148,7 +149,7 @@ import { TIER_RULES, type Tier } from './tiers'
  */
 
 /** The version of the generator implemented in this module. */
-export const GENERATOR_VERSION = 3
+export const GENERATOR_VERSION = 4
 
 /** Absolute angle of the rim Pocket — and so of every inward drop (the
  * entry drop lands here; the solver aligns Gates to this angle). */
@@ -329,6 +330,7 @@ const placeRimWall = (
   rng: Rng,
   count: number,
   entryGate: GateModel,
+  extraBan: (angle: number, halfAngle: number) => boolean = () => true,
 ): Placement[] => {
   // The constraints see the drawn half-angle cut at the rim's fixed size
   // band (version 2's reading), so every ban is arc-aware at the size
@@ -350,7 +352,8 @@ const placeRimWall = (
               !near(angle, POCKET_ANGLE_DROP_ZONE, 0.7) &&
               !near(angle, Math.PI / 2, 0.7) &&
               arcsSeparated(angle, half, placed, wallPieceUnits / FRAME.rim) &&
-              Math.abs(wrapToPi(angle - entryGate.angle)) >= half + entryGate.halfAngle + corridor
+              Math.abs(wrapToPi(angle - entryGate.angle)) >= half + entryGate.halfAngle + corridor &&
+              extraBan(angle, half)
             )
           },
           'rim gate',
@@ -1044,10 +1047,303 @@ function generateV3(seed: string, tier: Tier): MazeModel {
   })
 }
 
+/**
+ * Where Dense's fourth Pocket sits: mirrored further round from the
+ * third, on the side the kicked entry drop can never reach (the drop
+ * drifts clockwise of the Spout; both extra Pockets sit the other way).
+ * A Pocket is a catch point, so extras make a Maze easier, not harder —
+ * Dense's difficulty is its counts; the fourth Pocket is variety (ADR
+ * 0017).
+ */
+const FOURTH_POCKET_ANGLE = -Math.PI / 2 - 0.6
+
+/** How far a Jump pair's centre sits from the Inner Ring's bottom, along
+ * its carry side: far enough that the paddle-driven Ball is at speed
+ * when it reaches the Ramp, and clear of the Ball's resting place at the
+ * bottom. */
+const JUMP_OFFSET_FROM_BOTTOM = 0.7
+/** How far the pair's centre may drift per seed (a draw at the very end
+ * of the stream, so shared prefixes stay aligned with version 3's). */
+const JUMP_POSITION_JITTER_RAD = 0.15
+/** The Ramp's arc length and the Chasm's width, radians at the floor:
+ * sized so the reference-speed carry (~230 units/s at contact) flies the
+ * Chasm with margin from the Ramp's 12-unit cliff, while a half-speed
+ * carry falls through it — the Jump is a real speed gate. */
+const JUMP_RAMP_SPAN_RAD = 0.22
+const JUMP_CHASM_SPAN_RAD = 0.19
+const JUMP_RISE_UNITS = 12
+
+/**
+ * Build one Jump pair on the carry side `dir` (+1 travels toward
+ * increasing angle, −1 toward decreasing). The Ball arrives at
+ * `rampStart`, climbs to the cliff at `rampEnd`, and must fly the Chasm
+ * to `chasmEnd` (GLOSSARY: Ramp, Chasm, Jump).
+ */
+const buildJumpPair = (rng: Rng, dir: 1 | -1): JumpModel => {
+  const centre =
+    BOTTOM_ANGLE + dir * (JUMP_OFFSET_FROM_BOTTOM + rng.range(-JUMP_POSITION_JITTER_RAD, JUMP_POSITION_JITTER_RAD))
+  const halfChasm = JUMP_CHASM_SPAN_RAD / 2
+  if (dir === -1) {
+    const rampEnd = centre + halfChasm
+    return deepFreeze({
+      rampStart: rampEnd + JUMP_RAMP_SPAN_RAD,
+      rampEnd,
+      chasmEnd: centre - halfChasm,
+      rise: JUMP_RISE_UNITS,
+      floorRadius: FRAME.innerOuterWall,
+    })
+  }
+  const rampEnd = centre - halfChasm
+  return deepFreeze({
+    rampStart: rampEnd - JUMP_RAMP_SPAN_RAD,
+    rampEnd,
+    chasmEnd: centre + halfChasm,
+    rise: JUMP_RISE_UNITS,
+    floorRadius: FRAME.innerOuterWall,
+  })
+}
+
+/**
+ * How far a home Gate's edge must stay from every Transfer Gate's
+ * ring-relative angle. After the transfer, the Ball's ring-relative
+ * angle is the Transfer Gate's own — it fell inward along that radial
+ * line — and in a Black Hole Maze it then rides the innermost wall
+ * (whose openings are the home Gates) pressed against it by the pull.
+ * A home Gate at a Transfer Gate's angle would swallow the Ball straight
+ * to Home the moment it landed: no carry, no chute, no home turn. The
+ * clearance is the Ball's width and a margin, at the innermost wall's
+ * radius.
+ */
+const HOME_GATE_TRANSFER_CLEARANCE = 0.2
+
+/**
+ * Version 4 of the generator: the three expansion Tiers (ADR 0017, ADR
+ * 0018). For the three shipped Tiers it is version 3, bit for bit —
+ * their Mazes, their checked-in Routes and their players' bests never
+ * move because the expansion shipped (ADR 0002).
+ *
+ * For the new Tiers the body is version 3's placement sequence with four
+ * additions:
+ *
+ * - **Dense**: the Tier rules' higher counts, and a fourth Pocket at
+ *   {@link FOURTH_POCKET_ANGLE} when the Tier asks for one; the rim's
+ *   extras keep clear of it (an Entry Gate behind a Pocket's lips would
+ *   read as a second mouth).
+ * - **Ramps**: two fixed Jump pairs, one per carry side, so whichever
+ *   direction the solver's carry takes it crosses a Chasm — the Jump is
+ *   mandatory (ADR 0017). The pairs' centres draw a jitter at the very
+ *   end of the stream.
+ * - **Black Hole**: the Maze carries `gravityMode: 'radial'` (ADR 0018).
+ * - **Both**: home Gates keep clear of every Transfer Gate's ring-
+ *   relative angle ({@link HOME_GATE_TRANSFER_CLEARANCE}), so the chute
+ *   ending stays the only way Home, and home counts hold at one.
+ */
+function generateV4(seed: string, tier: Tier): MazeModel {
+  if (tier === 'warm-up' || tier === 'traps' || tier === 'against-the-clock') {
+    // Version 3's placements, version 4's name: the Maze is bit-for-bit
+    // version 3's (the played set's geometry and bests never move — ADR
+    // 0002), and the played set's provenance is the version that made it.
+    return deepFreeze({ ...generateV3(seed, tier), generatorVersion: 4 })
+  }
+  const rng = createRng(seed)
+  const rules = TIER_RULES[tier]
+
+  // 1. Entry Gates: version 3's rim wall, with Dense's extras keeping
+  //    clear of the fourth Pocket's zone.
+  const rimGates: GateModel[] = []
+  const rimCount = rng.int(rules.rimGates.min, rules.rimGates.max)
+  const entryGate = gate(
+    ENTRY_GATE_ANGLE,
+    gapAt(rng.range(ENTRY_GATE_DRAW.min, ENTRY_GATE_DRAW.max), ENTRY_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim),
+  )
+  rimGates.push(entryGate)
+  const fourthPocket = tier === 'dense'
+  for (const { angle, halfAngle } of placeRimWall(rng, rimCount - 1, entryGate, fourthPocket
+    ? (angle) => !near(angle, FOURTH_POCKET_ANGLE, 0.7)
+    : undefined)) {
+    rimGates.push(gate(angle, gapAt(halfAngle, RIM_GATE_DRAW, RIM_GAP_SIZE, FRAME.rim)))
+  }
+
+  // 2. Moat-wall Gates: version 3's, unchanged.
+  const moatGates: GateModel[] = []
+  const moatCount = rng.int(rules.moatGates.min, rules.moatGates.max)
+  for (const { angle, halfAngle } of placeWall(
+    rng,
+    moatCount,
+    { min: 0.22, max: 0.26 },
+    (angle) => !near(angle, POCKET_ANGLE_DROP_ZONE, 0.6) && !near(angle, ENTRY_GATE_ANGLE, MOAT_ENTRY_CORRIDOR_WINDOW),
+  )) {
+    moatGates.push(gate(angle, halfAngle))
+  }
+
+  // 3. Transfer Gates: version 3's, unchanged.
+  const transferGates: GateModel[] = []
+  const transferCount = rng.int(rules.transferGates.min, rules.transferGates.max)
+  const order = moatGates.map((_, index) => index)
+  for (let i = order.length - 1 > 0 ? order.length - 1 : 0; i > 0; i--) {
+    const j = rng.int(0, i)
+    const swap = order[i]!
+    order[i] = order[j]!
+    order[j] = swap
+  }
+  for (const index of order.slice(0, transferCount)) {
+    const host = moatGates[index]!
+    transferGates.push(gate(host.angle, Math.min(rng.range(0.18, 0.22), host.halfAngle - 0.04)))
+  }
+
+  // 4. Home Gates and the Inner Paddle: version 3's shared placement,
+  //    with the Transfer-angle ban added to every slide and placement —
+  //    the chute ending stays the only way Home (see above).
+  const firstTransfer = transferGates[0]
+  const transferAlignment =
+    firstTransfer === undefined ? 0 : wrapToPi(POCKET_ANGLE_DROP_ZONE - firstTransfer.angle)
+  const carryOffset = rng.range(0.15, 0.6)
+  const plannedCarry = -(Math.PI + carryOffset)
+  const innerPaddle: PaddleModel = {
+    angle: wrapToPi(BOTTOM_ANGLE + carryOffset - transferAlignment),
+    innerRadius: FRAME.innerPaddle.innerRadius,
+    outerRadius: FRAME.innerPaddle.outerRadius,
+  }
+  const transferAlignments = transferGates.map((transfer) => wrapToPi(POCKET_ANGLE_DROP_ZONE - transfer.angle))
+  const underChute = (angle: number, halfAngle: number): boolean =>
+    transferAlignments.some(
+      (alignment) => Math.abs(wrapToPi(angle + alignment - HUB_POCKET_ANGLE)) <= halfAngle + HOME_GATE_CHUTE_CLEARANCE,
+    )
+  const overTransfer = (angle: number, halfAngle: number): boolean =>
+    transferGates.some(
+      (transfer) => Math.abs(wrapToPi(angle - transfer.angle)) <= transfer.halfAngle + halfAngle + HOME_GATE_TRANSFER_CLEARANCE,
+    )
+  const homeGates: GateModel[] = []
+  const homeCount = rng.int(rules.homeGates.min, rules.homeGates.max)
+  const singleHomeGate = rules.homeGates.max === 1
+  for (let i = 0; i < homeCount; i++) {
+    if (i === 0) {
+      const halfAngle = rng.range(0.26, 0.32)
+      let angle: number
+      if (singleHomeGate) {
+        // Ramps and Black Hole hold one home Gate, kept far from the
+        // Ball's landing spot (ADR 0017, ADR 0018). After the transfer
+        // the Ball's ring-relative angle is the Transfer Gate's own — it
+        // fell inward along the radial line — so a Gate near that angle
+        // would swallow it straight to Home.
+        if (rules.gravity === 'radial') {
+          // Black Hole, the lag rule: the Ball rides the innermost wall
+          // quasi-statically (the pull holds it in the wall's valley)
+          // while the Rings sweep underneath, so during a paddle carry
+          // the Gate travels while the Ball barely does. The Gate starts
+          // one full carry's sweep downstream of the Pocket's angle —
+          // beyond where the Ball will have seated at the chute by the
+          // time the Gate arrives. The chute ending is the only way
+          // Home, and no sweep of the Rings can drop the Ball in
+          // uninvited: the Gate crosses the Ball's stretch of wall only
+          // after more sweep than the route driver will ever spend
+          // (simulate.ts caps the measured carry below this lag).
+          angle = wrapToPi((firstTransfer?.angle ?? 0) + 8.5 + rng.range(-0.15, 0.15))
+        } else {
+          // Ramps: the carry physically pushes the Ball along the floor,
+          // one-to-one with the Ring, so half a turn away is far enough.
+          angle = wrapToPi((firstTransfer?.angle ?? 0) + Math.PI + rng.range(-0.4, 0.4))
+        }
+      } else {
+        angle = wrapToPi(CARRIED_BALL_REST_ANGLE - rng.range(0.15, 0.5) - transferAlignment - plannedCarry)
+      }
+      let slid = angle
+      while (underChute(slid, halfAngle) || overTransfer(slid, halfAngle)) {
+        slid = wrapToPi(slid - 0.1)
+      }
+      homeGates.push(gate(slid, halfAngle))
+      continue
+    }
+    const { angle, halfAngle } = placeGate(
+      rng,
+      { min: 0.26, max: 0.32 },
+      (angle, halfAngle) =>
+        separated(angle, homeGates, HOME_GATE_SEPARATION) && !underChute(angle, halfAngle) && !overTransfer(angle, halfAngle),
+      'home gate',
+    )
+    homeGates.push(gate(angle, halfAngle))
+  }
+
+  // The Outer Paddle is free (the spike's proven span).
+  const outerPaddle: PaddleModel = {
+    angle: rng.range(-Math.PI, Math.PI),
+    innerRadius: FRAME.outerPaddle.innerRadius,
+    outerRadius: FRAME.outerPaddle.outerRadius,
+  }
+
+  // 6. Traps: version 3's, unchanged.
+  const traps: TrapModel[] = []
+  const trapCount = rng.int(rules.traps.min, rules.traps.max)
+  for (let i = 0; i < trapCount; i++) {
+    const placedTraps = traps
+    const placement = placeGate(
+      rng,
+      { min: 0.15, max: 0.24 },
+      (angle, halfAngle) =>
+        !near(angle, -Math.PI / 2, 1.0) &&
+        !near(angle, POCKET_ANGLE_DROP_ZONE, 1.8) &&
+        placedTraps.every(
+          (trap) => !near(angle, trap.angle, 0.25 + trap.halfAngle + halfAngle),
+        ),
+      'trap',
+    )
+    traps.push({
+      angle: placement.angle,
+      halfAngle: placement.halfAngle,
+      innerRadius: FRAME.trap.innerRadius,
+      outerRadius: FRAME.trap.outerRadius,
+    })
+  }
+
+  // 7. Pockets: version 3's, plus Dense's fourth.
+  const pockets: PocketModel[] = [
+    { angle: POCKET_ANGLE_DROP_ZONE, ...FRAME.rimPocket },
+    { angle: HUB_POCKET_ANGLE, ...FRAME.hubPocket },
+  ]
+  const pocketCount = rng.int(rules.pockets.min, rules.pockets.max)
+  if (pocketCount > 2) {
+    pockets.push({ angle: -Math.PI / 2 - 0.355, ...FRAME.rimPocket })
+  }
+  if (pocketCount > 3) {
+    pockets.push({ angle: FOURTH_POCKET_ANGLE, ...FRAME.rimPocket })
+  }
+
+  // 8. Ramps' Jump pairs: one per carry side, drawn last so everything
+  //    above shares version 3's stream prefix. The pair is fixed content:
+  //    only its centre jitters per seed.
+  const jumps = rules.jumps.min > 0 ? [buildJumpPair(rng, -1), buildJumpPair(rng, 1)] : undefined
+
+  const inner: RingModel = {
+    outerWall: { radius: FRAME.innerOuterWall, gates: transferGates },
+    innerWall: { radius: FRAME.innermostWall, gates: homeGates },
+    paddles: [innerPaddle],
+    traps: [],
+  }
+  const outer: RingModel = {
+    outerWall: { radius: FRAME.rim, gates: rimGates },
+    innerWall: { radius: FRAME.outerInnerWall, gates: moatGates },
+    paddles: [outerPaddle],
+    traps,
+  }
+  return deepFreeze({
+    centre: FRAME.centre,
+    inner,
+    outer,
+    spout: FRAME.spout,
+    pockets,
+    homeRadius: FRAME.homeRadius,
+    generatorVersion: 4,
+    hasTimer: rules.timer,
+    ...(rules.gravity === 'radial' ? { gravityMode: 'radial' as const } : {}),
+    ...(jumps === undefined ? {} : { jumps }),
+  })
+}
+
 const GENERATORS: ReadonlyMap<number, (seed: string, tier: Tier) => MazeModel> = new Map([
   [1, generateV1],
   [2, generateV2],
   [3, generateV3],
+  [4, generateV4],
 ])
 
 /**

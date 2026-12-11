@@ -1,10 +1,15 @@
 import type { PlayedMaze } from '../content/played-mazes'
-import type { Tier } from '../content/tiers'
+import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { CoachController } from './coach'
 import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
 import { mazeStorageKey, type ProgressStore } from './progress'
 import type { Phase } from './snapshot'
+
+/** How many Mazes make a Tier in the played set (GLOSSARY: Tier — ten
+ * per Tier, numbered positionally): the boundaries the Tier Unlock
+ * banner sits on. */
+const MAZES_PER_TIER = 10
 
 /**
  * The headless app around the Gallery (spec: "Attempt rules — Phases:
@@ -102,6 +107,32 @@ export class RingMazeApp {
   }
 
   /**
+   * The Tier Unlock solving the Maze at `index` would celebrate, or null
+   * (GLOSSARY: Tier Unlock; ADR 0017): non-null only on a Tier's tenth
+   * Maze that is not the set's last, when this device has not seen that
+   * boundary's celebration yet (the count lives in the store, with the
+   * Bests). The names are content: the cleared Tier's label and the next
+   * Tier's.
+   */
+  tierUnlockFor(index: number): { readonly cleared: string; readonly next: string; readonly boundaryCount: number } | null {
+    if (index < 0 || index >= this.#mazes.length || index % MAZES_PER_TIER !== MAZES_PER_TIER - 1) {
+      return null
+    }
+    const boundaryCount = Math.floor(index / MAZES_PER_TIER)
+    if (this.#progress.tierUnlocksSeen() > boundaryCount) {
+      return null
+    }
+    const clearedTier = this.#mazes[index]!.curated.tier
+    const tierIndex = TIERS.indexOf(clearedTier)
+    const nextTier = TIERS[tierIndex + 1]
+    if (nextTier === undefined) {
+      // The last Tier has no next to name; its solve completes the game.
+      return null
+    }
+    return { cleared: TIER_RULES[clearedTier].label, next: TIER_RULES[nextTier].label, boundaryCount }
+  }
+
+  /**
    * Open a Maze from the Gallery (or, via {@link next}, from the results
    * screen). A locked Maze refuses: the sequential unlock rule is the
    * single gate here, so no surface can bypass it. The opened Attempt is
@@ -113,6 +144,7 @@ export class RingMazeApp {
       return false
     }
     const played = this.#mazes[index]!
+    const tierUnlock = this.tierUnlockFor(index)
     this.#session = new GameSession(played.maze, {
       pars: played.curated.pars,
       // The Timer, when the Maze's Tier has one: the curated entry's
@@ -125,6 +157,10 @@ export class RingMazeApp {
       // completion celebration after the thirtieth Maze"): the app owns
       // that fact — it knows the set — and hands it to the Session.
       completesGame: index === this.#mazes.length - 1,
+      // An uncelebrated Tier boundary solves into the Tier Unlock
+      // banner (GLOSSARY: Tier Unlock): the Session carries the names.
+      tierUnlock: tierUnlock === null ? null : { cleared: tierUnlock.cleared, next: tierUnlock.next },
+      boundaryCount: tierUnlock?.boundaryCount,
       progress: this.#progress,
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
     })

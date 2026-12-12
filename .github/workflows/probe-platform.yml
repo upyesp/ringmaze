@@ -1,0 +1,20 @@
+name: probe-platform
+
+on:
+  push:
+    branches: [fix-33-platform-replay]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/probe-platform.mjs
+      - run: pnpm exec vitest run tests/_drift.test.ts --reporter=verbose
+        continue-on-error: true

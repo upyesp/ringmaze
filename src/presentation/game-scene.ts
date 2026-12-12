@@ -4,6 +4,7 @@ import {
   jumpBand,
   jumpBands,
   jumpSurfaceRadius,
+  ringAtRadius,
   wallArcs,
   wallArcsMinusBands,
   type AngularSpan,
@@ -653,6 +654,7 @@ export class GameScene extends Phaser.Scene {
 
     // The Maze, in its own coordinates (the layer carries the offset).
     this.#drawBackdrop(snapshot)
+    this.#drawChannels(maze)
     this.#drawTraps(snapshot)
     this.#drawPockets(maze)
     this.#drawRing(maze, 'outer', snapshot.rings.outer.angle, snapshot.activeRing)
@@ -719,7 +721,7 @@ export class GameScene extends Phaser.Scene {
         start: Math.min(jump.rampEnd, jump.chasmEnd),
         end: Math.max(jump.rampEnd, jump.chasmEnd),
       }
-      g.lineStyle(5, hexToInt(this.#palette.wall), 1)
+      g.lineStyle(5, this.#ringWallColor(ringAtRadius(maze, jump.floorRadius) ?? 'outer'), 1)
       for (const { start, end } of arcMinusBands(band.start, band.end - band.start, [chasm])) {
         g.beginPath()
         g.arc(cx, cy, jump.floorRadius, start, end)
@@ -1273,13 +1275,47 @@ export class GameScene extends Phaser.Scene {
     g.strokeCircle(ball.x, ball.y, ball.radius)
   }
 
+  /**
+   * A Ring's own wall colour (ADR 0019): the Outer Ring's Walls wear one
+   * colour and the Inner Ring's another, and the Ring's Channel fills
+   * with the same hue at half alpha — the player can tell which two
+   * Walls belong to which Ring.
+   */
+  #ringWallColor(ring: RingId): number {
+    return hexToInt(ring === 'outer' ? this.#palette.wallOuter : this.#palette.wallInner)
+  }
+
+  /**
+   * Both Rings' Channel fills (GLOSSARY: Channel; ADR 0019): each Ring's
+   * rolling space, the gap between its two Walls, fills with that Ring's
+   * wall colour at half alpha, so the Ring reads as a banded floor as
+   * well as a pair of walls. Drawn under the Traps, the Pockets and the
+   * walls — floor under its furniture. The Moat belongs to no Ring and
+   * stays unfilled, as do the Hub disc and everything beyond the Rim.
+   */
+  #drawChannels(maze: MazeModel): void {
+    const g = this.#mazeGraphics
+    if (g === undefined) {
+      return
+    }
+    for (const ring of ['outer', 'inner'] as const) {
+      const ringModel = maze[ring]
+      g.fillStyle(this.#ringWallColor(ring), 0.5)
+      g.beginPath()
+      g.arc(maze.centre.x, maze.centre.y, ringModel.outerWall.radius, 0, TAU)
+      g.arc(maze.centre.x, maze.centre.y, ringModel.innerWall.radius, 0, TAU, true)
+      g.closePath()
+      g.fillPath()
+    }
+  }
+
   #drawRing(maze: MazeModel, ring: RingId, angle: number, activeRing: RingId | null): void {
     const g = this.#mazeGraphics
     if (g === undefined) {
       return
     }
     const ringModel = maze[ring]
-    const color = activeRing === ring ? hexToInt(this.#accent(this.#openTier())) : hexToInt(this.#palette.wall)
+    const color = activeRing === ring ? hexToInt(this.#accent(this.#openTier())) : this.#ringWallColor(ring)
     this.#drawWall(maze.centre, ringModel.outerWall, angle, 5, color, jumpBands(maze.jumps, ringModel.outerWall.radius))
     this.#drawWall(maze.centre, ringModel.innerWall, angle, 5, color)
     for (const paddle of ringModel.paddles) {

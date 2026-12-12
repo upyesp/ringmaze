@@ -22,7 +22,8 @@ const NAMED_COLOURS = [
   'onFail',
   'star',
   'hint',
-  'wall',
+  'wallOuter',
+  'wallInner',
   'paddle',
   'pocket',
   'trap',
@@ -176,10 +177,16 @@ describe('WCAG AA text contrast (spec: "text contrast meets WCAG AA in every the
     // Non-text scene strokes (walls, Ball outline) stay visible on their
     // background: a 3:1 sanity check per theme (WCAG non-text contrast).
     for (const palette of Object.values(PALETTES)) {
-      for (const stroke of ['wall', 'paddle', 'pocket', 'trap', 'home', 'ball', 'hint'] as const) {
+      for (const stroke of ['wallOuter', 'wallInner', 'paddle', 'pocket', 'trap', 'home', 'ball', 'hint'] as const) {
         const ratio = contrast(palette[stroke], palette.bg)
         expect(ratio, `${palette.name}.${stroke} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
       }
+    }
+  })
+
+  it('gives the two Rings distinct wall colours (ADR 0019: which two Walls belong to which Ring reads at a glance)', () => {
+    for (const palette of Object.values(PALETTES)) {
+      expect(palette.wallOuter, `${palette.name}.wallOuter vs wallInner`).not.toBe(palette.wallInner)
     }
   })
 })

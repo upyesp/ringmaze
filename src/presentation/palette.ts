@@ -41,12 +41,17 @@ export interface ThemePalette {
   readonly star: string
   /** The Hint reveal's highlight (distinct from walls, accent and stars). */
   readonly hint: string
-  /** Scene strokes: Ring walls, Paddles, Pocket lips, Trap sectors,
-   * Home, the Ball (and its outline), and the hit-area guide hue (the
-   * guides are no longer drawn every frame — ADR 0015: a 1-unit circle
-   * across a Gate's opening reads as a crack — but the hue stays here for
-   * hand-checks to borrow). */
-  readonly wall: string
+  /** Scene strokes: each Ring's Walls in that Ring's own colour (ADR 0019:
+   * the Outer Ring's and the Inner Ring's differ, so the two pairs of Walls
+   * tell apart at a glance), plus Paddles, Pocket lips, Trap sectors, Home,
+   * the Ball (and its outline), and the hit-area guide hue (the guides are
+   * no longer drawn every frame — ADR 0015: a 1-unit circle across a Gate's
+   * opening reads as a crack — but the hue stays here for hand-checks to
+   * borrow). Each Ring's Channel fills with the matching colour at half
+   * alpha, so a Ring's floor wears its own hue too. */
+  readonly wallOuter: string
+  /** The Inner Ring's wall stroke; see {@link wallOuter} (ADR 0019). */
+  readonly wallInner: string
   readonly paddle: string
   readonly pocket: string
   readonly trap: string
@@ -78,7 +83,8 @@ const DARK: ThemePalette = {
   onFail: '#0b1317',
   star: '#fbbf24',
   hint: '#c084fc',
-  wall: '#526d78',
+  wallOuter: '#526d78',
+  wallInner: '#8a7260',
   paddle: '#7dd3fc',
   pocket: '#fbbf24',
   trap: '#ef4444',
@@ -110,7 +116,8 @@ const LIGHT: ThemePalette = {
   onFail: '#ffffff',
   star: '#854d0e',
   hint: '#9333ea',
-  wall: '#5b6f77',
+  wallOuter: '#5b6f77',
+  wallInner: '#7a6353',
   paddle: '#0369a1',
   pocket: '#a16207',
   trap: '#dc2626',
@@ -176,7 +183,8 @@ export function cssVariables(palette: ThemePalette): Record<string, string> {
     // The gallery previews draw the Maze from the same named colours the
     // scene uses, so the previews restyle with the theme too. The landing
     // demo's Ball joins them: it is the one moving part the previews lack.
-    '--wall': palette.wall,
+    '--wall-outer': palette.wallOuter,
+    '--wall-inner': palette.wallInner,
     '--paddle': palette.paddle,
     '--pocket': palette.pocket,
     '--trap': palette.trap,

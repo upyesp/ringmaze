@@ -271,6 +271,25 @@ export function wallArcsMinusBands(
   return wallArcs(gates).flatMap((arc) => arcMinusBands(arc.start, arc.span, bands))
 }
 
+/**
+ * Which Ring's Channel (GLOSSARY: Channel) holds this radius: `'outer'`
+ * between the Outer Ring's two Walls, `'inner'` between the Inner Ring's,
+ * `null` outside both — the Moat, the Hub disc and everything beyond the
+ * Rim belong to no Ring. Pure geometry on the model, so the play scene
+ * and the preview markup read the same answer (ADR 0019: each Ring's
+ * floor wears its own colour, and the Jumps' fixed floor must wear the
+ * colour of the Channel it bridges).
+ */
+export function ringAtRadius(maze: MazeModel, radius: number): RingId | null {
+  if (radius >= maze.outer.innerWall.radius && radius <= maze.outer.outerWall.radius) {
+    return 'outer'
+  }
+  if (radius >= maze.inner.innerWall.radius && radius <= maze.inner.outerWall.radius) {
+    return 'inner'
+  }
+  return null
+}
+
 /** How far past each end of a Jump the fixed floor band extends, radians:
  * a seam overlap, so the fixed floor and the rotating wall join without
  * a lip the Ball could catch on. */

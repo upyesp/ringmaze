@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createHandmadeMaze } from '../src/content/maze'
+import { createHandmadeMaze, ringAtRadius } from '../src/content/maze'
 
 describe('the hand-made Maze', () => {
   const maze = createHandmadeMaze()
@@ -106,5 +106,29 @@ describe('the hand-made Maze\'s spike geometry', () => {
     // Outer Ring to π/2 brings it to the moat's bottom.
     const angles = maze.outer.innerWall.gates.map((gate) => gate.angle)
     expect(angles).toContain(0)
+  })
+})
+
+describe('ringAtRadius (ADR 0019\'s floor rule)', () => {
+  const maze = createHandmadeMaze()
+
+  it('answers the Ring whose Channel holds the radius', () => {
+    // The Outer Ring's Channel runs between its walls (150–220), the
+    // Inner Ring's between its own (70–130).
+    expect(ringAtRadius(maze, maze.outer.innerWall.radius)).toBe('outer')
+    expect(ringAtRadius(maze, 180)).toBe('outer')
+    expect(ringAtRadius(maze, maze.outer.outerWall.radius)).toBe('outer')
+    expect(ringAtRadius(maze, maze.inner.innerWall.radius)).toBe('inner')
+    expect(ringAtRadius(maze, 100)).toBe('inner')
+    expect(ringAtRadius(maze, maze.inner.outerWall.radius)).toBe('inner')
+  })
+
+  it('answers null outside both Channels', () => {
+    // The Moat (between the Rings' facing walls) belongs to no Ring, as
+    // do the Hub disc and everything beyond the Rim.
+    expect(ringAtRadius(maze, 140)).toBe(null)
+    expect(ringAtRadius(maze, 0)).toBe(null)
+    expect(ringAtRadius(maze, maze.homeRadius)).toBe(null)
+    expect(ringAtRadius(maze, maze.outer.outerWall.radius + 1)).toBe(null)
   })
 })

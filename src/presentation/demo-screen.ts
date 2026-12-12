@@ -1,7 +1,7 @@
 import { BALL_RADIUS } from '../content/generator'
 import type { MazeModel } from '../content/maze'
 import { type DemoReel } from '../content/demo-reel'
-import { mazeCoveMarkup, mazeFixedMarkup, mazeRingMarkup, mazeViewBoxReach } from './maze-preview'
+import { mazeChannelMarkup, mazeCoveMarkup, mazeFixedMarkup, mazeRingMarkup, mazeViewBoxReach } from './maze-preview'
 import { HOME_PULSE_HALOS, homeBreathedRadius, homeHalosAt } from './home-pulse'
 import { onReducedMotionChange, prefersReducedMotion } from './motion'
 
@@ -73,10 +73,12 @@ export function demoReelSvg(maze: MazeModel): string {
   const reach = mazeViewBoxReach(maze)
   const parts: string[] = []
 
-  // The Coves' checker under everything, then the two turnable Rings.
+  // The Rings' Channel fills under everything (ADR 0019), then the
+  // Coves' checker, then the two turnable Rings.
+  parts.push(mazeChannelMarkup(maze))
   parts.push(mazeCoveMarkup(maze))
-  parts.push(`<g class="demo-ring demo-ring-outer">${mazeRingMarkup(maze, maze.outer)}</g>`)
-  parts.push(`<g class="demo-ring demo-ring-inner">${mazeRingMarkup(maze, maze.inner)}</g>`)
+  parts.push(`<g class="demo-ring demo-ring-outer">${mazeRingMarkup(maze, maze.outer, 'outer')}</g>`)
+  parts.push(`<g class="demo-ring demo-ring-inner">${mazeRingMarkup(maze, maze.inner, 'inner')}</g>`)
   parts.push(mazeFixedMarkup(maze))
 
   // The reward pulse's halos (GLOSSARY: Home, maths in home-pulse.ts):

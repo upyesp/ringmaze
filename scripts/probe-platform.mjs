@@ -1,6 +1,12 @@
 // Fingerprint the platform's floating-point answers (issue #33).
-// Run on macOS and on the ubuntu CI runner; the first line whose two
-// outputs differ names the operation that makes replays drift.
+//
+// A solve is replayed through Matter.js, so a pinned float only
+// travels between platforms if Math.* rounds the same way there. This
+// prints a digest of 256 representative answers per operation; the
+// first line whose digests differ names the operation that makes a
+// replay drift. Run it with `node scripts/probe-platform.mjs` on any
+// two platforms (on a branch, a throwaway workflow with a push trigger
+// is the quickest way to reach the ubuntu runner) and compare.
 
 const report = (label, value) => console.log(`${label} ${value}`)
 

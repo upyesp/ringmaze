@@ -73,7 +73,7 @@ describe('the six Tiers', () => {
 
 describe('the hand-made Maze\'s provenance fields', () => {
   it('carries a generator version of 0 (it predates the generator)', () => {
-    expect(createHandmadeMaze().generatorVersion).toBe(0)
+    expect(createHandmadeMaze().contentVersion).toBe(0)
   })
 
   it('has no Timer', () => {

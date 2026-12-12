@@ -1,0 +1,32 @@
+# Maze 1 · Ramps · transcribed from seed "pogo" (generator v4)
+
+maze 1
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 323, span 22
+gate rim        at 135, span 22
+gate rim        at 77, span 21
+gate moat-outer at 155, span 29
+gate moat-outer at 311, span 27
+gate moat-outer at 238, span 25
+gate moat-outer at 82, span 28
+paddle outer    at 52
+trap at 157, span 22
+trap at 224, span 25
+trap at 271, span 26
+
+# --- Inner Ring ---
+gate moat-inner at 155, span 23
+gate moat-inner at 238, span 21
+gate moat-inner at 82, span 23
+gate home       at 343, span 33
+paddle inner    at 348
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 151 to 140
+jump from 210 to 221

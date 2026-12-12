@@ -1,0 +1,33 @@
+# Maze 6 · Dense · transcribed from seed "clutter" (generator v4)
+
+maze 6
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 101, span 22
+gate rim        at 246, span 21
+gate rim        at 283, span 21
+gate rim        at 133, span 22
+gate moat-outer at 203, span 28
+gate moat-outer at 151, span 29
+gate moat-outer at 301, span 27
+gate moat-outer at 59, span 29
+gate moat-outer at 93, span 25
+paddle outer    at 250
+trap at 253, span 19
+trap at 132, span 27
+trap at 198, span 22
+
+# --- Inner Ring ---
+gate moat-inner at 203, span 24
+gate moat-inner at 59, span 24
+gate moat-inner at 151, span 23
+gate home       at 343, span 31
+gate home       at 263, span 31
+paddle inner    at 15
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

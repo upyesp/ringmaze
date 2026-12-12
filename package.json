@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "smoke": "playwright test",
     "curation": "vite build -c vite.cli.config.ts --ssr scripts/curation.ts && node dist-cli/curation.js",
+    "mazes:transcribe": "vite build -c vite.cli.config.ts --ssr scripts/mazes-transcribe.ts && node dist-cli/mazes-transcribe.js",
     "demo-reel": "vite build -c vite.cli.config.ts --ssr scripts/demo-reel.ts && node dist-cli/demo-reel.js"
   },
   "dependencies": {

@@ -34,7 +34,7 @@ describe('the generator', () => {
   it('marks every Maze with the generator version that made it', () => {
     expect(GENERATOR_VERSION).toBe(4)
     for (const tier of TIERS) {
-      expect(generateMaze('bramble', tier).generatorVersion).toBe(GENERATOR_VERSION)
+      expect(generateMaze('bramble', tier).contentVersion).toBe(GENERATOR_VERSION)
     }
   })
 
@@ -48,13 +48,13 @@ describe('the generator', () => {
     // Version 1 is frozen (ADR 0002): its Mazes are what players scored
     // on before the fixed gap sizes. Its output never changes, and it
     // says so on its face.
-    expect(generateMaze('bramble', 'warm-up', 1).generatorVersion).toBe(1)
+    expect(generateMaze('bramble', 'warm-up', 1).contentVersion).toBe(1)
   })
 
   it('still serves version 2, unchanged, at its own name', () => {
     // Version 2 is frozen the same way (ADR 0002): the fixed gap sizes
     // before the rim learned to keep clear of the Entry Gate.
-    expect(generateMaze('bramble', 'warm-up', 2).generatorVersion).toBe(2)
+    expect(generateMaze('bramble', 'warm-up', 2).contentVersion).toBe(2)
   })
 
   it('refuses versions it has never heard of', () => {

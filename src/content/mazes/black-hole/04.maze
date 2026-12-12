@@ -1,0 +1,30 @@
+# Maze 4 · Black Hole · transcribed from seed "dark-star" (generator v4)
+
+maze 4
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 280, span 23
+gate rim        at 134, span 21
+gate rim        at 252, span 22
+gate rim        at 67, span 21
+gate moat-outer at 308, span 28
+gate moat-outer at 218, span 28
+gate moat-outer at 59, span 26
+gate moat-outer at 271, span 28
+paddle outer    at 294
+trap at 228, span 27
+trap at 272, span 20
+trap at 179, span 24
+
+# --- Inner Ring ---
+gate moat-inner at 59, span 21
+gate home       at 185, span 31
+paddle inner    at 251
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

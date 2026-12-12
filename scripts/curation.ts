@@ -1,8 +1,15 @@
 /**
- * The curation command (spec: "Content pipeline — Curation": "a command
- * iterates candidate seeds per Tier in order and keeps the first ten that
- * satisfy: solvable, no straight drop, Traps never on the only viable
- * route, Pars within the Tier's band. Its output is the curated list").
+ * The curation command — the **authoring aid** for choosing seeds
+ * (spec: "Content pipeline — Curation": "a command iterates candidate
+ * seeds per Tier in order and keeps the first ten that satisfy:
+ * solvable, no straight drop, Traps never on the only viable route, Pars
+ * within the Tier's band. Its output is the curated list").
+ *
+ * Since ADR 0020 the shipped content is Maze files, not seeds: the
+ * played set comes from `pnpm mazes:transcribe`, which also solves every
+ * file it writes and emits that run's Pars and Routes. This command is
+ * how a Tier gets new candidates to transcribe — run it, then transcribe
+ * the accepted seeds.
  *
  *   pnpm curation                          all three Tiers, first ten seeds each
  *   pnpm curation --tier traps             one Tier (repeatable)
@@ -262,11 +269,18 @@ function main(argv: readonly string[]): number {
     return 0
   }
   const verdicts: ReturnType<typeof curateSeed>[] = []
-  const tried: Record<Tier, number> = { 'warm-up': 0, traps: 0, 'against-the-clock': 0 }
+  const tried: Record<Tier, number> = {
+    'warm-up': 0,
+    traps: 0,
+    'against-the-clock': 0,
+    dense: 0,
+    ramps: 0,
+    'black-hole': 0,
+  }
   for (const tier of options.tiers) {
     let kept = 0
     if (!options.json) {
-      console.log(`${tier[0].toUpperCase()}${tier.slice(1)} — generator v${GENERATOR_VERSION}`)
+      console.log(`${tier.charAt(0).toUpperCase()}${tier.slice(1)} — generator v${GENERATOR_VERSION}`)
     }
     for (const seed of options.seeds.length > 0 ? options.seeds : CANDIDATE_SEEDS_BY_TIER[tier] ?? CANDIDATE_SEEDS) {
       if (kept >= options.count) {
@@ -279,7 +293,7 @@ function main(argv: readonly string[]): number {
       } catch (error) {
         // A Maze the generator cannot place (every rung of every
         // placement ladder failed) is not content: report and move on.
-        verdict = { seed, tier, verified: null, rejection: 'unsolvable' }
+        verdict = { key: seed, tier, verified: null, rejection: 'unsolvable' }
         verdicts.push(verdict)
         tried[tier] += 1
         if (!options.json) {
@@ -318,11 +332,12 @@ function main(argv: readonly string[]): number {
   if (options.json) {
     // The Routes travel with the curated list (ADR 0002's amendment: the
     // solver's Routes are checked in as content, so runtime never
-    // re-solves). Keyed tier:seed, the same key the played content uses.
+    // re-solves). Keyed tier:seed — the authoring flow's key; the shipped
+    // content's key is tier:number (ADR 0020).
     const routes: Record<string, Route> = {}
     for (const verdict of verdicts) {
       if (verdict.rejection === null && verdict.verified !== null) {
-        routes[`${verdict.tier}:${verdict.seed}`] = verdict.verified.route
+        routes[`${verdict.tier}:${verdict.key}`] = verdict.verified.route
       }
     }
     console.log(
@@ -333,7 +348,7 @@ function main(argv: readonly string[]): number {
           routes,
           rejected: verdicts
             .filter((verdict) => verdict.rejection !== null)
-            .map((verdict) => ({ seed: verdict.seed, tier: verdict.tier, rejection: verdict.rejection })),
+            .map((verdict) => ({ seed: verdict.key, tier: verdict.tier, rejection: verdict.rejection })),
           shortfall,
         },
         null,
@@ -343,10 +358,20 @@ function main(argv: readonly string[]): number {
   } else {
     console.log('Curated list')
     console.log('  Tier               #  seed             version  rotation par  solve time par  timer')
+    // `toCuratedList` carries Tier, number, Pars and Timer; the seed and
+    // the generator version live on the accepted verdict that produced
+    // each entry. Match each Tier's accepted verdicts in order.
+    const accepted = new Map<Tier, CurationVerdict[]>()
+    for (const verdict of verdicts) {
+      if (verdict.rejection === null && verdict.verified !== null) {
+        accepted.set(verdict.tier, [...(accepted.get(verdict.tier) ?? []), verdict])
+      }
+    }
     for (const maze of curated) {
+      const verdict = accepted.get(maze.tier)?.shift()
       const timer = maze.timerMs === null ? '—' : seconds(maze.timerMs)
       console.log(
-        `  ${maze.tier.padEnd(18)} ${String(maze.number).padStart(2)} ${maze.seed.padEnd(16)} ${String(maze.generatorVersion).padStart(7)}  ${`${maze.pars.rotationPar.toFixed(2)} rad`.padStart(13)}  ${seconds(maze.pars.solveTimeParMs).padStart(14)}  ${timer}`,
+        `  ${maze.tier.padEnd(18)} ${String(maze.number).padStart(2)} ${(verdict?.key ?? '?').padEnd(16)} ${String(verdict?.verified?.contentVersion ?? 0).padStart(7)}  ${`${maze.pars.rotationPar.toFixed(2)} rad`.padStart(13)}  ${seconds(maze.pars.solveTimeParMs).padStart(14)}  ${timer}`,
       )
     }
     console.log(`${curated.length} ${curated.length === 1 ? 'Maze' : 'Mazes'} curated.`)

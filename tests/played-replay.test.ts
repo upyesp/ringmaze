@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { MazeModel } from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
 import { replayRoute } from '../src/content/simulate'
-import { verifySeed } from '../src/content/verify'
-import type { Tier } from '../src/content/tiers'
+import { verifyMaze } from '../src/content/verify'
 import { GameSession } from '../src/session/game-session'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { planFromRoute } from './helpers/routes'
 
 /**
- * Thirty seeded solves and thirty physical replays, so the budget
- * below allows for all of them.
+ * Sixty solves and sixty physical replays, so the budget below allows
+ * for all of them.
  */
 const REPLAY_MS = 900_000
 
@@ -21,13 +20,13 @@ describe('the played Mazes play end to end, scored', () => {
     () => {
       for (const played of playedMazes()) {
         const { curated, maze } = played
-        const verified = verifySeed(curated.seed, curated.tier as Tier)
-        expect(verified, `${curated.tier} ${curated.seed} must still solve`).not.toBeNull()
+        const key = mazeStorageKey(curated.tier, curated.number)
+        const verified = verifyMaze(maze, key, curated.tier)
+        expect(verified, `${key} must still solve`).not.toBeNull()
 
-        // A scored Session over the generated Maze, with device progress.
+        // A scored Session over the file's Maze, with device progress.
         const adapter = new InMemoryProgressAdapter()
         const store = new ProgressStore(adapter)
-        const key = mazeStorageKey(curated.tier, curated.seed)
         let session: GameSession | undefined
         const result = replayRoute(maze, planFromRoute(verified!.route), {
           createSession: (model: MazeModel) => {
@@ -41,7 +40,7 @@ describe('the played Mazes play end to end, scored', () => {
             return session
           },
         })
-        expect(result.solved, `${curated.tier} ${curated.seed} must reach Home`).toBe(true)
+        expect(result.solved, `${curated.tier} ${curated.number} must reach Home`).toBe(true)
 
         const snapshot = session!.snapshot
         expect(snapshot.phase).toBe('results')

@@ -17,17 +17,17 @@ import { TIERS, type Tier } from '../src/content/tiers'
 const pars = (rotationPar: number, solveTimeParMs = 4000): Pars => ({ rotationPar, solveTimeParMs })
 
 /** A verified Maze carrying a given model, with in-band Pars. */
-const verifiedOnMaze = (maze: MazeModel, seed: string, tier: Tier): VerifiedMaze => ({
-  ...verifiedWith(seed, tier, 5),
+const verifiedOnMaze = (maze: MazeModel, key: string, tier: Tier): VerifiedMaze => ({
+  ...verifiedWith(key, tier, 5),
   maze,
 })
 
 /** A verified Maze with given Pars, for judging without solving. */
-const verifiedWith = (seed: string, tier: Tier, routeRotation: number, solveTimeMs = 4000): VerifiedMaze => ({
-  seed,
+const verifiedWith = (key: string, tier: Tier, routeRotation: number, solveTimeMs = 4000): VerifiedMaze => ({
+  key,
   tier,
-  generatorVersion: GENERATOR_VERSION,
-  maze: generateMaze(seed, tier),
+  contentVersion: GENERATOR_VERSION,
+  maze: generateMaze(key, tier),
   route: { steps: [], rotation: routeRotation },
   pars: pars(routeRotation * (1 + PAR_MARGIN), solveTimeMs * (1 + PAR_MARGIN)),
   timer: tier === 'against-the-clock',
@@ -103,21 +103,19 @@ describe('curation', () => {
     // pipeline; the check must accept every one of them, measured on
     // the generated model, not assumed from the gap-size tests.
     for (const { curated, maze, route } of playedMazes()) {
-      expect(
-        minOpeningUnits(maze),
-        `${curated.tier} ${curated.number} (${curated.seed}) narrowest opening`,
-      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
+      const key = `${curated.tier}:${curated.number}`
+      expect(minOpeningUnits(maze), `${key} narrowest opening`).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
       const verified: VerifiedMaze = {
-        seed: curated.seed,
+        key,
         tier: curated.tier,
-        generatorVersion: curated.generatorVersion,
+        contentVersion: curated.contentVersion,
         maze,
         route,
         pars: curated.pars,
         timer: curated.timerMs !== null,
         validations: 1,
       }
-      expect(judgeMaze(verified, curated.seed, curated.tier).rejection, `${curated.tier} ${curated.number} (${curated.seed})`).toBeNull()
+      expect(judgeMaze(verified, key, curated.tier).rejection, key).toBeNull()
     }
   })
 
@@ -157,14 +155,14 @@ describe('curation', () => {
       judgeMaze(verifiedWith('kiln', 'traps', 5), 'kiln', 'traps'),
     ]
     const list = toCuratedList(verdicts)
-    expect(list.map((maze) => [maze.tier, maze.number, maze.seed])).toEqual([
-      ['warm-up', 1, 'aldford'],
-      ['warm-up', 2, 'solstice'],
-      ['traps', 1, 'kiln'],
-      ['against-the-clock', 1, 'rye'],
+    expect(list.map((maze) => [maze.tier, maze.number])).toEqual([
+      ['warm-up', 1],
+      ['warm-up', 2],
+      ['traps', 1],
+      ['against-the-clock', 1],
     ])
     for (const maze of list) {
-      expect(maze.generatorVersion).toBe(GENERATOR_VERSION)
+      expect(maze.contentVersion).toBe(GENERATOR_VERSION)
       expect(maze.timerMs).toBe(maze.tier === 'against-the-clock' ? maze.pars.solveTimeParMs * TIMER_PAR_MULTIPLE : null)
     }
   })

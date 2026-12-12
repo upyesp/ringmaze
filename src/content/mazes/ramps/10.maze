@@ -1,0 +1,35 @@
+# Maze 10 · Ramps · transcribed from seed "paper-plane" (generator v4)
+# nudged: jump landing 218 → 217
+
+maze 10
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 237, span 22
+gate rim        at 89, span 21
+gate rim        at 301, span 23
+gate rim        at 329, span 22
+gate moat-outer at 254, span 29
+gate moat-outer at 172, span 28
+gate moat-outer at 78, span 29
+gate moat-outer at 319, span 28
+gate moat-outer at 120, span 29
+paddle outer    at 110
+trap at 160, span 20
+trap at 205, span 23
+trap at 253, span 19
+
+# --- Inner Ring ---
+gate moat-inner at 120, span 21
+gate moat-inner at 254, span 22
+gate moat-inner at 78, span 21
+gate home       at 200, span 33
+paddle inner    at 302
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 151 to 141
+jump from 207 to 217

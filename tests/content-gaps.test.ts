@@ -17,6 +17,7 @@ import {
   type MazeModel,
   type WallModel,
 } from '../src/content/maze'
+import { MIN_ROUNDED_RIM_PIECE_UNITS } from '../src/content/maze-file'
 import { TIERS } from '../src/content/tiers'
 import { wrapToPi } from '../src/session/geometry'
 import { playedMazes } from '../src/content/played-mazes'
@@ -35,6 +36,29 @@ import { playedMazes } from '../src/content/played-mazes'
  * opening once measured 4.1688 units (a rendering hairline), and
  * 4 × that, rounded up, is the minimum.
  */
+
+/**
+ * The whole-degree images of a band's edges — what whole-degree spans
+ * (ADR 0020: files carry whole degrees) can actually reach from spans
+ * inside the band.
+ *
+ * The ADR-0015 bands pin the generator's continuous spans; the shipped
+ * files carry those same spans at whole-degree precision, so a file's
+ * band is its raw band's image under rounding. Rounding moves a span
+ * by at most half a degree, so the image reaches half a degree past
+ * each edge: the rim band tops out at 22.92°, and 23° (88.31u) is its
+ * whole-degree ceiling — a hair over the continuous 88, invisible at
+ * one part in 300. The floors are the same argument mirrored.
+ */
+const spanCeilingUnits = (radius: number, bandMaxUnits: number): number => {
+  const degrees = Math.floor((bandMaxUnits / radius) * (180 / Math.PI) + 0.5)
+  return degrees * (Math.PI / 180) * radius
+}
+
+const spanFloorUnits = (radius: number, bandMinUnits: number): number => {
+  const degrees = Math.ceil((bandMinUnits / radius) * (180 / Math.PI) - 0.5)
+  return degrees * (Math.PI / 180) * radius
+}
 
 const wallsOf = (maze: MazeModel): readonly { readonly name: string; readonly wall: WallModel }[] => [
   { name: 'rim', wall: maze.outer.outerWall },
@@ -55,10 +79,10 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
       for (const units of gateUnits(maze.outer.outerWall)) {
         expect(
           units,
-          `${curated.tier} ${curated.number} (${curated.seed}) rim Gate ${units.toFixed(2)}u`,
-        ).toBeGreaterThanOrEqual(RIM_GAP_SIZE_MIN_UNITS)
-        expect(units, `${curated.tier} ${curated.number} (${curated.seed}) rim Gate`).toBeLessThanOrEqual(
-          RIM_GAP_SIZE_MAX_UNITS,
+          `${curated.tier} ${curated.number} rim Gate ${units.toFixed(2)}u`,
+        ).toBeGreaterThanOrEqual(spanFloorUnits(maze.outer.outerWall.radius, RIM_GAP_SIZE_MIN_UNITS))
+        expect(units, `${curated.tier} ${curated.number} rim Gate`).toBeLessThanOrEqual(
+          spanCeilingUnits(maze.outer.outerWall.radius, RIM_GAP_SIZE_MAX_UNITS),
         )
       }
     }
@@ -69,10 +93,10 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
       for (const units of gateUnits(maze.inner.innerWall)) {
         expect(
           units,
-          `${curated.tier} ${curated.number} (${curated.seed}) home Gate ${units.toFixed(2)}u`,
-        ).toBeGreaterThanOrEqual(GAP_SIZE_MIN_UNITS)
-        expect(units, `${curated.tier} ${curated.number} (${curated.seed}) home Gate`).toBeLessThanOrEqual(
-          GAP_SIZE_MAX_UNITS,
+          `${curated.tier} ${curated.number} home Gate ${units.toFixed(2)}u`,
+        ).toBeGreaterThanOrEqual(spanFloorUnits(maze.inner.innerWall.radius, GAP_SIZE_MIN_UNITS))
+        expect(units, `${curated.tier} ${curated.number} home Gate`).toBeLessThanOrEqual(
+          spanCeilingUnits(maze.inner.innerWall.radius, GAP_SIZE_MAX_UNITS),
         )
       }
     }
@@ -85,20 +109,24 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
         const units = gate.halfAngle * 2 * maze.outer.innerWall.radius
         expect(
           units,
-          `${curated.tier} ${curated.number} (${curated.seed}) moat Gate ${units.toFixed(2)}u`,
-        ).toBeGreaterThanOrEqual(66)
-        expect(units, `${curated.tier} ${curated.number} (${curated.seed}) moat Gate`).toBeLessThanOrEqual(78)
+          `${curated.tier} ${curated.number} moat Gate ${units.toFixed(2)}u`,
+        ).toBeGreaterThanOrEqual(spanFloorUnits(maze.outer.innerWall.radius, 66))
+        expect(units, `${curated.tier} ${curated.number} moat Gate`).toBeLessThanOrEqual(
+          spanCeilingUnits(maze.outer.innerWall.radius, 78),
+        )
       }
       for (const gate of maze.inner.outerWall.gates) {
         const units = gate.halfAngle * 2 * maze.inner.outerWall.radius
         expect(
           units,
-          `${curated.tier} ${curated.number} (${curated.seed}) Transfer Gate ${units.toFixed(2)}u`,
-        ).toBeGreaterThanOrEqual(46.8)
-        expect(units, `${curated.tier} ${curated.number} (${curated.seed}) Transfer Gate`).toBeLessThanOrEqual(57.2)
+          `${curated.tier} ${curated.number} Transfer Gate ${units.toFixed(2)}u`,
+        ).toBeGreaterThanOrEqual(spanFloorUnits(maze.inner.outerWall.radius, 46.8))
+        expect(units, `${curated.tier} ${curated.number} Transfer Gate`).toBeLessThanOrEqual(
+          spanCeilingUnits(maze.inner.outerWall.radius, 57.2),
+        )
         const host = moat.find((candidate) => candidate.angle === gate.angle)
-        expect(host, `${curated.tier} ${curated.number} (${curated.seed}) Transfer rides a moat Gate`).toBeDefined()
-        expect(gate.halfAngle, `${curated.tier} ${curated.number} (${curated.seed}) Transfer narrower than host`).toBeLessThan(
+        expect(host, `${curated.tier} ${curated.number} Transfer rides a moat Gate`).toBeDefined()
+        expect(gate.halfAngle, `${curated.tier} ${curated.number} Transfer narrower than host`).toBeLessThan(
           host!.halfAngle,
         )
       }
@@ -111,11 +139,11 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
       for (const { name, wall } of wallsOf(maze)) {
         for (const units of openingUnits(wall)) {
           if (units < narrowest.units) {
-            narrowest = { where: `${curated.tier} ${curated.number} (${curated.seed}) ${name}`, units }
+            narrowest = { where: `${curated.tier} ${curated.number} ${name}`, units }
           }
           expect(
             units,
-            `${curated.tier} ${curated.number} (${curated.seed}) ${name}: opening ${units.toFixed(2)}u`,
+            `${curated.tier} ${curated.number} ${name}: opening ${units.toFixed(2)}u`,
           ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
         }
       }
@@ -135,7 +163,7 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
   it("renders sassafras's rim as its four Gates, each at the rim band", () => {
     // The Maze the hairline came from — Traps 6 before the amendment,
     // Traps 7 after it (the curated list renumbered): sassafras.
-    const played = playedMazes().find((p) => p.curated.tier === 'traps' && p.curated.seed === 'sassafras')!
+    const played = playedMazes().find((p) => p.curated.tier === 'traps' && p.curated.number === 5)!
     const rim = played.maze.outer.outerWall
     const openings = gateOpenings(rim.gates)
       .map((opening) => opening.span * 220)
@@ -145,10 +173,11 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
     // mutual overlap, under the old per-renderer arc rules). The rim
     // band cuts each Gate at 79.2–88 units, and since generator v3 the
     // wall's separation keeps them apart as well — each Gate is exactly
-    // one opening, and the numbers below survived the v3 re-placement
-    // (only a Gate's angle re-drew; its size did not).
+    // one opening. The file's whole-degree spans (21°, 21°, 22°, 22°)
+    // make the two near-twin pairs exactly equal — the band, not the
+    // seed, decides the sizes now.
     expect(rim.gates.length).toBe(4)
-    expect(openings.map((units) => units.toFixed(1))).toEqual(['80.2', '81.2', '84.5', '86.4'])
+    expect(openings.map((units) => units.toFixed(1))).toEqual(['80.6', '80.6', '84.5', '84.5'])
     for (const units of openings) {
       expect(units).toBeGreaterThanOrEqual(RIM_GAP_SIZE_MIN_UNITS)
       expect(units).toBeLessThanOrEqual(RIM_GAP_SIZE_MAX_UNITS)
@@ -160,7 +189,7 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
       for (const { name, wall } of wallsOf(played.maze)) {
         const arcTurn = wallArcs(wall.gates).reduce((total, arc) => total + arc.span, 0)
         const openingTurn = gateOpenings(wall.gates).reduce((total, opening) => total + opening.span, 0)
-        expect(arcTurn + openingTurn, `${played.curated.seed} ${name}`).toBeCloseTo(Math.PI * 2, 6)
+        expect(arcTurn + openingTurn, `${name}`).toBeCloseTo(Math.PI * 2, 6)
       }
     }
   })
@@ -173,7 +202,7 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
             const into = (((arc.start - opening.start) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
             return into > 1e-9 && into < opening.span - 1e-9
           })
-          expect(covered, `${played.curated.tier} ${played.curated.number} (${played.curated.seed}) ${name}`).toBe(false)
+          expect(covered, `${played.curated.tier} ${played.curated.number} ${name}`).toBe(false)
         }
       }
     }
@@ -186,7 +215,7 @@ describe('the fixed gap sizes (ADR 0015, amended)', () => {
  * Entry Gate is pushed straight onto `rimGates`), and it separated Gates
  * by centre windows only — so two rim Gates could overlap and draw, play
  * and build as one merged opening. The sweep walks every wall of a
- * deterministic set of Mazes — the thirty curated seeds, plus a broad
+ * deterministic set of Mazes — the sixty played Mazes, plus a broad
  * sweep of 64 fresh seeds across all three Tiers — and pins the three
  * invariants v3 exists to keep:
  *
@@ -230,11 +259,11 @@ const overlappingPairs = (wall: WallModel): readonly string[] => {
   return pairs
 }
 
-/** The sweep set: the curated thirty, then 64 broad seeds per Tier. */
+/** The sweep set: the played sixty, then 64 broad seeds per Tier. */
 const sweepMazes = (): readonly { readonly label: string; readonly maze: MazeModel }[] => {
   const mazes: { label: string; maze: MazeModel }[] = []
   for (const { curated, maze } of playedMazes()) {
-    mazes.push({ label: `${curated.tier} ${curated.number} (${curated.seed})`, maze })
+    mazes.push({ label: `${curated.tier} ${curated.number}`, maze })
   }
   for (let i = 0; i < BROAD_SWEEP_SEEDS; i++) {
     for (const tier of TIERS) {
@@ -293,22 +322,24 @@ describe('the acceptance sweep: wall Gates never overlap and the entry corridor 
     }
   })
 
-  it("keeps every curated Maze's rim wall pieces on the ladder's first rung", () => {
+  it("keeps every shipped Maze's rim wall pieces on the ladder's first rung", () => {
     // The rim's wall-piece ladder can fall back to 8- or 4-unit pieces
-    // when a layout cannot open wider ones. Instrumented over the whole
-    // sweep set, no rim ever left the first rung — the narrowest curated
-    // piece measured 17.97 units (oubliette) — so the curated thirty pin
-    // the floor they actually keep: a generator change that pushed a
-    // curated rim onto a fallback rung fails here, and curation should
-    // look again. The broad seeds stay unpinned; the ladder exists for
-    // their unlucky layouts.
+    // when a layout cannot open wider ones; the broad sweep below pins
+    // that no generated Maze ever leaves the first rung.
+    //
+    // Shipped Mazes are files, and files carry whole degrees (ADR 0020),
+    // so the floor is the rung's whole-degree image (MIN_ROUNDED_RIM_
+    // PIECE_UNITS, in maze-file.ts, the same one transcription gates on).
+    // Pulsar's rim is the narrowest any shipped file carries: a 4° wall,
+    // 15.36 units.
+    const floor = MIN_ROUNDED_RIM_PIECE_UNITS
     for (const { curated, maze } of playedMazes()) {
       const rim = maze.outer.outerWall
       const narrowest = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
       expect(
         narrowest,
-        `${curated.tier} ${curated.number} (${curated.seed}) narrowest rim wall piece ${narrowest.toFixed(2)}u`,
-      ).toBeGreaterThanOrEqual(MIN_GAP_UNITS)
+        `${curated.tier} ${curated.number} narrowest rim wall piece ${narrowest.toFixed(2)}u`,
+      ).toBeGreaterThanOrEqual(floor)
     }
   })
 })

@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHandmadeMaze } from '../src/content/maze'
-import { PLAYED_MAZES } from '../src/content/played-mazes'
+import { playedContent } from './played-content'
 import type { RingMazeDebugUiState } from '../src/game'
 import { SPOUT_HIT_RADIUS } from '../src/session/game-session'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
 import { HUD, RESULTS, centreOf, onStage } from '../src/presentation/layout'
+
+const { PLAYED_MAZES } = playedContent()
 
 const APP_TITLE = 'Ring Maze'
 const maze = createHandmadeMaze()
@@ -39,11 +41,12 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   const cards = page.locator('#gallery .maze-card')
   await expect(cards).toHaveCount(PLAYED_MAZES.length)
   for (let i = 0; i < PLAYED_MAZES.length; i++) {
-    await expect(cards.nth(i)).toHaveAttribute('data-seed', PLAYED_MAZES[i]!.seed)
+    await expect(cards.nth(i)).toHaveAttribute('data-maze', String(PLAYED_MAZES[i]!.number))
+    await expect(cards.nth(i)).toHaveAttribute('data-tier', PLAYED_MAZES[i]!.tier)
   }
   // Tier sections in order, each named (spec: "Gallery — Tier sections
   // in order, each with its name"), ten Mazes numbered 1 to 10 inside
-  // ("Warm-Up 3" style labels; the seed stays in data-seed above).
+  // ("Warm-Up 3" style labels; the number stays in data-maze above).
   const sections = page.locator('#gallery .tier-section')
   await expect(sections).toHaveCount(6)
   await expect(sections.nth(0).locator('.tier-name')).toHaveText('Warm-Up')
@@ -90,15 +93,15 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   await page.keyboard.press('Tab')
   const firstStop = await page.evaluate(() => {
     const el = document.activeElement
-    return el instanceof HTMLButtonElement ? { settings: el.dataset.settingsAction ?? null, seed: el.dataset.seed ?? null } : null
+    return el instanceof HTMLButtonElement ? { settings: el.dataset.settingsAction ?? null, maze: el.dataset.maze ?? null } : null
   })
-  expect(firstStop).toEqual({ settings: 'open', seed: null })
+  expect(firstStop).toEqual({ settings: 'open', maze: null })
   await page.keyboard.press('Tab')
   const focused = await page.evaluate(() => {
     const el = document.activeElement
-    return el instanceof HTMLButtonElement ? { seed: el.dataset.seed, locked: el.disabled } : null
+    return el instanceof HTMLButtonElement ? { maze: el.dataset.maze, tier: el.dataset.tier, locked: el.disabled } : null
   })
-  expect(focused).toEqual({ seed: PLAYED_MAZES[0]!.seed, locked: false })
+  expect(focused).toEqual({ maze: '1', tier: 'warm-up', locked: false })
   const outline = await card(page, 0).evaluate((el) => getComputedStyle(el).outlineStyle)
   expect(outline).not.toBe('none')
 
@@ -479,7 +482,7 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   await expect(coach).toBeHidden()
   await expect
     .poll(async () =>
-      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v3') ?? '{}').coachSeen),
+      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v4') ?? '{}').coachSeen),
     )
     .toBe(true)
   // The lifecycle, read live: the release started the Attempt clock, and
@@ -598,15 +601,15 @@ test('the Hint button spends through the first-use cost confirmation', async ({ 
 
 test('solved state and unlocks persist across reloads', async ({ page }) => {
   const first = PLAYED_MAZES[0]!
-  const firstKey = `${first.tier}:${first.seed}`
+  const firstKey = `${first.tier}:${first.number}`
   // A device that has solved the first Maze: stored under the versioned
   // progress key before the app boots, as a previous session left it.
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v3', stored)
+      window.localStorage.setItem('ringmaze.progress.v4', stored)
     },
     JSON.stringify({
-      version: 3,
+      version: 4,
       bestStars: { [firstKey]: 2 },
       bestSolveTimeMs: { [firstKey]: 3210 },
     }),
@@ -782,15 +785,15 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   // coach completed and a chosen theme: exactly what a reset must
   // separate.
   const first = PLAYED_MAZES[0]!
-  const firstKey = `${first.tier}:${first.seed}`
+  const firstKey = `${first.tier}:${first.number}`
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v3', stored.progress!)
+      window.localStorage.setItem('ringmaze.progress.v4', stored.progress!)
       window.localStorage.setItem('ringmaze.preferences.v1', stored.preferences!)
     },
     {
       progress: JSON.stringify({
-        version: 3,
+        version: 4,
         bestStars: { [firstKey]: 3 },
         bestSolveTimeMs: { [firstKey]: 4210 },
         hintConfirmed: true,
@@ -824,7 +827,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
   await expect(cards.first()).toBeEnabled()
   await expect(cards.nth(1)).toBeDisabled()
-  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v3') ?? '{}'))
+  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v4') ?? '{}'))
   expect(progress.bestStars).toEqual({})
   // The coach flag clears with the results: the first-run coach would
   // show again on Maze 1.

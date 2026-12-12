@@ -27,7 +27,7 @@ describe('the app at boot', () => {
   it('exposes the gallery cards and lifetime total from its store', () => {
     const { app: fresh, progress } = app()
     fresh.openMaze(0)
-    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 2, 900)
+    progress.recordSolve(mazeStorageKey('warm-up', 1), 2, 900)
     expect(fresh.cards()).toHaveLength(mazes.length)
     expect(fresh.cards()[0]).toMatchObject({ unlocked: true, bestStars: 2 })
     expect(fresh.lifetime()).toEqual({ earned: 2, total: mazes.length * 3 })
@@ -50,7 +50,7 @@ describe('opening a Maze from the Gallery', () => {
 
   it('opens with the stored bests already in its snapshot', () => {
     const { app: fresh, progress } = app()
-    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 3, 800)
+    progress.recordSolve(mazeStorageKey('warm-up', 1), 3, 800)
     fresh.openMaze(0)
     // The same adapter the Attempt records into, read back live.
     expect(fresh.session!.snapshot.bestStars).toBe(3)
@@ -87,7 +87,7 @@ describe('opening a Maze from the Gallery', () => {
   })
 
   it('opens a Maze whose previous Maze has a Star, after a reload too', () => {
-    const { app: fresh } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 1 }])
+    const { app: fresh } = app([{ key: mazeStorageKey('warm-up', 1), stars: 1 }])
     expect(fresh.openMaze(1)).toBe(true)
     expect(fresh.session!.snapshot.maze).toBe(mazes[1]!.maze)
   })
@@ -124,7 +124,7 @@ describe('returning to the Gallery', () => {
 
 /** Stars for the first `count` Mazes of a list, as solves leave them. */
 const starsThrough = (list: typeof mazes, count: number): { key: string; stars: number }[] =>
-  list.slice(0, count).map((played) => ({ key: mazeStorageKey(played.curated.tier, played.curated.seed), stars: 1 }))
+  list.slice(0, count).map((played) => ({ key: mazeStorageKey(played.curated.tier, played.curated.number), stars: 1 }))
 
 describe('the Next button of the results screen', () => {
   it('points at the following Maze', () => {
@@ -152,7 +152,7 @@ describe('the Next button of the results screen', () => {
     const { app: fresh, progress } = app()
     fresh.openMaze(0)
     // The same store write a solved Attempt makes at Home.
-    progress.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 1, 5000)
+    progress.recordSolve(mazeStorageKey('warm-up', 1), 1, 5000)
     expect(fresh.next()).toBe(true)
     expect(fresh.openIndex).toBe(1)
     expect(fresh.session!.snapshot.maze).toBe(mazes[1]!.maze)
@@ -164,7 +164,7 @@ describe('the Next button of the results screen', () => {
     // Mazes 1-9 unlocked by their predecessors' Stars, then 9 solved.
     const { app: fresh, progress } = app(starsThrough(fixture, 9), fixture)
     fresh.openMaze(9)
-    progress.recordSolve(mazeStorageKey('warm-up', 'warm-up-synthetic-9'), 1, 5000)
+    progress.recordSolve(mazeStorageKey('warm-up', 10), 1, 5000)
     expect(fresh.next()).toBe(true)
     expect(fresh.openIndex).toBe(10)
     expect(fresh.session!.snapshot.maze.hasTimer).toBe(false)
@@ -184,7 +184,7 @@ describe('the Next button of the results screen', () => {
 
 describe('resetting progress from the app', () => {
   it('clears every Maze\'s results and re-locks the gallery', () => {
-    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 3 }])
+    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 1), stars: 3 }])
     fresh.openMaze(0)
     fresh.toGallery()
     expect(fresh.lifetime()).toEqual({ earned: 3, total: mazes.length * 3 })
@@ -192,18 +192,18 @@ describe('resetting progress from the app', () => {
     expect(fresh.lifetime()).toEqual({ earned: 0, total: mazes.length * 3 })
     // The re-lock is coherent in the same stroke: unlocks are the Bests.
     expect(fresh.cards()[1]!.unlocked).toBe(false)
-    expect(progress.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(progress.bestStars(mazeStorageKey('warm-up', 1))).toBeNull()
   })
 
   it('announces the reset through onChange, so screens refresh', () => {
-    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 }])
+    const { app: fresh, progress } = app([{ key: mazeStorageKey('warm-up', 1), stars: 2 }])
     let changes = 0
     fresh.onChange = () => {
       changes++
     }
     fresh.resetProgress()
     expect(changes).toBe(1)
-    expect(progress.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
+    expect(progress.bestStars(mazeStorageKey('warm-up', 1))).toBeNull()
   })
 })
 

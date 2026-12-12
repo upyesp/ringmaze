@@ -1,0 +1,32 @@
+# Maze 3 · Ramps · transcribed from seed "trapeze" (generator v4)
+
+maze 3
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 75, span 22
+gate rim        at 306, span 21
+gate rim        at 117, span 21
+gate moat-outer at 260, span 27
+gate moat-outer at 150, span 27
+gate moat-outer at 187, span 28
+gate moat-outer at 328, span 28
+paddle outer    at 183
+trap at 214, span 22
+trap at 166, span 18
+trap at 252, span 25
+
+# --- Inner Ring ---
+gate moat-inner at 150, span 21
+gate moat-inner at 260, span 21
+gate moat-inner at 187, span 22
+gate home       at 340, span 36
+paddle inner    at 323
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 141 to 130
+jump from 207 to 218

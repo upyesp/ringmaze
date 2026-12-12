@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { playedMazes } from '../src/content/played-mazes'
+import { playedContent } from './played-content'
 import { planFromRoute } from '../tests/helpers/routes'
 import { HUD, RESULTS, RESULT_ROWS, RESULTS_CARD, centreOf, frameOf, onStage, spoutTargetOnStage, type StagePoint, type StageRect } from '../src/presentation/layout'
 import { STAGE_WIDTH } from '../src/session/stage'
@@ -26,8 +26,8 @@ const OUT = path.join('docs', 'ui')
 const ANN = path.join(OUT, 'annotations')
 const DSF = 2
 
-/** The played set (checked-in seeds, routes and pars). */
-const PLAYED = playedMazes()
+/** The played set (checked-in Maze files, routes and pars). */
+const PLAYED = playedContent().playedMazes()
 const HUB_POCKET_ANGLE = -Math.PI / 2
 const SEAT_TOLERANCE = 6
 
@@ -1025,17 +1025,17 @@ test('captures the maze structure labels', async ({ page }) => {
 /** Seed solved progress for the first `through` Mazes (0-based, exclusive),
  * so later Tiers Unlock (GLOSSARY: Unlock), with the coach already seen. */
 async function seedProgress(page: Page, opts: { through: number }): Promise<void> {
-  const played = playedMazes()
+  const played = playedContent().playedMazes()
   const bestStars: Record<string, number> = {}
   const bestSolveTimeMs: Record<string, number> = {}
   for (let i = 0; i < opts.through; i++) {
-    const key = `${played[i]!.curated.tier}:${played[i]!.curated.seed}`
+    const key = `${played[i]!.curated.tier}:${played[i]!.curated.number}`
     bestStars[key] = 3
     bestSolveTimeMs[key] = 10_000 + i * 100
   }
   await page.evaluate(
     (payload) => {
-      window.localStorage.setItem('ringmaze.progress.v3', JSON.stringify({ version: 3, coachSeen: true, ...payload }))
+      window.localStorage.setItem('ringmaze.progress.v4', JSON.stringify({ version: 4, coachSeen: true, ...payload }))
     },
     { bestStars, bestSolveTimeMs },
   )

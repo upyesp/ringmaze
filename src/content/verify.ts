@@ -5,15 +5,18 @@ import { STRAIGHT_DROP_ROTATION_PAR, timerFor, withinTierBand, type Pars } from 
 import { solveMaze, type Route } from './solver'
 
 /**
- * Seed verification (spec: "Content pipeline — Curation"): a seed is only
- * content if its Maze solves — generates, solves, and either verifies with
- * a route and Pars or is discarded. A Maze whose route cannot be simulated
- * to Home is discarded, never shipped (ADR 0002).
+ * Verification and curation (spec: "Content pipeline — Curation"). Since
+ * ADR 0020 a Maze's file is the definitive content, so the verifier
+ * takes any Maze model — the usual case is one built from a Maze file —
+ * plus a label (the maze key, `tier:number`). The seed-based helpers
+ * remain for the generator, now an authoring tool that emits Maze files
+ * for transcription.
  */
 export interface VerifiedMaze {
-  readonly seed: string
+  /** The Maze's key (`tier:number`), or a seed in the authoring flow. */
+  readonly key: string
   readonly tier: Tier
-  readonly generatorVersion: number
+  readonly contentVersion: number
   readonly maze: MazeModel
   readonly route: Route
   readonly pars: Pars
@@ -27,15 +30,15 @@ export interface VerifiedMaze {
  * Solve an existing Maze: the verification step, apart from generation.
  * Returns null when the solver finds no route — the Maze is discarded.
  */
-export function verifyMaze(maze: MazeModel, seed: string, tier: Tier): VerifiedMaze | null {
+export function verifyMaze(maze: MazeModel, key: string, tier: Tier): VerifiedMaze | null {
   const solution = solveMaze(maze)
   if (solution === null) {
     return null
   }
   return {
-    seed,
+    key,
     tier,
-    generatorVersion: maze.generatorVersion,
+    contentVersion: maze.contentVersion,
     maze,
     route: solution.route,
     pars: solution.pars,
@@ -53,27 +56,27 @@ export function verifySeed(seed: string, tier: Tier): VerifiedMaze | null {
 }
 
 /**
- * Why a seed is not content. "Traps never on the only viable route" is
+ * Why a Maze is not content. "Traps never on the only viable route" is
  * not listed: the solver plays with the Traps in place, so a Maze whose
  * only route crossed a Trap has no route and is 'unsolvable'.
  */
 export type Rejection = 'unsolvable' | 'below-min-gap' | 'straight-drop' | 'par-outside-band'
 
-/** One entry of the curated list (spec: "Tier, number, seed, generator version, Pars, Timer"). */
+/** One entry of the played list (GLOSSARY: Maze file — its file is the definition). */
 export interface CuratedMaze {
   readonly tier: Tier
-  /** The Maze's number within its Tier, from 1. */
+  /** The Maze's number within its Tier, from 1 (its file's maze line). */
   readonly number: number
-  readonly seed: string
-  readonly generatorVersion: number
+  readonly contentVersion: number
   readonly pars: Pars
   /** The Attempt's countdown in milliseconds; null in Tiers without a Timer. */
   readonly timerMs: number | null
 }
 
-/** A seed judged for curation: its verified Maze when it solved, and why it is not content when it is not. */
+/** A Maze judged for curation: its verified Maze when it solved, and why it is not content when it is not. */
 export interface CurationVerdict {
-  readonly seed: string
+  /** The Maze's key (or seed, in the authoring flow). */
+  readonly key: string
   readonly tier: Tier
   readonly verified: VerifiedMaze | null
   readonly rejection: Rejection | null
@@ -82,12 +85,12 @@ export interface CurationVerdict {
 /**
  * Judge a verified Maze against the spec's curation criteria: solvable,
  * no opening below the minimum gap (ADR 0015's floor, checked on the
- * generated model so it binds every generator version), no straight
+ * Maze's model so it binds every content source), no straight
  * drop, Pars within the Tier's band.
  */
-export function judgeMaze(verified: VerifiedMaze | null, seed: string, tier: Tier): CurationVerdict {
+export function judgeMaze(verified: VerifiedMaze | null, key: string, tier: Tier): CurationVerdict {
   if (verified === null) {
-    return { seed, tier, verified: null, rejection: 'unsolvable' }
+    return { key, tier, verified: null, rejection: 'unsolvable' }
   }
   let rejection: Rejection | null = null
   if (minOpeningUnits(verified.maze) < MIN_GAP_UNITS) {
@@ -97,7 +100,7 @@ export function judgeMaze(verified: VerifiedMaze | null, seed: string, tier: Tie
   } else if (!withinTierBand(tier, verified.pars)) {
     rejection = 'par-outside-band'
   }
-  return { seed, tier, verified, rejection }
+  return { key, tier, verified, rejection }
 }
 
 /** Generate, solve and judge a seed. */
@@ -124,13 +127,12 @@ const counts: Record<Tier, number> = {
       if (verdict.tier !== tier || verdict.rejection !== null || verdict.verified === null) {
         continue
       }
-      const { generatorVersion, pars } = verdict.verified
+      const { contentVersion, pars } = verdict.verified
       counts[tier] += 1
       list.push({
         tier,
         number: counts[tier],
-        seed: verdict.seed,
-        generatorVersion,
+        contentVersion,
         pars,
         timerMs: timerFor(tier, pars),
       })

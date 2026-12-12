@@ -1,0 +1,32 @@
+# Maze 8 · Dense · transcribed from seed "packed-lunch" (generator v4)
+
+maze 8
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 97, span 21
+gate rim        at 239, span 21
+gate rim        at 278, span 22
+gate moat-outer at 147, span 27
+gate moat-outer at 55, span 28
+gate moat-outer at 220, span 25
+gate moat-outer at 253, span 29
+paddle outer    at 126
+trap at 166, span 19
+trap at 128, span 22
+trap at 243, span 27
+
+# --- Inner Ring ---
+gate moat-inner at 220, span 21
+gate moat-inner at 147, span 22
+gate moat-inner at 55, span 22
+gate home       at 354, span 36
+gate home       at 271, span 33
+paddle inner    at 42
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+cove at 326
+pocket at 0

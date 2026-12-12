@@ -56,8 +56,8 @@ describe('the Maze preview', () => {
       const svg = mazePreviewSvg(played.maze)
       const coves = played.maze.pockets.filter((pocket) => isCove(played.maze, pocket))
       const pocket = played.maze.pockets.filter((pocket) => !isCove(played.maze, pocket))
-      expect(coves.length, `${played.curated.tier} ${played.curated.seed}: its Coves`).toBeGreaterThan(0)
-      expect(pocket, `${played.curated.tier} ${played.curated.seed}: the Pocket is no Cove`).toHaveLength(1)
+      expect(coves.length, `${played.curated.tier} ${played.curated.number}: its Coves`).toBeGreaterThan(0)
+      expect(pocket, `${played.curated.tier} ${played.curated.number}: the Pocket is no Cove`).toHaveLength(1)
       const cells = coves.flatMap((cove) => coveCheckerboard(played.maze.centre, cove))
       expect(countOf(svg, '<polygon class="cove-check"')).toBe(cells.length)
       for (const cell of cells) {
@@ -88,10 +88,10 @@ describe('the Maze preview', () => {
       const traps = played.maze.outer.traps.length + played.maze.inner.traps.length
       const drawn = countOf(mazePreviewSvg(played.maze), '<path class="trap"')
       if (played.curated.tier === 'warm-up') {
-        expect(drawn, `${played.curated.tier} ${played.curated.seed}`).toBe(0)
+        expect(drawn, `${played.curated.tier} ${played.curated.number}`).toBe(0)
       } else {
-        expect(drawn, `${played.curated.tier} ${played.curated.seed}`).toBe(traps)
-        expect(traps, `${played.curated.tier} ${played.curated.seed} has Traps to draw`).toBeGreaterThan(0)
+        expect(drawn, `${played.curated.tier} ${played.curated.number}`).toBe(traps)
+        expect(traps, `${played.curated.tier} ${played.curated.number} has Traps to draw`).toBeGreaterThan(0)
       }
     }
   })
@@ -117,9 +117,9 @@ describe('the Maze preview', () => {
     for (const played of mazes) {
       const badge = countOf(mazePreviewSvg(played.maze), 'class="timer-badge"')
       if (played.curated.tier === 'against-the-clock') {
-        expect(badge, `${played.curated.tier} ${played.curated.seed}`).toBe(1)
+        expect(badge, `${played.curated.tier} ${played.curated.number}`).toBe(1)
       } else {
-        expect(badge, `${played.curated.tier} ${played.curated.seed}`).toBe(0)
+        expect(badge, `${played.curated.tier} ${played.curated.number}`).toBe(0)
       }
     }
   })

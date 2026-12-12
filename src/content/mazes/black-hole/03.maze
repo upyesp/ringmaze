@@ -1,0 +1,30 @@
+# Maze 3 · Black Hole · transcribed from seed "magnetar" (generator v4)
+
+maze 3
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 121, span 21
+gate rim        at 80, span 22
+gate rim        at 248, span 23
+gate rim        at 293, span 22
+gate moat-outer at 116, span 27
+gate moat-outer at 257, span 26
+gate moat-outer at 294, span 28
+gate moat-outer at 173, span 28
+paddle outer    at 323
+trap at 140, span 23
+trap at 221, span 21
+trap at 262, span 21
+
+# --- Inner Ring ---
+gate moat-inner at 116, span 22
+gate home       at 244, span 30
+paddle inner    at 303
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

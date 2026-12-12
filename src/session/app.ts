@@ -162,7 +162,7 @@ export class RingMazeApp {
       tierUnlock: tierUnlock === null ? null : { cleared: tierUnlock.cleared, next: tierUnlock.next },
       boundaryCount: tierUnlock?.boundaryCount,
       progress: this.#progress,
-      mazeKey: mazeStorageKey(played.curated.tier, played.curated.seed),
+      mazeKey: mazeStorageKey(played.curated.tier, played.curated.number),
     })
     this.#openIndex = index
     this.#openCoachFor(played)

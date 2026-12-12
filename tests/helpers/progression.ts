@@ -6,7 +6,7 @@ import type { PlayedLike } from './routes'
  * A synthetic progression (10 Warm-Up, then 2 Traps) for the rules that
  * must hold across a Tier boundary regardless of how many Mazes are
  * loaded. Maze models repeat — the rules read only curated keys — but the
- * Seeds are distinct so each Maze keys its own bests.
+ * keys are distinct (Tier plus number) so each Maze keeps its own bests.
  */
 export const progressionFixture = (): PlayedLike[] => {
   const base = playedMazes()[0]!
@@ -17,7 +17,7 @@ export const progressionFixture = (): PlayedLike[] => {
   ]
   return entries.flatMap(({ tier, count, source }) =>
     Array.from({ length: count }, (_, n) => ({
-      curated: { ...source.curated, tier, number: n + 1, seed: `${tier}-synthetic-${n}` },
+      curated: { ...source.curated, tier, number: n + 1 },
       maze: source.maze,
       // The progression rules read only curated keys; the Maze's own
       // checked-in Route rides along unused.

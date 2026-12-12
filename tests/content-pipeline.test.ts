@@ -31,9 +31,12 @@ const SEEDS = [
 
 /**
  * Solving simulates physics for real — seconds of it per seed — so the
- * solve-bound tests below allow for it.
+ * solve-bound tests below allow for it. The sampled-seed sweep solves
+ * twelve Mazes: 26 s on an M-series laptop, 74.9 s on the two-core CI
+ * runner (run 49041902897), so the budget is for the runner, not for
+ * slower code.
  */
-const SOLVING_MS = 60_000
+const SOLVING_MS = 180_000
 
 /** Seeds whose solves are quick enough for the unit suite, one or two per Tier. */
 const SAMPLES: Record<Tier, readonly string[]> = {

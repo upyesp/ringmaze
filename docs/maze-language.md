@@ -40,7 +40,9 @@ pocket at 0
 
 The lines starting with `#` are comments — section headings for a human
 reader. The loader ignores them, so a file may order its lines freely
-and add its own notes; everything else is one placement per line.
+and add its own notes; everything else is one placement per line. That
+block is the shipped file, character for character, and a test keeps it
+that way: if the Maze changes, this page changes with it.
 
 The other Tiers add lines, nothing more:
 

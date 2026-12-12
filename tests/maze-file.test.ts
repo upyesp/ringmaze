@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   MAZE_FILE_VERSION,
@@ -27,6 +28,10 @@ import { TIERS } from '../src/content/tiers'
  *    rewrites nothing and no placement can hide from the round trip.
  * 2. The parser is strict but friendly: every rejection names the line,
  *    quotes what was there, and says what would be right.
+ *
+ * The language's specification quotes one whole file as its example, so
+ * a third law keeps the documentation true: the quoted block is the
+ * shipped file, character for character.
  */
 
 /** Every shipped file's raw text, exactly as the game bundles it. */
@@ -225,6 +230,13 @@ describe('the loader is strict but friendly', () => {
     expect(errorOf(valid().replace('tier warm-up', 'tier warm-up\ngravity centre')).message).toContain(
       'only the Black Hole Tier pulls toward the centre',
     )
+  })
+
+  it('quotes one shipped file in the language specification', () => {
+    const spec = readFileSync('docs/maze-language.md', 'utf8')
+    const block = spec.match(/## An example[\s\S]*?```\n([\s\S]*?)```/)
+    expect(block, 'the spec has an example block').not.toBeNull()
+    expect(block![1]!).toBe(textOf('warm-up', 1))
   })
 
   it('rejects a Tier it does not know, suggesting the near miss', () => {

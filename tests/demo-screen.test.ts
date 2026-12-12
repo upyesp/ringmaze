@@ -85,7 +85,7 @@ describe('the demo markup', () => {
     expect(countOf(svg, '<g class="demo-ring demo-ring-inner">')).toBe(1)
     // The same Maze, the same walls: the demo draws exactly what the
     // card preview draws, groups and all.
-    expect(countOf(svg, '<path class="wall"')).toBe(countOf(mazePreviewSvg(maze), '<path class="wall"'))
+    expect(countOf(svg, '<path class="wall wall-')).toBe(countOf(mazePreviewSvg(maze), '<path class="wall wall-'))
     expect(countOf(svg, '<line class="paddle"')).toBe(countOf(mazePreviewSvg(maze), '<line class="paddle"'))
     // One Ball, the Ball's real radius, drawn last so it rides the walls.
     expect(countOf(svg, '<circle class="demo-ball"')).toBe(1)

@@ -37,7 +37,11 @@ describe('the Maze preview', () => {
   it('renders the walls with their Gates as arc gaps, straight from the model', () => {
     for (const played of mazes) {
       const svg = mazePreviewSvg(played.maze)
-      expect(countOf(svg, '<path class="wall"')).toBe(openingCount(played.maze))
+      expect(countOf(svg, '<path class="wall wall-')).toBe(openingCount(played.maze))
+      // Each Ring's walls wear that Ring's class (ADR 0019), and both
+      // Rings contribute walls.
+      expect(countOf(svg, '<path class="wall wall-outer"')).toBeGreaterThan(0)
+      expect(countOf(svg, '<path class="wall wall-inner"')).toBeGreaterThan(0)
       expect(countOf(svg, '<line class="paddle"')).toBe(played.maze.outer.paddles.length + played.maze.inner.paddles.length)
     }
   })
@@ -62,7 +66,20 @@ describe('the Maze preview', () => {
         )
       }
       // Under the walls, whose strokes cover the checker's root and tip edges.
-      expect(svg.indexOf('<polygon class="cove-check"')).toBeLessThan(svg.indexOf('class="wall"'))
+      expect(svg.indexOf('<polygon class="cove-check"')).toBeLessThan(svg.indexOf('class="wall wall-outer"'))
+    }
+  })
+
+  it('fills each Ring\'s Channel with its own wall colour, under the floor\'s furniture (ADR 0019)', () => {
+    for (const played of mazes) {
+      const svg = mazePreviewSvg(played.maze)
+      // One annulus per Ring, in that Ring's colour class.
+      expect(countOf(svg, '<path class="channel-fill channel-outer"')).toBe(1)
+      expect(countOf(svg, '<path class="channel-fill channel-inner"')).toBe(1)
+      // Floor under its furniture: the fills precede the Cove checker,
+      // the Traps and the walls.
+      expect(svg.indexOf('class="channel-fill')).toBeLessThan(svg.indexOf('<polygon class="cove-check"'))
+      expect(svg.indexOf('class="channel-fill')).toBeLessThan(svg.indexOf('class="wall wall-outer"'))
     }
   })
 

@@ -3,10 +3,12 @@ import {
   jumpBand,
   jumpBands,
   jumpSurfaceRadius,
+  ringAtRadius,
   wallArcs,
   wallArcsMinusBands,
   type AngularSpan,
   type MazeModel,
+  type RingId,
   type RingModel,
 } from '../content/maze'
 import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
@@ -47,16 +49,43 @@ const arcPath = (cx: number, cy: number, radius: number, start: number, end: num
  * (`wallArcs`, ADR 0015; the same arcs the play scene draws and the
  * physics builds).
  */
-function wallPaths(maze: MazeModel, wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] }, bands: readonly AngularSpan[] = []): string[] {
+function wallPaths(maze: MazeModel, wall: { radius: number; gates: readonly { angle: number; halfAngle: number }[] }, cls: string, bands: readonly AngularSpan[] = []): string[] {
   const { x: cx, y: cy } = maze.centre
   if (wall.gates.length === 0 && bands.length === 0) {
-    return [`<circle class="wall" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(wall.radius)}"/>`]
+    return [`<circle class="${cls}" cx="${fix(cx)}" cy="${fix(cy)}" r="${fix(wall.radius)}"/>`]
   }
   const spans: readonly AngularSpan[] =
     bands.length === 0
       ? wallArcs(wall.gates).map(({ start, span }) => ({ start, end: start + span }))
       : wallArcsMinusBands(wall.gates, bands)
-  return spans.map(({ start, end }) => `<path class="wall" d="${arcPath(cx, cy, wall.radius, start, end)}"/>`)
+  return spans.map(({ start, end }) => `<path class="${cls}" d="${arcPath(cx, cy, wall.radius, start, end)}"/>`)
+}
+
+/** A full-circle subpath at a radius (two half arcs); two of these with
+ * `fill-rule="evenodd"` make an annulus: the Ring's Channel fill. */
+const circleSubpath = (cx: number, cy: number, radius: number): string =>
+  [
+    `M ${fix(cx + radius)} ${fix(cy)}`,
+    `A ${fix(radius)} ${fix(radius)} 0 1 1 ${fix(cx - radius)} ${fix(cy)}`,
+    `A ${fix(radius)} ${fix(radius)} 0 1 1 ${fix(cx + radius)} ${fix(cy)}`,
+    'Z',
+  ].join(' ')
+
+/**
+ * Both Rings' Channel fills (GLOSSARY: Channel; ADR 0019): each Ring's
+ * rolling space fills with that Ring's wall colour at half alpha, so the
+ * gap between its two Walls reads as that Ring's floor. Static — a full
+ * annulus has no angle to turn — so this sits outside the Rings' rotating
+ * groups, under everything that lives in the floor (the Cove checker,
+ * Traps, Pockets' lips). The Moat belongs to no Ring and stays unfilled,
+ * as do the Hub disc and everything beyond the Rim. Shared by the
+ * previews and the landing demo, exactly like the walls.
+ */
+export function mazeChannelMarkup(maze: MazeModel): string {
+  const { x: cx, y: cy } = maze.centre
+  const ring = (model: RingModel, cls: string): string =>
+    `<path class="channel-fill ${cls}" fill-rule="evenodd" d="${circleSubpath(cx, cy, model.outerWall.radius)} ${circleSubpath(cx, cy, model.innerWall.radius)}"/>`
+  return ring(maze.outer, 'channel-outer') + ring(maze.inner, 'channel-inner')
 }
 
 /** A Trap: a filled annular sector (it turns with its Ring; previews show angle zero). */
@@ -79,10 +108,10 @@ function trapPath(maze: MazeModel, trap: { angle: number; halfAngle: number; inn
   return `<path class="trap" d="${d}"/>`
 }
 
-function ringMarkup(maze: MazeModel, ring: RingModel): string {
+function ringMarkup(maze: MazeModel, ring: RingModel, ringId: RingId): string {
   const parts: string[] = []
-  parts.push(...wallPaths(maze, ring.outerWall, jumpBands(maze.jumps, ring.outerWall.radius)))
-  parts.push(...wallPaths(maze, ring.innerWall))
+  parts.push(...wallPaths(maze, ring.outerWall, `wall wall-${ringId}`, jumpBands(maze.jumps, ring.outerWall.radius)))
+  parts.push(...wallPaths(maze, ring.innerWall, `wall wall-${ringId}`))
   for (const paddle of ring.paddles) {
     const inner = point(maze.centre.x, maze.centre.y, paddle.innerRadius, paddle.angle)
     const outer = point(maze.centre.x, maze.centre.y, paddle.outerRadius, paddle.angle)
@@ -103,8 +132,8 @@ function ringMarkup(maze: MazeModel, ring: RingModel): string {
  * drawing rule for every vector surface (ADR 0015's spirit: the scene,
  * the previews and the demo draw the same arcs from the same model).
  */
-export function mazeRingMarkup(maze: MazeModel, ring: RingModel): string {
-  return ringMarkup(maze, ring)
+export function mazeRingMarkup(maze: MazeModel, ring: RingModel, ringId: RingId): string {
+  return ringMarkup(maze, ring, ringId)
 }
 
 /**
@@ -155,7 +184,11 @@ export function mazeJumpMarkup(maze: MazeModel): string {
       end: Math.max(jump.rampEnd, jump.chasmEnd),
     }
     for (const { start, end } of arcMinusBands(band.start, band.end - band.start, [chasm])) {
-      parts.push(`<path class="fixed-floor" d="${arcPath(cx, cy, jump.floorRadius, start, end)}"/>`)
+      // The fixed floor bridges its Ring's Channel, so it wears that
+      // Ring's colour (ADR 0019; a Jump always sits in a Channel — the
+      // fallback is belt-and-braces).
+      const floorRing = ringAtRadius(maze, jump.floorRadius) ?? 'outer'
+      parts.push(`<path class="fixed-floor floor-${floorRing}" d="${arcPath(cx, cy, jump.floorRadius, start, end)}"/>`)
     }
     parts.push(`<path class="chasm" d="${arcPath(cx, cy, jump.floorRadius, chasm.start, chasm.end)}"/>`)
     const points: string[] = []
@@ -254,13 +287,15 @@ export function mazePreviewSvg(maze: MazeModel): string {
   const parts: string[] = []
 
   // The Coves' checker goes under everything: the walls drawn next cover
-  // its root and tip edges, the lips after them its sides. A Black Hole
-  // Maze's backdrop goes under even that.
+  // its root and tip edges, the lips after them its sides. Under even the
+  // checker sit the Rings' Channel fills (ADR 0019) — floor under its
+  // furniture — and under those a Black Hole Maze's backdrop.
   parts.push(mazeBlackHoleBackdropMarkup(maze))
+  parts.push(mazeChannelMarkup(maze))
   parts.push(mazeCoveMarkup(maze))
 
-  parts.push(ringMarkup(maze, maze.outer))
-  parts.push(ringMarkup(maze, maze.inner))
+  parts.push(ringMarkup(maze, maze.outer, 'outer'))
+  parts.push(ringMarkup(maze, maze.inner, 'inner'))
 
   // Pockets, Home and the Spout: fixed, absolute-angle furniture.
   parts.push(mazeFixedMarkup(maze))

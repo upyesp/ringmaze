@@ -1256,8 +1256,8 @@ export class GameScene extends Phaser.Scene {
   /** The Ball, coloured by its state, drawn last so it sits on top — over
    * a soft halo: on a phone the Ball is 8–9 CSS px across, and the halo
    * is what the eye follows. A Ball a Trap swallowed or that is Lost is a
-   * ghost of itself, in the fail colour: still where it was left — the
-   * Enclosure keeps a Lost Ball in view past the rim (ADR 0014). */
+   * ghost of itself, in the fail colour: still where it was left, below
+   * the board, where the Enclosure holds it in view (ADR 0021). */
   #drawBall(snapshot: SessionSnapshot): void {
     const g = this.#mazeGraphics
     if (g === undefined) {

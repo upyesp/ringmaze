@@ -143,11 +143,11 @@ The fixed disc at the centre of the **Maze**, inside the **Inner Ring** at the f
 _Avoid_: centre, core, axle
 
 **Enclosure**:
-The fixed **Wall** beyond the **Rim** that catches the **Ball** when it slips out through an **Entry Gate**, so it never leaves the screen. A **Ball** it holds below the **Maze**'s centre is **Lost**.
+The fixed **Wall** beyond the **Rim** that catches the **Ball** when it slips out through an **Entry Gate**, so it never leaves the screen. A **Ball** it holds slides down the arc's inside and is **Lost** once it is below the **Maze**'s lowest part.
 _Avoid_: fence, outer wall, boundary
 
 **Lost**:
-Out of the **Maze** for good: past the **Outer Ring**'s rim and below the **Maze**'s centre, where gravity pulls the **Ball** away from the **Maze** and nothing brings it back into play — or settled below the centre inside the rim, on the moat bowl's bottom or the Rim's floor, where nothing collects it either (ADR 0017). A Lost **Ball** fails the **Attempt**, as a **Trap** does. In a **Black Hole** **Maze** the test is distance alone — a **Ball** beyond the **Rim** is **Lost**, wherever it sits.
+Out of the **Maze** for good: fallen out of it — the **Ball**'s centre below the **Maze**'s lowest part, the bottom of the **Rim**, where no **Wall**, **Gate**, **Paddle** or **Pocket** can reach it. Every resting place on the board stays in play however long the **Ball** lies there: a **Channel**'s bottom, the **Moat**'s bottom waiting for a return **Gate**, or the lip of the rim **Pocket**. A Lost **Ball** fails the **Attempt**, as a **Trap** does. In a **Black Hole** **Maze** the test is distance alone — a **Ball** beyond the **Rim** is **Lost**, wherever it sits.
 _Avoid_: dropped out, escaped, drained, stuck
 
 **Trap**:
@@ -163,7 +163,7 @@ A fixed inclined arc beside a **Chasm**, which flings a **Ball** that reaches it
 _Avoid_: jump ramp, spring, launcher
 
 **Chasm**:
-A **Hazard**: a gap in the floor of a **Channel**'s lower reach. A slow **Ball** falls through it and is **Lost**; a **Jump** clears it. Every **Chasm** ships with its **Ramp**, and a pair may sit off the **Route** as a pure hazard.
+A **Hazard**: a gap in the floor of a **Channel**'s lower reach. A slow **Ball** drops through it into the **Moat**, where it waits for a return **Gate**; a **Jump** clears it, and a **Ball** that rests on the gap slides in. Every **Chasm** ships with its **Ramp**, and a pair may sit off the **Route** as a pure hazard.
 _Avoid_: pit, hole, canyon, gap
 
 **Jump**:

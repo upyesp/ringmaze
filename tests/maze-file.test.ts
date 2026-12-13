@@ -245,3 +245,38 @@ describe('the loader is strict but friendly', () => {
     expect(error.message).toContain('did you mean "warm-up"')
   })
 })
+
+describe('custom Mazes in the language (ADR 0022)', () => {
+  /** A well-formed file with one extra line after the tier (the custom header form). */
+  const withHeader = (line: string): string => valid().replace('tier warm-up', `tier warm-up\n${line}`)
+
+  it('parses a custom line into the meta, and played files carry neither new line', () => {
+    expect(loadMazeFile(withHeader('custom 7k3f9a')).meta.customId).toBe('7k3f9a')
+    for (const { curated } of playedMazes()) {
+      const meta = loadMazeFile(textOf(curated.tier, curated.number)).meta
+      expect(meta.customId, `${curated.tier} ${curated.number}`).toBeUndefined()
+      expect(meta.name, `${curated.tier} ${curated.number}`).toBeUndefined()
+    }
+  })
+
+  it('carries the name line verbatim; a trailing comment is not part of the name', () => {
+    expect(loadMazeFile(withHeader('name My Crueller')).meta.name).toBe('My Crueller')
+    expect(loadMazeFile(withHeader('name My Crueller # second draft')).meta.name).toBe('My Crueller')
+    expect(loadMazeFile(valid()).meta.name).toBeUndefined()
+  })
+
+  it('validates the custom id: lowercase letters and digits, six to sixteen of them', () => {
+    expect(errorOf(withHeader('custom')).message).toContain('carries the Maze\'s id')
+    expect(errorOf(withHeader('custom 7K3F9A')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom 7k3f!a')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom abc')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader(`custom ${'a7'.repeat(9)}`)).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom 7k3f9a\ncustom 8j2e8b')).message).toContain('a second custom line')
+  })
+
+  it('rejects an empty, oversized or repeated name', () => {
+    expect(errorOf(withHeader('name')).message).toContain('carries the Maze\'s name')
+    expect(errorOf(withHeader(`name ${'x'.repeat(61)}`)).message).toContain('60 characters')
+    expect(errorOf(withHeader('name A\nname B')).message).toContain('a second name line')
+  })
+})

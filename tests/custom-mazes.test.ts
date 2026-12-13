@@ -408,8 +408,7 @@ describe('names that cannot round-trip (the T8 editor’s “#” rule, at the s
   })
 
   it('the store refuses such a rename and keeps the stored name', () => {
-    const adapter = new InMemoryProgressAdapter()
-    const progress = new ProgressStore(adapter)
+    const progress = new ProgressStore(new InMemoryProgressAdapter())
     progress.saveCustomMaze('abcd1234', {
       fileText: customFile(playedText('warm-up', 1), 'abcd1234', 'Custom 1'),
       route: { steps: [{ ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.3, role: 'align' }], rotation: 0.3 },
@@ -417,5 +416,119 @@ describe('names that cannot round-trip (the T8 editor’s “#” rule, at the s
     })
     expect(() => progress.renameCustomMaze('abcd1234', 'Sneaky #comment')).toThrow(/"#"/)
     expect(loadMazeFile(progress.customMaze('abcd1234')!.fileText).meta.name).toBe('Custom 1')
+  })
+})
+
+/**
+ * Storing an imported Custom Maze *unverified* (ADR 0022's first-open
+ * verification; ticket #46): a shared file is kept the moment it
+ * parses — before any verification — so a cancelled or failed
+ * verification leaves the received Maze stored, awaiting another
+ * first-open verification, and never half-broken. A stored entry
+ * becomes verified exactly when its verification's Route and Pars are
+ * saved over it; until then it cannot be played (gating play is the
+ * T10 ticket's rule, read here as `route: null`).
+ */
+describe('storing an imported Custom Maze unverified (ticket #46)', () => {
+  const store = () => new ProgressStore(new InMemoryProgressAdapter())
+
+  /** A plausible verified Route/Pars pair (the store save rule's shape). */
+  const route = {
+    steps: [
+      { ring: 'outer' as const, wall: 'entry' as const, gateIndex: 1, rotation: 1.4, role: 'align' as const },
+      { ring: 'inner' as const, wall: 'home' as const, gateIndex: 0, rotation: -3.3, role: 'carry' as const },
+    ],
+    rotation: 4.7,
+  }
+  const pars = { rotationPar: 5.405, solveTimeParMs: 5750 }
+
+  it('stores an imported file without Route or Pars, and reads back unverified', () => {
+    const progress = store()
+    const text = customFile(playedText('warm-up', 1), 'abcd1234', 'Shared With Me')
+    const storedId = progress.importCustomMaze(text)
+    expect(storedId).toBe('abcd1234')
+    expect(progress.customIds()).toEqual(['abcd1234'])
+    const entry = progress.customMaze('abcd1234')
+    expect(entry!.fileText).toBe(text)
+    expect(entry!.route).toBeNull()
+    expect(entry!.pars).toBeNull()
+  })
+
+  it('an unverified import persists: a reload keeps the entry, still unverified (story 36)', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const progress = new ProgressStore(adapter)
+    progress.importCustomMaze(customFile(playedText('warm-up', 1), 'abcd1234', 'Shared With Me'))
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.customIds()).toEqual(['abcd1234'])
+    const entry = reloaded.customMaze('abcd1234')
+    expect(entry!.route).toBeNull()
+    expect(entry!.pars).toBeNull()
+  })
+
+  it('the first-open verification saves Route and Pars over the unverified entry', () => {
+    const progress = store()
+    const text = customFile(playedText('warm-up', 1), 'abcd1234', 'Shared With Me')
+    progress.importCustomMaze(text)
+    progress.saveCustomMaze('abcd1234', { fileText: text, route, pars })
+    const entry = progress.customMaze('abcd1234')
+    expect(entry!.route).toEqual(route)
+    expect(entry!.pars).toEqual(pars)
+  })
+
+  it('re-importing over an id (Replace) un-verifies the entry and keeps its id-keyed results', () => {
+    const progress = store()
+    const first = customFile(playedText('warm-up', 1), 'abcd1234', 'Custom 1')
+    progress.saveCustomMaze('abcd1234', { fileText: first, route, pars })
+    progress.recordSolve('abcd1234', 2, 5000)
+
+    // The same identity arrives again — friends re-share among friends
+    // (story 43). The stored file is replaced wholesale; the results are
+    // keyed by the id (ADR 0022), so they follow the id.
+    const arriving = customFile(playedText('warm-up', 2), 'abcd1234', 'Custom 1 Again')
+    progress.importCustomMaze(arriving)
+    const entry = progress.customMaze('abcd1234')
+    expect(entry!.fileText).toBe(arriving)
+    expect(entry!.route).toBeNull()
+    expect(entry!.pars).toBeNull()
+    expect(progress.bestStars('abcd1234')).toBe(2)
+  })
+
+  it('refuses to import a played Maze\'s file: no custom line, not player-authored', () => {
+    const progress = store()
+    expect(() => progress.importCustomMaze(playedText('warm-up', 1))).toThrow(/custom/)
+    expect(progress.customIds()).toEqual([])
+  })
+
+  it('refuses to import a nameless custom file: every stored Custom carries its Maze name', () => {
+    const progress = store()
+    const file = loadMazeFile(playedText('warm-up', 1))
+    const nameless = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'abcd1234' } })
+    expect(() => progress.importCustomMaze(nameless)).toThrow(/name/)
+    expect(progress.customIds()).toEqual([])
+  })
+
+  it('lists stored names in stored order, unverified Customs included (the default-name rule reads them)', () => {
+    const progress = store()
+    progress.importCustomMaze(customFile(playedText('warm-up', 1), 'abcd1234', 'Imported One'))
+    progress.saveCustomMaze('eeee5555', {
+      fileText: customFile(playedText('warm-up', 2), 'eeee5555', 'Custom 2'),
+      route,
+      pars,
+    })
+    expect(progress.customNames()).toEqual(['Imported One', 'Custom 2'])
+  })
+
+  it('a stored entry with a Route but no Pars is dropped at read, not half-read', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const text = customFile(playedText('warm-up', 1), 'abcd1234', 'Custom 1')
+    const progress = new ProgressStore(adapter)
+    progress.saveCustomMaze('abcd1234', { fileText: text, route, pars })
+    // Corrupt one half of the verified pair, the way a truncated write
+    // would: the entry is not read as verified-with-missing-data.
+    const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY)!) as Record<string, unknown>
+    delete (payload.customs as Record<string, unknown>)['abcd1234'].pars
+    adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.customMaze('abcd1234')).toBeNull()
   })
 })

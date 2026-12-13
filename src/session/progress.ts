@@ -1,4 +1,6 @@
 import { loadMazeFile } from '../content/maze-file'
+import type { Pars } from '../content/pars'
+import type { Route } from '../content/solver'
 import type { Tier } from '../content/tiers'
 import {
   cloneCustomText,
@@ -166,7 +168,7 @@ const isPlausibleRouteStep = (value: unknown): boolean =>
  * right shape and a finite rotation. Whether it solves its Maze is the
  * verifier's assurance at save time — never re-checked at boot (no
  * solver run at launch, spec #41 story 32). */
-const isPlausibleRoute = (value: unknown): value is StoredCustomMaze['route'] =>
+const isPlausibleRoute = (value: unknown): value is Route =>
   isRecord(value) &&
   Array.isArray(value.steps) &&
   value.steps.length > 0 &&
@@ -176,7 +178,7 @@ const isPlausibleRoute = (value: unknown): value is StoredCustomMaze['route'] =>
 
 /** Pars are positive finite numbers (a Maze that beats nothing is not a
  * pars figure). */
-const isPlausiblePars = (value: unknown): value is StoredCustomMaze['pars'] =>
+const isPlausiblePars = (value: unknown): value is Pars =>
   isRecord(value) &&
   typeof value.rotationPar === 'number' &&
   Number.isFinite(value.rotationPar) &&
@@ -189,15 +191,20 @@ const isPlausiblePars = (value: unknown): value is StoredCustomMaze['pars'] =>
  * One stored Custom Maze entry, read defensively: the file text must be
  * a Maze file that parses, must carry its own `custom` line matching
  * the key it is stored under, and must carry its Maze name (the store's
- * save rule). An entry that fails any of these is dropped — one bad
- * Custom must not poison the collection, and the next write persists
- * the collection without it.
+ * save rule). An entry is either *verified* — a plausible Route and
+ * Pars, the pair, never one half — or *unverified* — neither, an import
+ * awaiting its first-open verification (ticket #46). An entry that
+ * fails any of these is dropped — one bad Custom must not poison the
+ * collection, and the next write persists the collection without it.
  */
 function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null {
   if (!isRecord(value) || typeof value.fileText !== 'string' || value.fileText === '') {
     return null
   }
-  if (!isPlausibleRoute(value.route) || !isPlausiblePars(value.pars)) {
+  const verifiedRoute = isPlausibleRoute(value.route)
+  const verifiedPars = isPlausiblePars(value.pars)
+  const unverified = value.route == null && value.pars == null
+  if (verifiedRoute !== verifiedPars || (!verifiedRoute && !unverified)) {
     return null
   }
   try {
@@ -209,7 +216,11 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
     // A file that no longer parses is not a Maze; drop the entry.
     return null
   }
-  return { fileText: value.fileText, route: value.route, pars: value.pars }
+  return {
+    fileText: value.fileText,
+    route: verifiedRoute ? value.route : null,
+    pars: verifiedPars ? value.pars : null,
+  }
 }
 
 /**
@@ -432,6 +443,33 @@ export class ProgressStore {
   }
 
   /**
+   * Store an *imported* Custom Maze before its verification (ADR 0022's
+   * first-open verification; ticket #46): the file is kept the moment
+   * it parses — under its own `custom` id, with no Route or Pars — so a
+   * cancelled, budget-failed or refused verification leaves the
+   * received Maze stored, awaiting another first-open verification,
+   * and never half-broken. Re-importing an id replaces the stored file
+   * wholesale (the import flow's Replace) while the results keyed by
+   * the id stay. The text must parse as a custom file carrying its
+   * Maze name — MazeFileError for a grammar mistake, a plain Error
+   * otherwise; the import flow names a nameless file before calling.
+   * Returns the custom id the file was stored under.
+   */
+  importCustomMaze(fileText: string): string {
+    const file = loadMazeFile(fileText)
+    if (file.meta.customId === undefined) {
+      throw new Error('an import is a Custom Maze file — it carries its `custom` line')
+    }
+    if (file.meta.name === undefined) {
+      throw new Error('a stored Custom Maze carries its Maze name — name it first ("Custom 1", …)')
+    }
+    const customId = file.meta.customId
+    this.#customs.set(customId, { fileText, route: null, pars: null })
+    this.#persist()
+    return customId
+  }
+
+  /**
    * Mint a fresh draft from a Template's file text (spec stories 2–5):
    * a new grammar-valid id unique among the stored Customs, the next
    * default name ("Custom 1", … — never the Template's), and the
@@ -442,13 +480,14 @@ export class ProgressStore {
    */
   createCustomDraft(templateText: string): CustomMazeDraft {
     const customId = mintCustomId(new Set(this.#customs.keys()))
-    const name = nextDefaultCustomName(this.#storedCustomNames())
+    const name = nextDefaultCustomName(this.customNames())
     return { customId, name, fileText: cloneCustomText(templateText, customId, name) }
   }
 
   /** The stored Customs' Maze names (each entry is name-checked at
-   * save and at read). */
-  #storedCustomNames(): string[] {
+   * save and at read), in stored order — the input the default-name
+   * rule ("Custom 1", …) counts against, unverified Customs included. */
+  customNames(): string[] {
     return [...this.#customs.values()].map((entry) => loadMazeFile(entry.fileText).meta.name!)
   }
 

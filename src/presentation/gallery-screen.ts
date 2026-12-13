@@ -2,6 +2,8 @@ import type { RingMazeApp } from '../session/app'
 import { mazeLabel, type CustomCard, type CustomSection, type DeleteConfirmation, type GalleryCard } from '../session/gallery'
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
+import { mountImportDialog, type ImportDialog } from './import-dialog'
+import type { CopyOutcome } from './clipboard'
 
 /**
  * The gallery: the app's home screen (spec: "Presentation — Gallery").
@@ -18,14 +20,18 @@ import { mazePreviewSvg } from './maze-preview'
  * a theme change (ticket #13).
  *
  * The Custom section (ADR 0022, ticket #47) renders below them: the New
- * Custom Maze card, and one always-unlocked workbench card per stored
- * Custom Maze — Play / Edit / Share / Delete as real buttons whose
- * clicks route through the app (which owns every rule and refuses an
- * action whose wiring has not landed; the DOM decides nothing). Delete
- * asks first (spec story 35): the card action's confirm data — the id
- * and the Maze name, minted by the view-model — fills a dialog, and no
- * deletion happens until its Delete button routes the decision through
- * the app.
+ * Custom Maze card, the Import entry, and one always-unlocked workbench
+ * card per stored Custom Maze — Play / Edit / Share / Delete as real
+ * buttons whose clicks route through the app (which owns every rule and
+ * refuses an action whose wiring has not landed; the DOM decides
+ * nothing). Delete asks first (spec story 35): the card action's confirm
+ * data — the id and the Maze name, minted by the view-model — fills a
+ * dialog, and no deletion happens until its Delete button routes the
+ * decision through the app. Share (spec story 37, ticket #48) copies the
+ * stored Maze file text through the app's shareCustomText and the
+ * injected clipboard port, and announces how the write went; Import
+ * (spec story 38, ticket #48) opens the import dialog this screen
+ * mounts — the flow behind it is the app's, which the dialog renders.
  */
 
 /** The three Stars' card text: filled for earned, hollow for the rest. */
@@ -35,9 +41,12 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
-/** What the gallery needs beyond the app: the settings sheet to open. */
+/** What the gallery needs beyond the app: the settings sheet to open,
+ * and where Share's copy writes (the real clipboard at composition; a
+ * fake in tests). */
 export interface GalleryDeps {
   readonly settings: SettingsScreen
+  readonly copyText: (text: string) => Promise<CopyOutcome>
 }
 
 function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
@@ -97,7 +106,7 @@ function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButt
  * accent (ADR 0022: a clone keeps its Template's rules — its colour
  * says which).
  */
-function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmation: (confirm: DeleteConfirmation) => void): HTMLElement {
+function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void): HTMLElement {
   const element = document.createElement('div')
   element.className = 'custom-card'
   element.dataset.customId = card.customId
@@ -150,7 +159,7 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
       } else if (action.kind === 'edit') {
         app.editCustom(card.customId)
       } else {
-        app.shareCustom(card.customId)
+        share(card)
       }
     })
     actions.appendChild(button)
@@ -163,7 +172,7 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
  * and one card per stored Custom. The section always renders — like the
  * Tier sections — so authoring's entry point is always on the screen.
  */
-function buildCustomSection(app: RingMazeApp, section: CustomSection, showDeleteConfirmation: (confirm: DeleteConfirmation) => void): HTMLElement {
+function buildCustomSection(app: RingMazeApp, section: CustomSection, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void, openImport: () => void): HTMLElement {
   const sectionEl = document.createElement('section')
   sectionEl.className = 'custom-section'
   sectionEl.dataset.section = 'custom'
@@ -188,9 +197,24 @@ function buildCustomSection(app: RingMazeApp, section: CustomSection, showDelete
   const newItem = document.createElement('li')
   newItem.appendChild(newCard)
   cards.appendChild(newItem)
+  // The Import entry (spec story 38, ticket #48): the one paste path,
+  // identical on iOS and Android (ADR 0022 — no file handlers). Its
+  // click opens the dialog the gallery mounted; the flow behind it is
+  // the app's.
+  const importEntry = document.createElement('button')
+  importEntry.type = 'button'
+  importEntry.className = 'import-custom-card'
+  importEntry.dataset.customImportOpen = ''
+  importEntry.setAttribute('aria-haspopup', 'dialog')
+  importEntry.setAttribute('aria-label', section.importEntry.label)
+  importEntry.textContent = section.importEntry.label
+  importEntry.addEventListener('click', openImport)
+  const importItem = document.createElement('li')
+  importItem.appendChild(importEntry)
+  cards.appendChild(importItem)
   for (const card of section.cards) {
     const item = document.createElement('li')
-    item.appendChild(buildCustomCard(app, card, showDeleteConfirmation))
+    item.appendChild(buildCustomCard(app, card, showDeleteConfirmation, share))
     cards.appendChild(item)
   }
   sectionEl.appendChild(cards)
@@ -286,6 +310,31 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     deleteDialog.showModal()
   }
 
+  // Share (spec story 37, ticket #48): the text comes from the app —
+  // the raw stored Maze file text — and the write goes to the injected
+  // clipboard port (the real browser clipboard at composition). The
+  // outcome is announced in a live region: a silent failure would
+  // leave the player believing a share travelled when it did not.
+  const shareStatus = document.createElement('p')
+  shareStatus.className = 'custom-share-status'
+  shareStatus.dataset.shareStatus = ''
+  shareStatus.setAttribute('role', 'status')
+  root.appendChild(shareStatus)
+  const share = (card: CustomCard): void => {
+    const text = app.shareCustomText(card.customId)
+    void deps.copyText(text).then((outcome) => {
+      shareStatus.textContent =
+        outcome === 'copied'
+          ? `Copied "${card.name}" to the clipboard.`
+          : `Copying "${card.name}" failed — try again.`
+    })
+  }
+
+  // Import (spec story 38, ticket #48): the dialog this screen mounts;
+  // its states come from the app's import flow, which it renders and
+  // drives (mountImportDialog wires the flow's onChange).
+  const importDialog: ImportDialog = mountImportDialog(root, app)
+
   const refresh = (): void => {
     const lifetime = app.lifetime()
     total.textContent = `★ ${lifetime.earned} / ${lifetime.total}`
@@ -299,7 +348,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     list.replaceChildren(
       ...app.sections().map((section) => {
         if (section.kind === 'custom') {
-          return buildCustomSection(app, section, showDeleteConfirmation)
+          return buildCustomSection(app, section, showDeleteConfirmation, share, () => importDialog.open())
         }
         const sectionEl = document.createElement('section')
         sectionEl.className = 'tier-section'

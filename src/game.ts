@@ -6,6 +6,7 @@ import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
 import { createBrowserVerifyExecutor } from './presentation/browser-verify-executor'
+import { copyText } from './presentation/clipboard'
 import { createBrowserThemeDom } from './presentation/browser-theme'
 import { createWebAudioBackend } from './presentation/browser-audio'
 import { ThemeController } from './presentation/theme'
@@ -79,7 +80,7 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     },
     resetProgress: () => app.resetProgress(),
   })
-  const gallery = mountGallery(galleryRoot, app, { settings })
+  const gallery = mountGallery(galleryRoot, app, { settings, copyText: (text) => copyText(text) })
   const coach = mountCoach(coachRoot, app)
   const sync = (): void => {
     const atGallery = app.phase === 'gallery'

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
-import { serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { verifyMazeBounded } from '../src/content/verify'
+import type { SolveAttempt } from '../src/content/solver'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import { TIERS } from '../src/content/tiers'
 import type { VerificationOutcome } from '../src/content/verify'
@@ -302,8 +304,61 @@ describe('the app’s Custom Maze surface', () => {
   it('refuses the Custom actions whose handlers later tickets wire — loudly, through the app', () => {
     const { fresh } = customApp()
     expect(() => fresh.editCustom('abc12345')).toThrow(/#48/)
-    expect(() => fresh.shareCustom('abc12345')).toThrow(/#50/)
     expect(() => fresh.newCustomMaze()).toThrow(/#48/)
+  })
+
+  it('shareCustomText hands over the stored file text — what Copy writes (spec story 37)', () => {
+    const { fresh, progress } = customApp()
+    const stored = progress.customMaze('abc12345')
+    expect(stored).not.toBeNull()
+    // Exactly the raw Maze file text as stored: the same human-readable
+    // format the played set ships, `custom` line and name included.
+    expect(fresh.shareCustomText('abc12345')).toBe(stored!.fileText)
+    expect(fresh.shareCustomText('abc12345')).toContain('custom abc12345')
+  })
+
+  it('refuses to share a Custom Maze it does not have', () => {
+    const { fresh } = customApp()
+    expect(() => fresh.shareCustomText('nope0000')).toThrow(/no Custom Maze/)
+  })
+
+  it('announces an import\u2019s store changes — at the storing and the verdict, not every solver tick (ticket #48)', async () => {
+    // A scripted executor that emits solver ticks, so the pin can tell
+    // the transitions apart from the noise between them.
+    const settlers: ((outcome: VerificationOutcome) => void)[] = []
+    const capture: { progress: ((attempt: SolveAttempt) => void) | null } = { progress: null }
+    const executor: VerifyExecutor = {
+      run: (request: VerifyRequest): VerifyHandle => {
+        capture.progress = request.onProgress ?? null
+        return {
+          outcome: new Promise<VerificationOutcome>((resolve) => settlers.push(resolve)),
+          abandon: (): void => undefined,
+        }
+      },
+    }
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter), { verifyExecutor: executor })
+    let changes = 0
+    fresh.onChange = () => {
+      changes += 1
+    }
+
+    const text = cloneCustomText(serializeMazeFile(mazeFileFor(mazes[0]!.curated)), 'abcd1234', 'From A Friend')
+    fresh.importFlow.present(text)
+    // The storing announced: the unverified Maze is on its card now.
+    expect(changes).toBe(1)
+
+    // Solver ticks between the transitions are not announcements.
+    capture.progress?.({ plan: {}, postRotation: 0, rotation: null, failure: 'drop' } as unknown as SolveAttempt)
+    capture.progress?.({ plan: {}, postRotation: 0, rotation: null, failure: 'transfer' } as unknown as SolveAttempt)
+    expect(changes).toBe(1)
+
+    const outcome = verifyMazeBounded(loadMazeFile(text).maze, 'abcd1234', 'warm-up')
+    if (outcome.end !== 'verified') throw new Error('fixture file did not verify')
+    settlers.shift()!(outcome)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // The verdict announced: Route and Pars saved, the card is playable.
+    expect(changes).toBe(2)
   })
 })
 

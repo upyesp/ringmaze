@@ -230,6 +230,11 @@ describe('the Custom section', () => {
     expect(after.cards[0]).toMatchObject({ bestStars: 2, bestSolveTimeMs: 4321 })
   })
 
+  it('offers the Import entry beside the New card (spec story 38) — the label the screen renders', () => {
+    const custom = customOf(gallerySections(store(), mazes).at(-1))
+    expect(custom.importEntry.label).toBe('Import Custom Maze')
+  })
+
   it("carries the Maze model each card's Preview renders from", () => {
     const progress = store()
     saveCustom(progress, 'abc12345', 'Spiral', mazes[0]!)

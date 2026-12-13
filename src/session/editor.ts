@@ -119,6 +119,9 @@ const isPartOf = <T>(entries: readonly T[], ref: T): boolean => entries.includes
  * or when the identity breaks the language.
  */
 export function beginEditorDraft(templateText: string, identity: DraftIdentity): EditorDraft {
+  if (identity.name !== undefined && identity.name.includes('#')) {
+    throw new MazeFileError(0, `a Maze name cannot contain "#" — everything from a hash is a comment, so "${identity.name}" could never survive a save-and-open round trip`)
+  }
   const template = loadMazeFile(templateText)
   const meta: MazeFileMeta = {
     tier: template.meta.tier,

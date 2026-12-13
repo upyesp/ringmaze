@@ -629,3 +629,75 @@ describe('Ramp and Chasm as one unit', () => {
     }
   })
 })
+
+describe('the draft lifecycle', () => {
+  it('an edit away reads dirty and an edit back reads clean again', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const gate = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const moved = moveGate(draft, gate, rad(150))
+    expect(moved.ok).toBe(true)
+    if (!moved.ok) throw new Error('move refused')
+    expect(moved.draft.dirty).toBe(true)
+    const back = moveGate(moved.draft, moved.draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 150)!, rad(120))
+    expect(back.ok).toBe(true)
+    if (!back.ok) throw new Error('move refused')
+    expect(back.draft.dirty).toBe(false)
+    expect(textOf(back.draft)).toBe(textOf(draft))
+  })
+
+  it('a refusal leaves the draft exactly as it was', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const before = textOf(draft)
+    const entry = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 0)!
+    const moved = moveGate(draft, entry, rad(90))
+    expect(moved.ok).toBe(false)
+    expect(textOf(draft)).toBe(before)
+    expect(draft.dirty).toBe(false)
+  })
+
+  it('the file always carries its Tier’s flags, whatever the parts do', () => {
+    const timerDraft = beginEditorDraft(withTier('against-the-clock', ['timer on']), { customId: '7k3f9a' })
+    const gate = timerDraft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const moved = moveGate(timerDraft, gate, rad(150))
+    expect(moved.ok).toBe(true)
+    if (!moved.ok) throw new Error('move refused')
+    expect(textOf(moved.draft)).toContain('timer on')
+    const plainDraft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    expect(textOf(plainDraft)).not.toContain('timer')
+    expect(textOf(plainDraft)).not.toContain('gravity')
+  })
+})
+
+describe('the identity the model carries', () => {
+  it('refuses a name a file cannot carry back — “#” starts a comment', () => {
+    expect(() => beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Cove #1' })).toThrow(/#/)
+  })
+})
+
+describe('no dirty state is ever storable', () => {
+  it('a barrage of invalid mutations all refuse, and the draft still round-trips byte for byte', () => {
+    const ramps = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const before = textOf(ramps)
+    const entry = ramps.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 0)!
+    const rim = ramps.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const host = ramps.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 200)!
+    const attempts = [
+      moveGate(ramps, entry, rad(90)),
+      moveGate(ramps, rim, rad(0)),
+      removeGate(ramps, entry),
+      removeGate(ramps, host),
+      addGate(ramps, 'moat-inner', rad(40), 20),
+      addGate(ramps, 'rim', rad(0), 20),
+      addGate(ramps, 'rim', rad(45), 91),
+      movePocket(ramps, rad(90)),
+      addTrap(ramps, rad(45), 0),
+      addJump(ramps, rad(30), rad(30.2)),
+      addJump(ramps, rad(30), rad(32)),
+      addJump(ramps, rad(30), rad(100)),
+    ]
+    expect(attempts.filter((attempt) => attempt.ok)).toEqual([])
+    expect(textOf(ramps)).toBe(before)
+    expect(serializeMazeFile(loadMazeFile(before))).toBe(before)
+    expect(ramps.dirty).toBe(false)
+  })
+})

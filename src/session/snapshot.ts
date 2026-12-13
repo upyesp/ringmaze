@@ -20,8 +20,8 @@ export type BallRegion = 'spout' | 'outer' | 'moat' | 'inner' | 'home'
  * The Ball's state within the Attempt. `held` waits in the Spout;
  * `free` is in play; `home` has solved the Attempt; `trapped` was
  * swallowed by a Trap; `lost` is out of the Maze for good (GLOSSARY:
- * Lost) — past the rim below the Maze's centre, held in view by the
- * Enclosure until the Attempt restarts (ADR 0014).
+ * Lost) — below the Maze's lowest part, where the Enclosure holds it in
+ * view until the Attempt restarts (ADR 0021).
  */
 export type BallState = 'held' | 'free' | 'home' | 'trapped' | 'lost'
 

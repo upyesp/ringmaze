@@ -10,12 +10,11 @@ export type SessionEvent =
   | { readonly type: 'transferPassed' }
   | { readonly type: 'returnedToOuterRing' }
   | { readonly type: 'trapEntered' }
-  /** The Ball is Lost (GLOSSARY: Lost): its centre passed the rim below
-   * the Maze's centre (or, in a Black Hole Maze, past the rim plus a
-   * margin wherever it sits — ADR 0018), or it has come to rest out of
-   * play; it is out of the Maze for good and the Attempt fails — like
-   * `trapEntered`, it names the cause right before `attemptFailed`
-   * (ADR 0014). */
+  /** The Ball is Lost (GLOSSARY: Lost): it has fallen out of the Maze —
+   * its centre below the Maze's lowest part (or, in a Black Hole Maze,
+   * past the rim plus a margin wherever it sits — ADR 0018). It is out
+   * of the Maze for good and the Attempt fails — like `trapEntered`, it
+   * names the cause right before `attemptFailed` (ADR 0021). */
   | { readonly type: 'ballLost' }
   /** The Ball took a Ramp — it climbed the cliff and is airborne over a
    * Chasm (GLOSSARY: Jump; ADR 0017). Fires the Jump's sound cue; it

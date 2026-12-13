@@ -417,16 +417,19 @@ export function replayRoute(
   }
 
   /**
-   * Lost: the Ball met a Trap, is back in the Outer Ring, or has settled
-   * in the Moat to wait for the return Gate. A Ball clipping the
-   * Transfer Gate's edge, or at the top of a bounce, flickers into the
-   * Moat for a moment on its way in; only a quarter of a second at rest
-   * there counts, so a flicker never ends a wait early.
+   * The plan is dead: the Ball met a Trap, fell out of the Maze, is back
+   * in the Outer Ring, or has settled in the Moat to wait for a return
+   * Gate this Route does not turn. The Moat's rest is *in play* for the
+   * Session (ADR 0021) — it is this driver's own give-up, because the
+   * Route that follows assumes the Ball reached the Inner Ring. A Ball
+   * clipping the Transfer Gate's edge, or at the top of a bounce,
+   * flickers into the Moat for a moment on its way in; only a quarter of
+   * a second at rest there counts, so a flicker never ends a wait early.
    */
   let moatRestSamples = 0
   const lost = (): boolean => {
     const ball = snap().ball
-    // The Session's own Lost ruling (a Ball that settled out of play, a
+    // The Session's own Lost ruling (a Ball fallen out of the Maze, a
     // Black Hole escape past the rim's margin) fails the Attempt in the
     // stream: the route died with it.
     if (isTrapped() || ball.state === 'lost' || ball.region === 'outer') {

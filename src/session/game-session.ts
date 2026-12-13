@@ -113,17 +113,6 @@ export interface GameSessionOptions {
    */
   boundaryCount?: number
 }
-/** Below this speed (stage units per second) the Ball counts as at rest.
- * Exported: thresholds are part of the Session's stage-unit contract so
- * tests can pin the boundaries. The same pace the route driver uses for
- * its own moat-rest rule (simulate.ts's CALM_SPEED), stated here because
- * the rules live on opposite sides of the content seam. */
-export const REST_SPEED_UNITS_PER_S = 15
-/** How many consecutive ticks the Ball must sit at rest before it is
- * ruled to have settled out of play: a quarter of a second, the same
- * margin the route driver uses, so a flicker through a Gate never ends
- * an Attempt. */
-const REST_TICKS = 15
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
 /** Two physics substeps per tick keep fast turns from tunnelling walls. */
@@ -231,9 +220,6 @@ export class GameSession {
   /** Which Tier boundary this Maze is (0-based): the seen count a solve
    * records. Zero when the app passed no Tier Unlock. */
   readonly #boundaryCount: number
-  /** Consecutive ticks the Ball has sat at rest out of play (the
-   * out-of-play rest rule's debounce). */
-  #restTicks = 0
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -390,7 +376,6 @@ export class GameSession {
     this.#angles.outer = 0
     this.#flick.inner = 0
     this.#flick.outer = 0
-    this.#restTicks = 0
     this.#drag = null
     this.#downSample = null
     this.#accumulatorMs = 0
@@ -486,10 +471,11 @@ export class GameSession {
       this.#world.swallowBall()
       this.#ballState = 'trapped'
       this.#failAttempt({ type: 'trapEntered' })
-    } else if (outcome.beyondRim) {
-      // Out of the Maze for good (GLOSSARY: Lost). The Ball is left in
-      // the world: the Enclosure holds it in view, resting past the rim,
-      // for the fail window — the consequence on screen.
+    } else if (outcome.fellOut) {
+      // Out of the Maze for good (GLOSSARY: Lost; ADR 0021): the Ball's
+      // centre is below the Maze's lowest part. The Ball is left in the
+      // world: the Enclosure holds it in view, below the board, for the
+      // fail window — the consequence on screen.
       this.#ballState = 'lost'
       this.#failAttempt({ type: 'ballLost' })
     } else if (outcome.homeReached) {
@@ -523,28 +509,6 @@ export class GameSession {
         this.#progress?.recordTierUnlockSeen(this.#boundaryCount + 1)
       }
     }
-    // A Ball that has settled out of play is Lost (GLOSSARY: Lost; ADR
-    // 0017): beached below the Maze's centre — on the moat bowl's bottom
-    // or on the Rim's floor — where gravity holds it away from anything
-    // that could bring it back into a route (the route driver rules the
-    // same states failures). Above the centre the same rests stay in
-    // play: the entry drop's stall on the moat wall's face is the state
-    // the drop turn collects, and an alcove Ball can be ploughed back
-    // out. A quarter of a second at rest counts, so a flicker through a
-    // Gate never ends an Attempt; the same shared fail path — banner,
-    // restart delay — as a Trap or a rim escape (ADR 0014).
-    const rested = this.#world.ball
-    const speed = Math.hypot(rested.vx, rested.vy)
-    const atRest = speed < REST_SPEED_UNITS_PER_S
-    this.#restTicks =
-      (region === 'moat' || region === 'outer') && atRest && rested.y > this.#maze.centre.y
-        ? this.#restTicks + 1
-        : 0
-    if (this.#restTicks >= REST_TICKS) {
-      this.#ballState = 'lost'
-      this.#failAttempt({ type: 'ballLost' })
-    }
-    this.#invalidate()
   }
 
   /**
@@ -553,7 +517,7 @@ export class GameSession {
    * failed, the fail animation's window opens, and the same Maze restarts
    * from the Spout after about a second, everything reset. `firstEvent`
    * names the cause: the Trap's swallow, the Timer's expiry or the Ball
-   * slipping out past the rim.
+   * falling out of the Maze.
    */
   #failAttempt(firstEvent: SessionEvent): void {
     this.#phase = 'results'

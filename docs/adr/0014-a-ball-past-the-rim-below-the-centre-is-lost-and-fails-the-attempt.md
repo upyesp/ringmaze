@@ -1,6 +1,13 @@
 # A Ball past the rim below the Maze's centre is Lost, and fails the
 Attempt
 
+**Superseded by ADR 0021 (2026-12-13) for the down-gravity Tiers.** The
+rule here fires while the Ball is still in the Gate's mouth and needs the
+centre line to spare the entry drop; the Ball is Lost now when it has
+fallen out of the Maze — its centre below the Rim's bottom — which the
+Enclosure's inside carries it to. The Enclosure paragraph, the fail path
+and the Black Hole Tier's distance test all stand.
+
 Spec v1 promised "the Ball is never lost or stuck", and listed any fail
 state other than a Trap and an expired Timer as out of scope. The
 Enclosure (ADR 0001) was to keep a slipped Ball in play for the Paddles

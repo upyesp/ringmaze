@@ -79,11 +79,10 @@ interface PieceSpec {
 export interface StepOutcome {
   readonly trapHit: boolean
   readonly homeReached: boolean
-  /** The Ball's centre is past the rim and below the Maze's centre: the
-   * lower half of the rim, where gravity pulls an escaped Ball away
-   * from the Maze instead of back in. A raw geometric fact; the Session
-   * rules it Lost. */
-  readonly beyondRim: boolean
+  /** The Ball has fallen out of the Maze: its centre is below the Maze's
+   * lowest part — the Rim's bottom (GLOSSARY: Lost; ADR 0021). A raw
+   * geometric fact; the Session rules it Lost. */
+  readonly fellOut: boolean
   /** The Ball's centre crossed a Ramp's cliff in its travel direction
    * this substep: it took the Ramp (GLOSSARY: Jump). A raw geometric
    * fact; the Session turns it into the Jump's moment. */
@@ -173,8 +172,9 @@ export class PhysicsWorld {
     // Spout. A real ring maze is enclosed — a Ball pressed outward at a
     // rim Gate slides into the Gate's mouth and the enclosure stops it; it
     // never leaves the screen. Above the Maze's centre the Paddles can
-    // still plough it back out; below it the Session rules the Ball Lost
-    // (ADR 0014), and the enclosure keeps that Ball in view past the rim.
+    // still plough it back out; below it the Ball slides down the inside of
+    // the arc to the bottom of the board, and the Session rules it Lost
+    // once it is below the Maze's lowest part (ADR 0021).
     this.#addEnclosure(maze)
 
     // The Spout cup: a ramped floor sloping down toward +θ and a wall at
@@ -442,7 +442,7 @@ export class PhysicsWorld {
       this.#jumped = this.#jumpTaken(before)
       this.#rememberBall()
     }
-    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), beyondRim: this.#beyondRim(), jumped: this.#jumped }
+    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), fellOut: this.#fellOut(), jumped: this.#jumped }
   }
 
   /** The Ball's radius, for snapshots and rendering. */
@@ -562,19 +562,23 @@ export class PhysicsWorld {
   }
 
   /**
-   * True when the Ball's centre is past the rim. In the launch Tiers the
-   * test is ADR 0014's: past the rim, in the rim's lower half — the
-   * Entry drop is the one passage through the rim that keeps the Ball in
-   * play, and it crosses the rim right under the Spout at the top — so a
-   * Ball past the rim anywhere below the Maze's centre came out through
-   * a rim Gate and, with gravity pulling it away from the Maze there, is
-   * not coming back. In a Black Hole Maze the test is distance alone
-   * (GLOSSARY: Lost; ADR 0018): past the rim plus a margin, wherever it
-   * sits — the pull would drag a slow escapee back, but an escaped Ball
-   * is an Attempt failed — with the entry corridor kept clear, because
+   * True when the Ball has fallen out of the Maze (GLOSSARY: Lost; ADR
+   * 0021). In the launch Tiers the test is the floor alone: the Ball's
+   * centre below the Rim's bottom — below the lowest part of the whole
+   * Maze, where no Wall, Gate, Paddle or Pocket can reach it. A Ball
+   * everywhere else is on the board and in play: resting in a Channel's
+   * bottom, resting in the Moat, or pressed into a rim Gate's mouth above
+   * the centre, which a Paddle can still plough back in. A Ball that
+   * slips out through a rim Gate below the centre slides down the inside
+   * of the Enclosure, and crosses this line at the bottom of the board.
+   *
+   * In a Black Hole Maze the test is distance alone (ADR 0018): the pull
+   * is toward the centre, so nothing ever falls "below" — the rule is
+   * past the rim plus a margin, wherever the Ball sits (an escaped Ball
+   * is an Attempt failed), with the entry corridor kept clear because
    * the Ball's fall from the Spout starts past the rim.
    */
-  #beyondRim(): boolean {
+  #fellOut(): boolean {
     if (this.#ballRemoved) {
       return false
     }
@@ -585,6 +589,6 @@ export class PhysicsWorld {
       }
       return this.#radiusOfBall() > this.#maze.outer.outerWall.radius + BH_LOST_MARGIN_UNITS
     }
-    return this.#ball.position.y > this.#maze.centre.y && this.#radiusOfBall() > this.#maze.outer.outerWall.radius
+    return this.#ball.position.y > this.#maze.centre.y + this.#maze.outer.outerWall.radius
   }
 }

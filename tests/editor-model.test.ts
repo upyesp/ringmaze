@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
-import { addCove, addGate, addJump, addTrap, beginEditorDraft, moveCove, moveGate, moveJump, movePaddle, movePocket, moveTrap, removeCove, removeGate, removeJump, removeTrap } from '../src/session/editor'
+import { addCove, addGate, addJump, addTrap, beginEditorDraft, moveCove, moveGate, moveJump, movePaddle, movePocket, moveTrap, removeCove, removeGate, removeJump, removeTrap, renameDraft } from '../src/session/editor'
 
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
@@ -671,6 +671,66 @@ describe('the draft lifecycle', () => {
 describe('the identity the model carries', () => {
   it('refuses a name a file cannot carry back — “#” starts a comment', () => {
     expect(() => beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Cove #1' })).toThrow(/#/)
+  })
+})
+
+describe('renameDraft', () => {
+  it('renames the draft: the name line changes, the parts and identity stay, and the draft round-trips', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    const renamed = renameDraft(draft, 'My Gentle Warm-Up')
+    expect(renamed.ok).toBe(true)
+    if (!renamed.ok) throw new Error('rename refused')
+    expect(renamed.draft.file.meta.name).toBe('My Gentle Warm-Up')
+    expect(renamed.draft.file.meta.customId).toBe('7k3f9a')
+    expect(renamed.draft.file.content).toEqual(draft.file.content)
+    const text = textOf(renamed.draft)
+    expect(text).toContain('name My Gentle Warm-Up')
+    expect(serializeMazeFile(loadMazeFile(text))).toBe(text)
+  })
+
+  it('marks the draft dirty, and clean again when the name returns to the opening one', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    expect(draft.dirty).toBe(false)
+    const renamed = renameDraft(draft, 'Renamed')
+    if (!renamed.ok) throw new Error('rename refused')
+    expect(renamed.draft.dirty).toBe(true)
+    const reverted = renameDraft(renamed.draft, 'Custom 1')
+    if (!reverted.ok) throw new Error('rename refused')
+    expect(reverted.draft.dirty).toBe(false)
+  })
+
+  it('refuses a name a file cannot carry back — “#” starts a comment — and keeps the draft', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    const refused = renameDraft(draft, 'Cove #1')
+    expect(refused.ok).toBe(false)
+    if (refused.ok) throw new Error('rename kept')
+    expect(refused.reason).toMatch(/#/)
+    expect(draft.file.meta.name).toBe('Custom 1')
+  })
+
+  it('refuses a name past the loader’s 60 characters, with the loader’s message', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    const refused = renameDraft(draft, 'x'.repeat(61))
+    expect(refused.ok).toBe(false)
+    if (refused.ok) throw new Error('rename kept')
+    expect(refused.reason).toMatch(/60 characters/)
+  })
+
+  it('refuses an empty name with the loader’s message', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    const refused = renameDraft(draft, '')
+    expect(refused.ok).toBe(false)
+    if (refused.ok) throw new Error('rename kept')
+    expect(refused.reason).toMatch(/name line carries/)
+  })
+
+  it('renaming to the very same name is a clean no-op — still clean', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
+    const same = renameDraft(draft, 'Custom 1')
+    expect(same.ok).toBe(true)
+    if (!same.ok) throw new Error('rename refused')
+    expect(same.draft.dirty).toBe(false)
+    expect(textOf(same.draft)).toBe(textOf(draft))
   })
 })
 

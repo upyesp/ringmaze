@@ -107,6 +107,20 @@ export class SaveGate {
     this.#runner.cancel()
   }
 
+  /**
+   * End the whole verification context: back to idle, any run in flight
+   * abandoned, nothing stored or unstored (ticket #50). The editor flow
+   * calls it when a fresh authoring context opens — a previous save's
+   * "saved" or "refused" verdict must never leak into a new draft's
+   * screen as a stale dialog. Silent, unlike the verdicts: the reset is
+   * plumbing, and the caller announces its own transition right after.
+   */
+  reset(): void {
+    this.#runner.cancel()
+    this.#draft = null
+    this.#state = { phase: 'idle' }
+  }
+
   /** Map the runner's state onto the gate's, persisting on the verified verdict. */
   #runnerChanged(): void {
     const draft = this.#draft

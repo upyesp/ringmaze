@@ -1,9 +1,11 @@
 import type { PlayedMaze } from '../content/played-mazes'
+import { mazeFileFor } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
-import { loadMazeFile } from '../content/maze-file'
+import { loadMazeFile, serializeMazeFile } from '../content/maze-file'
 import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
-import { galleryCards, gallerySections, isUnlocked, lifetimeStars, mazeLabel, type CustomSection, type GalleryCard, type GallerySection, type LifetimeTotal } from './gallery'
+import { EditorFlow } from './editor-flow'
+import { galleryCards, gallerySections, isUnlocked, lifetimeStars, mazeLabel, type CustomSection, type GalleryCard, type GallerySection, type LifetimeTotal, type TemplateOption } from './gallery'
 import { ImportFlow } from './import-flow'
 import { GameSession } from './game-session'
 import { SaveGate } from './save-gate'
@@ -46,6 +48,7 @@ export class RingMazeApp {
    * the gallery data reads. */
   readonly #saveGate: SaveGate
   readonly #importFlow: ImportFlow
+  readonly #editorFlow: EditorFlow
   /** The open Custom Maze's open-time identity (its file's Maze name and
    * inherited Tier), or null while no Custom Attempt is open. Parsed once
    * at open — the stored entry was validated at save, and re-reading the
@@ -69,6 +72,12 @@ export class RingMazeApp {
     this.#progress = progress
     this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+    this.#editorFlow = new EditorFlow({
+      gate: this.#saveGate,
+      progress,
+      mazes,
+      resolveTemplate: (option) => this.#templateText(option),
+    })
     // The import flow's store changes are the gallery's to show (ticket
     // #48): the arrival is announced when it is stored unverified — a
     // card exists from then on — and again at the verified verdict,
@@ -95,6 +104,35 @@ export class RingMazeApp {
   /** The Custom Mazes' import flow (the gallery's import dialog's flow, ticket T7). */
   get importFlow(): ImportFlow {
     return this.#importFlow
+  }
+
+  /** The Custom Maze authoring flow (the editor screen's, ticket T9):
+   * the Template picker, the draft, the naming and the save. Its
+   * onChange is the screen's change signal — the app's own onChange
+   * stays for navigation. */
+  get editor(): EditorFlow {
+    return this.#editorFlow
+  }
+
+  /**
+   * A Template option's file text: a stored Custom's own file, or a
+   * played Maze's canonical file (the played set ships as files, ADR
+   * 0020). An id the gallery's data never offered is a bug, and a loud
+   * one.
+   */
+  #templateText(option: TemplateOption): string {
+    if (option.kind === 'custom') {
+      const entry = this.#progress.customMaze(option.id)
+      if (entry === null) {
+        throw new Error(`no Custom Maze “${option.id}” is stored`)
+      }
+      return entry.fileText
+    }
+    const played = this.#mazes.find((maze) => mazeStorageKey(maze.curated.tier, maze.curated.number) === option.id)
+    if (played === undefined) {
+      throw new Error(`no played Maze “${option.id}” — the picker's data is the gallery's own`)
+    }
+    return serializeMazeFile(mazeFileFor(played.curated))
   }
 
   /** 'gallery' while no Attempt is open; the open Attempt's phase otherwise. */
@@ -393,34 +431,34 @@ export class RingMazeApp {
   }
 
   /**
-   * The Custom card actions whose handlers later tickets wire (ADR
-   * 0022's build order: gallery view-model first, then the share and
-   * editor flows — play already went this way, landing as
-   * {@link openCustomMaze}, and share as {@link shareCustomText}).
-   * Until each lands, the app refuses loudly — never silently: a dead
-   * button that did nothing would hide the missing wiring. The cards
-   * emit these actions; the screens route them here, so each ticket
-   * extends the app instead of the DOM.
+   * Open a stored Custom Maze for editing (spec story 34's Edit action;
+   * ticket T9): the editor flow reopens its very identity in place, so
+   * a save keeps its results. See {@link RingMazeApp.editor}.
    */
   editCustom(customId: string): void {
-    throw new Error(`editing Custom Maze “${customId}” is wired by ticket #48 (the editor screen) — the app refuses until then`)
+    this.#editorFlow.edit(customId)
   }
 
   /**
-   * The Share action's text (spec story 37; ADR 0022 "Sharing"): the
-   * stored Custom Maze's raw Maze file text, exactly as stored — the
-   * same human-readable format the played set ships, carrying the
-   * `custom` line that re-identifies it on a friend's device. The
-   * clipboard is the screen's to write (the session layer stays
-   * DOM-free): this hands over exactly what Copy must write, and the
-   * screen's copy feedback reports how the write went.
+   * The Share action's text (spec story 37; ADR 0022 "Sharing"; ticket
+   * #48): the stored Custom Maze's raw Maze file text, exactly as
+   * stored — the same human-readable format the played set ships,
+   * carrying the `custom` line that re-identifies it on a friend's
+   * device. The clipboard is the screen's to write (the session layer
+   * stays DOM-free): this hands over exactly what Copy must write, and
+   * the screen's copy feedback reports how the write went.
    */
   shareCustomText(customId: string): string {
     return this.#progress.shareCustomText(customId)
   }
 
+  /**
+   * Open the Template picker for a new Custom Maze (spec story 1's New
+   * card; ticket T9): the editor flow shows the gallery's own template
+   * data, and the pick clones through the store's minter.
+   */
   newCustomMaze(): void {
-    throw new Error('authoring a new Custom Maze is wired by ticket #48 (the editor screen, with the Template picker) — the app refuses until then')
+    this.#editorFlow.openPicker()
   }
 
   #emitChange(): void {

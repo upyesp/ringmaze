@@ -1010,3 +1010,319 @@ h1 {
     }
   }
 }
+
+/* The Custom Maze editor (ADR 0022, ticket #50): the authoring screen —
+   the Template picker, the board drawn exactly as the Maze will play,
+   the rules read-only, the naming field, and the save dialog's states.
+   Same visual idioms as the gallery: surface cards, the accent outline
+   for focus, the Tier accent carried by data-tier. */
+#editor {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+#editor[hidden] {
+  display: none;
+}
+
+.editor-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 480px);
+}
+
+.editor-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.editor-back {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-intro {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The board: the Maze, square, at its viewBox reach — the markers sit
+   in the same svg coordinate system, so what you can grab is exactly
+   what you can see. */
+.editor-board-frame {
+  width: min(92vw, 480px);
+  aspect-ratio: 1;
+  touch-action: none;
+  cursor: grab;
+}
+
+.editor-board-frame:active {
+  cursor: grabbing;
+}
+
+.editor-maze {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The marker layer: one circle per part, over the drawn Maze. The
+   selected part wears the accent; the dragged one, the fail colour. */
+.editor-marker {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.editor-marker-gate,
+.editor-marker-pocket {
+  stroke: color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
+.editor-marker-cove {
+  stroke: color-mix(in srgb, var(--star) 75%, transparent);
+}
+
+.editor-marker-trap {
+  stroke: color-mix(in srgb, var(--fail) 75%, transparent);
+}
+
+.editor-marker-jump,
+.editor-marker-paddle {
+  stroke: color-mix(in srgb, var(--tier-accent, var(--accent)) 85%, transparent);
+}
+
+.editor-marker-selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.editor-marker-dragging {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* The rules (story 16): displayed, locked — no input exists. */
+.editor-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  width: 100%;
+}
+
+/* The naming field (stories 18–20): a real field with its label. */
+.editor-naming {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.editor-name-label {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+
+.editor-name-input {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The part controls: add per kind, remove for the selection. */
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.editor-action {
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.editor-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.editor-save {
+  padding: 12px 32px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--bg);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The drag flag (story 48): said where the drags are. */
+.editor-flag {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.editor-error {
+  color: var(--fail);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* The Template picker: one button per Template, the played set and the
+   stored Customs alike (spec story 3). */
+.editor-templates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 480px);
+}
+
+.editor-template {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-template-kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The save dialog (the T5 states): "Verifying…" with cancel, the
+   once-only Try-again, the refusal with the stuck hint, "too complex".
+   Native dialog gives focus trapping and Escape for free. */
+.editor-save-dialog {
+  width: min(92vw, 420px);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font: inherit;
+}
+
+.editor-save-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.editor-save-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.editor-stuck-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-save-dialog button {
+  padding: 10px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* Every editor control is keyboard focusable with a visible focus
+   (spec story 48, ADR 0011): the accent outline, same as the cards. */
+.editor-back:focus-visible,
+.editor-name-input:focus-visible,
+.editor-action:focus-visible,
+.editor-save:focus-visible,
+.editor-template:focus-visible,
+.editor-save-dialog button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The editor wears the open draft's Tier accent (ADR 0022: a clone
+   keeps its Template's rules — its colour says which). */
+#editor[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+#editor[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+#editor[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
+}
+
+#editor[data-tier='dense'] {
+  --tier-accent: var(--tier-dense);
+}
+
+#editor[data-tier='ramps'] {
+  --tier-accent: var(--tier-ramps);
+}
+
+#editor[data-tier='black-hole'] {
+  --tier-accent: var(--tier-black-hole);
+}

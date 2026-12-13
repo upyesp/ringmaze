@@ -281,9 +281,14 @@ function timerBadge(x: number, y: number, radius: number): string {
  * {@link mazeRingMarkup}, {@link mazeFixedMarkup}) so the previews, the
  * landing demo and the scene can never drift apart.
  */
-export function mazePreviewSvg(maze: MazeModel): string {
-  const { x: cx, y: cy } = maze.centre
-  const reach = mazeViewBoxReach(maze)
+/**
+ * The Maze's markup without the svg wrapper — the same pieces, in the
+ * same order, that {@link mazePreviewSvg} draws. The editor screen
+ * (ticket #50) composes this with its own marker layer, so what the
+ * author edits is drawn exactly as the card previews draw it — one
+ * rendering source, never a copy that drifts.
+ */
+export function mazeSvgMarkup(maze: MazeModel): string {
   const parts: string[] = []
 
   // The Coves' checker goes under everything: the walls drawn next cover
@@ -300,9 +305,15 @@ export function mazePreviewSvg(maze: MazeModel): string {
   // Pockets, Home and the Spout: fixed, absolute-angle furniture.
   parts.push(mazeFixedMarkup(maze))
 
+  return parts.join('')
+}
+
+export function mazePreviewSvg(maze: MazeModel): string {
+  const { x: cx, y: cy } = maze.centre
+  const reach = mazeViewBoxReach(maze)
   return [
     `<svg class="maze-preview" viewBox="${fix(cx - reach)} ${fix(cy - reach)} ${fix(reach * 2)} ${fix(reach * 2)}" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">`,
-    ...parts,
+    mazeSvgMarkup(maze),
     '</svg>',
   ].join('')
 }

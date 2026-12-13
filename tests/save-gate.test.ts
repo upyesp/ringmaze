@@ -241,6 +241,36 @@ describe('the save gate (solve-to-save; ticket #46)', () => {
     gate.cancel()
     expect(gate.state.phase).toBe('idle')
   })
+
+  describe('reset (the editor contexts, ticket #50)', () => {
+    it('returns the gate to idle and abandons a run in flight', () => {
+      const { progress, executor, gate } = gateWithScript()
+      gate.save(progress.createCustomDraft(playedText('warm-up', 1)))
+      expect(gate.state.phase).toBe('verifying')
+
+      gate.reset()
+      expect(gate.state.phase).toBe('idle')
+      expect(executor.abandoned).toBe(true)
+      // The abandoned run's late verdict changes nothing: still idle.
+      return executor.settle(verifiedOutcome(createHandmadeMaze(), 'reset0', 'warm-up')).then(() => {
+        expect(gate.state.phase).toBe('idle')
+      })
+    })
+
+    it('clears a settled state too, so no stale dialog leaks into a fresh editor context', async () => {
+      const { progress, executor, gate } = gateWithScript()
+      const draft = progress.createCustomDraft(playedText('warm-up', 1))
+      gate.save(draft)
+      await executor.settle(verifiedOutcome(executor.requests[0]!.maze, draft.customId, 'warm-up'))
+      expectSaved(gate.state)
+
+      gate.reset()
+      expect(gate.state.phase).toBe('idle')
+      // Reset clears the gate's CONTEXT, never the store: the saved
+      // Maze stays stored.
+      expect(progress.customIds()).toEqual([draft.customId])
+    })
+  })
 })
 
 describe('the save gate on the real verifier (no scripted ends)', () => {

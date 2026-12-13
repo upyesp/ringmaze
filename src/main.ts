@@ -26,6 +26,10 @@ const coach = document.querySelector<HTMLElement>('#coach')
 if (!coach) {
   throw new Error('#coach mount point missing from index.html')
 }
+const editor = document.querySelector<HTMLElement>('#editor')
+if (!editor) {
+  throw new Error('#editor mount point missing from index.html')
+}
 // The landing demo (GLOSSARY: Demo): Warm-Up 4 playing itself under the
 // tagline, at human par speed, in the theme's colours. It rides the
 // gallery (its scroll, its hidden state) and takes no input; the maze
@@ -45,4 +49,4 @@ if (demoPlayed === undefined) {
 // it is app-shell chrome, independent of the game and gallery beneath it.
 mountRotatePrompt(rotate)
 mountDemo(demo, demoPlayed.maze, DEMO_REEL)
-createGame(mount, gallery, coach)
+createGame(mount, gallery, coach, editor)

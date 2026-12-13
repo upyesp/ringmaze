@@ -301,10 +301,18 @@ describe('the app’s Custom Maze surface', () => {
     expect(fresh.lifetime()).toEqual({ earned: 0, total: mazes.length * 3 })
   })
 
-  it('refuses the Custom actions whose handlers later tickets wire — loudly, through the app', () => {
+  it('routes the Custom authoring entries through the editor flow (ticket #50)', () => {
     const { fresh } = customApp()
-    expect(() => fresh.editCustom('abc12345')).toThrow(/#48/)
-    expect(() => fresh.newCustomMaze()).toThrow(/#48/)
+    // The Edit action: the stored Custom reopens under its own identity.
+    fresh.editCustom('abc12345')
+    expect(fresh.editor.state.phase).toBe('editing')
+    if (fresh.editor.state.phase !== 'editing') throw new Error('unreachable')
+    expect(fresh.editor.state.draft.file.meta.name).toBe('Spiral')
+    fresh.editor.close()
+    // The New card: the Template picker opens.
+    fresh.newCustomMaze()
+    expect(fresh.editor.state.phase).toBe('picking')
+    fresh.editor.close()
   })
 
   it('shareCustomText hands over the stored file text — what Copy writes (spec story 37)', () => {

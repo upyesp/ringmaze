@@ -279,4 +279,42 @@ describe('custom Mazes in the language (ADR 0022)', () => {
     expect(errorOf(withHeader(`name ${'x'.repeat(61)}`)).message).toContain('60 characters')
     expect(errorOf(withHeader('name A\nname B')).message).toContain('a second name line')
   })
+
+  it('round-trips a hand-written custom file byte for byte: every part kind, both new lines', () => {
+    const text = [
+      '# my first custom maze — a crueler Black Hole',
+      '',
+      'maze 1',
+      'tier black-hole',
+      'custom 7k3f9a',
+      'name My Crueller',
+      'gravity centre',
+      '',
+      '# --- Outer Ring ---',
+      'gate rim        at 0, span 20',
+      'gate rim        at 90, span 20',
+      'gate moat-outer at 140, span 26',
+      'gate moat-outer at 300, span 24',
+      'paddle outer    at 30',
+      'trap at 157, span 22',
+      'trap at 210, span 18',
+      '',
+      '# --- Inner Ring ---',
+      'gate moat-inner at 140, span 21',
+      'gate moat-inner at 300, span 21',
+      'gate home       at 210, span 26',
+      'paddle inner    at 220',
+      '',
+      '# --- Fixed parts (never turn) ---',
+      'cove at 20',
+      'cove at 340',
+      'pocket at 0',
+      'jump from 100 to 120',
+    ].join('\n') + '\n'
+    const file = loadMazeFile(text)
+    expect(file.meta.customId).toBe('7k3f9a')
+    expect(file.meta.name).toBe('My Crueller')
+    expect(file.maze.hasTimer).toBe(false)
+    expect(serializeMazeFile(file)).toBe(text)
+  })
 })

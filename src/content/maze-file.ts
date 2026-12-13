@@ -636,10 +636,18 @@ export function toMazeFileContent(maze: MazeModel): MazeFileContent {
  * Write a Maze file's canonical text: the exact formatting the shipped
  * 60 use, and a fixed point of {@link parseMazeFile} +
  * {@link serializeMazeFile} (parse(write(f)) rewrites byte-identical).
+ * A custom file's header reads identity → authorship → mechanics:
+ * maze, tier, custom, name, then the Tier's flags (ADR 0022).
  */
 export function serializeMazeFile(file: MazeFile): string {
   const { meta, content } = file
   const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`, `tier ${meta.tier}`]
+  if (meta.customId !== undefined) {
+    lines.push(`custom ${meta.customId}`)
+  }
+  if (meta.name !== undefined) {
+    lines.push(`name ${meta.name}`)
+  }
   if (TIER_RULES[meta.tier].timer) {
     lines.push('timer on')
   }

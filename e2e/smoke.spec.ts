@@ -535,12 +535,12 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
 
   // The release tap was real too: the coach is done for good (ticket
   // #15) — hidden now, its completion persisted under the versioned
-  // progress key.
+  // progress key (v5 since the Custom Mazes update, ADR 0022).
   const coach = page.locator('#coach')
   await expect(coach).toBeHidden()
   await expect
     .poll(async () =>
-      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v4') ?? '{}').coachSeen),
+      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}').coachSeen),
     )
     .toBe(true)
   // The lifecycle, read live: the release started the Attempt clock, and
@@ -662,6 +662,9 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
   const firstKey = `${first.tier}:${first.number}`
   // A device that has solved the first Maze: stored under the versioned
   // progress key before the app boots, as a previous session left it.
+  // This seed is deliberately a v4 payload — a device from before the
+  // Custom Mazes update (ADR 0022) — so the built app's one-time
+  // migration read stays exercised end to end; current seeds write v5.
   await page.addInitScript(
     (stored) => {
       window.localStorage.setItem('ringmaze.progress.v4', stored)
@@ -841,21 +844,24 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
 
   // A device with solved progress, a spent Hint acknowledgement, the
   // coach completed and a chosen theme: exactly what a reset must
-  // separate.
+  // separate. (Stored under the current v5 key, the shape a previous
+  // session of this build leaves.)
   const first = PLAYED_MAZES[0]!
   const firstKey = `${first.tier}:${first.number}`
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v4', stored.progress!)
+      window.localStorage.setItem('ringmaze.progress.v5', stored.progress!)
       window.localStorage.setItem('ringmaze.preferences.v1', stored.preferences!)
     },
     {
       progress: JSON.stringify({
-        version: 4,
+        version: 5,
         bestStars: { [firstKey]: 3 },
         bestSolveTimeMs: { [firstKey]: 4210 },
         hintConfirmed: true,
         coachSeen: true,
+        tierUnlocksSeen: 0,
+        customs: {},
       }),
       preferences: JSON.stringify({ version: 1, theme: 'dark', sound: true }),
     },
@@ -885,7 +891,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
   await expect(cards.first()).toBeEnabled()
   await expect(cards.nth(1)).toBeDisabled()
-  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v4') ?? '{}'))
+  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}'))
   expect(progress.bestStars).toEqual({})
   // The coach flag clears with the results: the first-run coach would
   // show again on Maze 1.

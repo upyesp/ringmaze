@@ -108,13 +108,22 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     // While the editor is open it is the visible screen: refresh it and
     // skip the hidden gallery's rebuild (a full card re-render per
     // snapped degree-step would be waste). Returning home re-reads
-    // bests and unlocks: new Stars may have landed.
+    // bests and unlocks: new Stars may have landed. On the close
+    // transition the editor gets one last refresh: emptying its panel
+    // and closing its save dialog is the editor's own cleanup, and a
+    // modal dialog left open would intercept every click on the gallery
+    // (the verified verdict closes the flow while the dialog is up).
     if (editorOpen) {
       editor.refresh()
     } else {
+      if (editorWasOpen) {
+        editor.refresh()
+      }
       gallery.refresh()
     }
+    editorWasOpen = editorOpen
   }
+  let editorWasOpen = false
   app.onChange = sync
   app.editor.onChange = sync
   sync()

@@ -1,6 +1,7 @@
 import type { MazeModel } from '../content/maze'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
+import { loadMazeFile } from '../content/maze-file'
 import { mazeStorageKey, type ProgressStore } from './progress'
 
 /**
@@ -97,6 +98,8 @@ export function formatLifetime(total: LifetimeTotal): string {
 /** One Tier's section of the gallery (spec: "Gallery — Tier sections in
  * order, each with its name", GLOSSARY: Tier). */
 export interface TierSection {
+  /** The section's kind: a Tier of the played set. */
+  readonly kind: 'tier'
   readonly tier: Tier
   /** The Tier's display name (content: the Tier rules' label). */
   readonly label: string
@@ -114,8 +117,174 @@ export interface TierSection {
  */
 export function tierSections(cards: readonly GalleryCard[]): TierSection[] {
   return TIERS.map((tier) => ({
+    kind: 'tier' as const,
     tier,
     label: TIER_RULES[tier].label,
     cards: cards.filter((card) => card.curated.tier === tier),
   }))
 }
+
+/** One template the New Custom Maze card offers (spec stories 2–3): any
+ * played Maze or stored Custom Maze, cloneable in the editor (ticket
+ * T9). `id` is the storage key of a played Maze (`tier:number`) or a
+ * stored custom's id — the app resolves either to file text. */
+export interface TemplateOption {
+  readonly id: string
+  readonly kind: 'played' | 'custom'
+  /** The template's Maze label — "Warm-Up 3", or the Custom's name. */
+  readonly label: string
+  /** The Tier whose rules a clone of this template inherits (ADR 0022:
+   * rules come from the Template's Tier, fixed at creation). */
+  readonly tier: Tier
+}
+
+/** The New Custom Maze card's data (spec story 1): the one obvious
+ * entry point into authoring, carrying the Template picker's contents
+ * (spec story 3 — all sixty played Mazes and the stored Customs). The
+ * picker itself is the editor flow's to render (ticket T9). */
+export interface NewCustomCard {
+  readonly label: string
+  readonly templates: readonly TemplateOption[]
+}
+
+/** The gallery's Custom section (spec story 33, ADR 0022): the player's
+ * own Mazes, below every Tier section. A Custom Card is always
+ * unlocked — the locked-card idiom never applies to the player's own
+ * work (spec story 27). */
+export interface CustomSection {
+  readonly kind: 'custom'
+  readonly label: string
+  /** One card per stored Custom Maze, in stored order. */
+  readonly cards: readonly CustomCard[]
+  readonly newCard: NewCustomCard
+  /** The Import entry (spec story 38): the label the gallery screen
+   * renders for the control that opens the import dialog. The dialog
+   * is the screen's to render; the flow it drives is the app's
+   * {@link ImportFlow}. */
+  readonly importEntry: ImportEntry
+}
+
+/** The gallery's Import affordance (spec story 38): its label only —
+ * one obvious paste path, identical on iOS and Android (ADR 0022:
+ * no file handlers, no Web Share Target). */
+export interface ImportEntry {
+  readonly label: string
+}
+
+/** One stored Custom Maze's card: a small workbench (spec story 34).
+ * The name comes from its Maze file's `name` line; its Stars and Best
+ * from the store, keyed by its custom id like any Maze's. */
+export interface CustomCard {
+  /** The file's `custom` id — the identity its results are keyed by. */
+  readonly customId: string
+  /** The Maze's name, from its file (GLOSSARY: Maze label). */
+  readonly name: string
+  /** The inherited Tier — the accent its card wears and the rules it
+   * plays under (ADR 0022). */
+  readonly tier: Tier
+  /** The Maze model its Preview renders from (GLOSSARY: Preview). */
+  readonly maze: MazeModel
+  /** Always true: a Custom Maze never gates the player behind
+   * progression (spec story 27) — the rule lives here, not in the DOM. */
+  readonly unlocked: true
+  readonly bestStars: number | null
+  readonly bestSolveTimeMs: number | null
+  /** The card's actions, in render order: Play, Edit, Share, Delete. */
+  readonly actions: readonly CustomCardAction[]
+}
+
+/** The decision data a Delete action carries to the confirmation
+ * dialog (spec story 35): which Custom would go, under the name the
+ * player knows it by. The dialog is the gallery screen's to render;
+ * the deletion itself goes through the app. */
+export interface DeleteConfirmation {
+  readonly customId: string
+  readonly mazeName: string
+}
+
+/** One Custom Card's actions (spec story 34 — "a Card is a small
+ * workbench"). Delete is the destructive one: it carries the confirm
+ * data, and the screen must render its confirmation before any delete
+ * happens. */
+export type CustomCardAction =
+  | { readonly kind: 'play'; readonly label: string }
+  | { readonly kind: 'edit'; readonly label: string }
+  | { readonly kind: 'share'; readonly label: string }
+  | { readonly kind: 'delete'; readonly label: string; readonly confirm: DeleteConfirmation }
+
+/** The Custom Card's actions in render order, Delete carrying its
+ * confirmation's decision data. */
+const customCardActions = (customId: string, mazeName: string): readonly CustomCardAction[] => [
+  { kind: 'play', label: 'Play' },
+  { kind: 'edit', label: 'Edit' },
+  { kind: 'share', label: 'Share' },
+  { kind: 'delete', label: 'Delete', confirm: { customId, mazeName } },
+]
+
+/** One Custom Maze's card, read from the store: its file is the truth
+ * (ADR 0020), so the name, inherited Tier and Preview model are parsed
+ * from the stored file text, and the Bests from the same best maps the
+ * played set uses, keyed by the custom id. */
+const customCard = (progress: ProgressStore, customId: string): CustomCard => {
+  const entry = progress.customMaze(customId)
+  if (entry === null) {
+    throw new Error(`no Custom Maze “${customId}” is stored`)
+  }
+  const file = loadMazeFile(entry.fileText)
+  return {
+    customId,
+    name: file.meta.name!,
+    tier: file.meta.tier,
+    maze: file.maze,
+    unlocked: true,
+    bestStars: progress.bestStars(customId),
+    bestSolveTimeMs: progress.bestSolveTimeMs(customId),
+    actions: customCardActions(customId, file.meta.name!),
+  }
+}
+
+/** The Custom section's New card: the played set first (progression
+ * order), then the stored Customs — everything the player can see is
+ * buildable-on (spec story 3). */
+const newCustomCard = (progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze }[]): NewCustomCard => ({
+  label: 'New Custom Maze',
+  templates: [
+    ...mazes.map((played) => ({
+      id: mazeStorageKey(played.curated.tier, played.curated.number),
+      kind: 'played' as const,
+      label: mazeLabel(played.curated.tier, played.curated.number),
+      tier: played.curated.tier,
+    })),
+    ...progress.customIds().map((customId) => {
+      const card = customCard(progress, customId)
+      return { id: customId, kind: 'custom' as const, label: card.name, tier: card.tier }
+    }),
+  ],
+})
+
+/** The gallery's Custom section (ADR 0022): below the Tier sections,
+ * one always-unlocked card per stored Custom, and the New Custom Maze
+ * card. The section always appears — like the Tier sections, so the
+ * entry point into authoring is always visible. */
+export function customSection(progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze }[]): CustomSection {
+  return {
+    kind: 'custom',
+    label: 'Custom Mazes',
+    cards: progress.customIds().map((customId) => customCard(progress, customId)),
+    newCard: newCustomCard(progress, mazes),
+    importEntry: { label: 'Import Custom Maze' },
+  }
+}
+
+/** Every gallery section in display order (spec story 33 — the Custom
+ * section at the bottom): the Tier sections in progression order, then
+ * the Custom section last. Campaign progression stays the headline;
+ * the player's Mazes live below it. */
+export function gallerySections(progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze; readonly maze: MazeModel }[]): readonly GallerySection[] {
+  return [...tierSections(galleryCards(progress, mazes)), customSection(progress, mazes)]
+}
+
+/** A gallery section: a Tier's group of played cards, or the Custom
+ * section. The DOM switches on `kind`; the order is the view-model's
+ * rule, not its. */
+export type GallerySection = TierSection | CustomSection

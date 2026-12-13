@@ -1,9 +1,16 @@
 import type { PlayedMaze } from '../content/played-mazes'
+import { mazeFileFor } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
+import { loadMazeFile, serializeMazeFile } from '../content/maze-file'
+import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
-import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
+import { EditorFlow } from './editor-flow'
+import { galleryCards, gallerySections, isUnlocked, lifetimeStars, mazeLabel, type CustomSection, type GalleryCard, type GallerySection, type LifetimeTotal, type TemplateOption } from './gallery'
+import { ImportFlow } from './import-flow'
 import { GameSession } from './game-session'
+import { SaveGate } from './save-gate'
 import { mazeStorageKey, type ProgressStore } from './progress'
+import { inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
 import type { Phase } from './snapshot'
 
 /** How many Mazes make a Tier in the played set (GLOSSARY: Tier — ten
@@ -34,6 +41,19 @@ export class RingMazeApp {
    * and the device has not completed it yet (ticket #15). Null at the
    * Gallery, on every other Maze, and once the flag is recorded. */
   #coach: CoachController | null = null
+  /** The Custom Mazes' flows (ADR 0022; tickets #45/#46): save
+   * (verify → persist) and import (parse → decision → stored unverified
+   * → first-open verification). Members, not friends: every screen
+   * drives them through the app, and they write through the same store
+   * the gallery data reads. */
+  readonly #saveGate: SaveGate
+  readonly #importFlow: ImportFlow
+  readonly #editorFlow: EditorFlow
+  /** The open Custom Maze's open-time identity (its file's Maze name and
+   * inherited Tier), or null while no Custom Attempt is open. Parsed once
+   * at open — the stored entry was validated at save, and re-reading the
+   * file on every render would parse per frame. */
+  #openCustom: { readonly customId: string; readonly name: string; readonly tier: Tier } | null = null
   /** Fired after every navigation so the presentation can sync its screens. */
   onChange: (() => void) | null = null
 
@@ -41,10 +61,78 @@ export class RingMazeApp {
    * @param mazes the played set in progression order (content data)
    * @param progress the device's progress store — the same store the
    * opened Attempts record bests into, and the one the unlock rule reads
+   * @param options composition knobs; everything defaults for tests.
+   * `verifyExecutor` decides where a Custom Maze's verification actually
+   * runs — the browser composition passes a Worker executor (the pinned
+   * "Verifying… is cancelable and the UI stays responsive"); tests keep
+   * the inline default.
    */
-  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore) {
+  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor } = {}) {
     this.#mazes = mazes
     this.#progress = progress
+    this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+    this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+    this.#editorFlow = new EditorFlow({
+      gate: this.#saveGate,
+      progress,
+      mazes,
+      resolveTemplate: (option) => this.#templateText(option),
+    })
+    // The import flow's store changes are the gallery's to show (ticket
+    // #48): the arrival is announced when it is stored unverified — a
+    // card exists from then on — and again at the verified verdict,
+    // when Route and Pars land. The runner's per-candidate ticks stay
+    // unannounced: they change nothing the gallery shows, and a full
+    // re-render per solver tick would be the solver's cost times the
+    // gallery's. The dialog listens to the flow directly (the slot is
+    // chained at its mount); this is the app-level announcement.
+    let announcedPhase = this.#importFlow.state.phase
+    this.#importFlow.onChange = () => {
+      const phase = this.#importFlow.state.phase
+      if (phase !== announcedPhase && (phase === 'verifying' || phase === 'verified')) {
+        this.#emitChange()
+      }
+      announcedPhase = phase
+    }
+  }
+
+  /** The Custom Mazes' solve-to-save gate (the editor screen's flow, ticket T9). */
+  get saveGate(): SaveGate {
+    return this.#saveGate
+  }
+
+  /** The Custom Mazes' import flow (the gallery's import dialog's flow, ticket T7). */
+  get importFlow(): ImportFlow {
+    return this.#importFlow
+  }
+
+  /** The Custom Maze authoring flow (the editor screen's, ticket T9):
+   * the Template picker, the draft, the naming and the save. Its
+   * onChange is the screen's change signal — the app's own onChange
+   * stays for navigation. */
+  get editor(): EditorFlow {
+    return this.#editorFlow
+  }
+
+  /**
+   * A Template option's file text: a stored Custom's own file, or a
+   * played Maze's canonical file (the played set ships as files, ADR
+   * 0020). An id the gallery's data never offered is a bug, and a loud
+   * one.
+   */
+  #templateText(option: TemplateOption): string {
+    if (option.kind === 'custom') {
+      const entry = this.#progress.customMaze(option.id)
+      if (entry === null) {
+        throw new Error(`no Custom Maze “${option.id}” is stored`)
+      }
+      return entry.fileText
+    }
+    const played = this.#mazes.find((maze) => mazeStorageKey(maze.curated.tier, maze.curated.number) === option.id)
+    if (played === undefined) {
+      throw new Error(`no played Maze “${option.id}” — the picker's data is the gallery's own`)
+    }
+    return serializeMazeFile(mazeFileFor(played.curated))
   }
 
   /** 'gallery' while no Attempt is open; the open Attempt's phase otherwise. */
@@ -62,9 +150,20 @@ export class RingMazeApp {
     return this.#openIndex
   }
 
+  /** The open Attempt's custom id, or null at the Gallery and when a
+   * played Maze is open — the custom-state analogue of {@link openIndex}. */
+  get openCustomId(): string | null {
+    return this.#openCustom === null ? null : this.#openCustom.customId
+  }
+
   /** The open Maze's Tier, or null at the Gallery — the accent a scene
-   * draws the Attempt with (spec: the Tier's accent applies on top). */
+   * draws the Attempt with (spec: the Tier's accent applies on top). A
+   * Custom's Tier is its file's `tier` line: the Template's rules, fixed
+   * at creation (ADR 0022). */
   get openTier(): Tier | null {
+    if (this.#openCustom !== null) {
+      return this.#openCustom.tier
+    }
     return this.#openIndex === null ? null : this.#mazes[this.#openIndex]!.curated.tier
   }
 
@@ -74,8 +173,11 @@ export class RingMazeApp {
   }
 
   /** The open Maze's name — "Warm-Up 3", exactly as its Gallery card is
-   * labelled — or null at the Gallery. */
+   * labelled, or a Custom's stored Maze name — or null at the Gallery. */
   get openLabel(): string | null {
+    if (this.#openCustom !== null) {
+      return this.#openCustom.name
+    }
     if (this.#openIndex === null) {
       return null
     }
@@ -86,6 +188,23 @@ export class RingMazeApp {
   /** The gallery's cards (unlock state and bests included), in order. */
   cards(): GalleryCard[] {
     return galleryCards(this.#progress, this.#mazes)
+  }
+
+  /** Every gallery section in display order: the Tier sections, then
+   * the Custom section last (ADR 0022 — the player's Mazes live below
+   * the campaign). */
+  sections(): readonly GallerySection[] {
+    return gallerySections(this.#progress, this.#mazes)
+  }
+
+  /** The Custom section alone — the editor flow's entry data (the New
+   * card's Template picker rides inside it). */
+  customSection(): CustomSection {
+    const section = this.sections().at(-1)
+    if (section === undefined || section.kind !== 'custom') {
+      throw new Error('the Custom section is always the last gallery section')
+    }
+    return section
   }
 
   /** The header's lifetime total over the loaded set. */
@@ -165,7 +284,71 @@ export class RingMazeApp {
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.number),
     })
     this.#openIndex = index
+    this.#openCustom = null
     this.#openCoachFor(played)
+    this.#emitChange()
+    return true
+  }
+
+  /**
+   * Open a Custom Maze from its Gallery card (spec stories 27, 30; ADR
+   * 0022; ticket T10), through the same session code paths a played Maze
+   * takes: the stored file parsed for its Maze — its parts and its
+   * inherited Tier rules — and the STORED Route and Pars handed to the
+   * Session exactly as a played Maze's checked-in ones are, so Pars,
+   * Hints and the Timer derive from them with no solve at open (story
+   * 26) and none at launch (story 32). Attempts and results are keyed
+   * by the custom id — the same store key its Stars and Bests read back
+   * from. Nothing played-set rides along: no completion celebration, no
+   * Tier Unlock, no coach — the lifetime total and the Celebration stay
+   * the played set's (stories 31, ADR 0022).
+   *
+   * An unknown id or an entry whose verification has not succeeded
+   * refuses: false, and the app stays wherever it was. Returns true
+   * with the Attempt open otherwise.
+   */
+  openCustomMaze(customId: string): boolean {
+    const entry = this.#progress.customMaze(customId)
+    if (entry === null) {
+      return false
+    }
+    // The play gate (spec story 39; ADR 0022 rejects "open unverified"):
+    // a stored entry without a verified Route and Pars — an import
+    // awaiting its first-open verification — cannot be played. There is
+    // nothing to derive Pars, Timer or Hints from, and Stars earned
+    // unverified would be Stars the Solver never vouched for. The store
+    // keeps Route and Pars as a pair (both or neither), so checking one
+    // gate and narrowing both is the same rule said once.
+    const { route, pars } = entry
+    if (route === null || pars === null) {
+      return false
+    }
+    // The file is the truth (ADR 0020): parse it for the Maze model and
+    // the identity the open state renders from. A stored entry's file
+    // always parses — the store validated it at save/import and again at
+    // every boot — so a throw here is a store bug, and a loud one beats
+    // a Custom that plays a Maze its file does not describe.
+    const file = loadMazeFile(entry.fileText)
+    this.#session = new GameSession(file.maze, {
+      // The stored Pars, passed through untouched — the derivation a
+      // played Maze gets from its curated entry.
+      pars,
+      // The Timer, when the inherited Tier has one: `timerFor` from the
+      // file's `tier` line and the STORED pars — the same one source of
+      // truth the curated entries precompute with at build time, never
+      // recomputed or re-solved here.
+      timerMs: timerFor(file.meta.tier, pars),
+      // The checked-in-Route rule (ADR 0002) applied to the stored one:
+      // the Route supplies the Hints, never re-solved here.
+      route,
+      // Bests record into the shared store under the custom id — the
+      // same key its card reads them back with (ADR 0022).
+      progress: this.#progress,
+      mazeKey: customId,
+    })
+    this.#openIndex = null
+    this.#openCustom = { customId, name: file.meta.name!, tier: file.meta.tier }
+    this.#coach = null
     this.#emitChange()
     return true
   }
@@ -217,6 +400,7 @@ export class RingMazeApp {
     }
     this.#session = null
     this.#openIndex = null
+    this.#openCustom = null
     // The coach is the Attempt's: abandoned with it (an uncompleted
     // coach simply shows again next time the first Maze opens).
     this.#coach = null
@@ -232,6 +416,49 @@ export class RingMazeApp {
   resetProgress(): void {
     this.#progress.resetProgress()
     this.#emitChange()
+  }
+
+  /**
+   * Delete a Custom Maze from its Gallery card (spec story 34), after
+   * the screen's confirmation (story 35 — the ask is the screen's to
+   * render, the deletion is the app's to do): the store removes the
+   * file, Route, Pars and the results keyed by the custom id in one
+   * stroke, and the announcement re-renders the gallery without it.
+   */
+  deleteCustomMaze(customId: string): void {
+    this.#progress.deleteCustomMaze(customId)
+    this.#emitChange()
+  }
+
+  /**
+   * Open a stored Custom Maze for editing (spec story 34's Edit action;
+   * ticket T9): the editor flow reopens its very identity in place, so
+   * a save keeps its results. See {@link RingMazeApp.editor}.
+   */
+  editCustom(customId: string): void {
+    this.#editorFlow.edit(customId)
+  }
+
+  /**
+   * The Share action's text (spec story 37; ADR 0022 "Sharing"; ticket
+   * #48): the stored Custom Maze's raw Maze file text, exactly as
+   * stored — the same human-readable format the played set ships,
+   * carrying the `custom` line that re-identifies it on a friend's
+   * device. The clipboard is the screen's to write (the session layer
+   * stays DOM-free): this hands over exactly what Copy must write, and
+   * the screen's copy feedback reports how the write went.
+   */
+  shareCustomText(customId: string): string {
+    return this.#progress.shareCustomText(customId)
+  }
+
+  /**
+   * Open the Template picker for a new Custom Maze (spec story 1's New
+   * card; ticket T9): the editor flow shows the gallery's own template
+   * data, and the pick clones through the store's minter.
+   */
+  newCustomMaze(): void {
+    this.#editorFlow.openPicker()
   }
 
   #emitChange(): void {

@@ -39,34 +39,41 @@
 /* A Tier section carries its accent; every card inside inherits it
    (spec: "each Tier has its own accent palette within each theme"). The
    landing demo wears its reel's Tier's accent the same way, from the
-   data-tier the mount sets on the svg. */
+   data-tier the mount sets on the svg — and so does a Custom Maze's
+   card, from the Tier whose rules it inherited (ADR 0022). */
 .tier-section[data-tier='warm-up'],
-.maze-demo[data-tier='warm-up'] {
+.maze-demo[data-tier='warm-up'],
+.custom-card[data-tier='warm-up'] {
   --tier-accent: var(--tier-warm-up);
 }
 
 .tier-section[data-tier='traps'],
-.maze-demo[data-tier='traps'] {
+.maze-demo[data-tier='traps'],
+.custom-card[data-tier='traps'] {
   --tier-accent: var(--tier-traps);
 }
 
 .tier-section[data-tier='against-the-clock'],
-.maze-demo[data-tier='against-the-clock'] {
+.maze-demo[data-tier='against-the-clock'],
+.custom-card[data-tier='against-the-clock'] {
   --tier-accent: var(--tier-against-the-clock);
 }
 
 .tier-section[data-tier='dense'],
-.maze-demo[data-tier='dense'] {
+.maze-demo[data-tier='dense'],
+.custom-card[data-tier='dense'] {
   --tier-accent: var(--tier-dense);
 }
 
 .tier-section[data-tier='ramps'],
-.maze-demo[data-tier='ramps'] {
+.maze-demo[data-tier='ramps'],
+.custom-card[data-tier='ramps'] {
   --tier-accent: var(--tier-ramps);
 }
 
 .tier-section[data-tier='black-hole'],
-.maze-demo[data-tier='black-hole'] {
+.maze-demo[data-tier='black-hole'],
+.custom-card[data-tier='black-hole'] {
   --tier-accent: var(--tier-black-hole);
 }
 
@@ -502,7 +509,8 @@ h1 {
 /* The settings sheet: a real dialog over the gallery (spec: "a settings
    sheet from the gallery"). Its controls are real buttons; the native
    dialog gives focus trapping and Escape for free. */
-.settings-sheet {
+.settings-sheet,
+.custom-delete {
   width: min(92vw, 420px);
   max-height: min(80dvh, 640px);
   overflow-y: auto;
@@ -515,7 +523,12 @@ h1 {
   font: inherit;
 }
 
-.settings-sheet::backdrop {
+/* One scrim behind every modal dialog: the same dim, one rule (each
+   dialog's own section styles only its body). */
+.settings-sheet::backdrop,
+.custom-delete::backdrop,
+.custom-import::backdrop,
+.editor-save-dialog::backdrop {
   background: rgb(0 0 0 / 55%);
 }
 
@@ -649,7 +662,235 @@ h1 {
 .settings-reset:focus-visible,
 .settings-close:focus-visible,
 .settings-cancel:focus-visible,
-.settings-confirm:focus-visible {
+.settings-confirm:focus-visible,
+.new-custom-card:focus-visible,
+.import-custom-card:focus-visible,
+.custom-action:focus-visible,
+.custom-delete-cancel:focus-visible,
+.custom-delete-confirm:focus-visible,
+.custom-import-action:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The gallery's Custom section (ADR 0022, ticket #47): below the Tier
+   sections — the player's Mazes under the campaign. Same layout idiom
+   as a Tier section; it always renders, even with nothing stored, so
+   authoring's entry point is always on the screen. */
+.custom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The New Custom Maze card: the one obvious entry point into authoring
+   (spec story 1). Reads like a card, but its dashed edge says "create",
+   not "play". */
+.new-custom-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 10px;
+  background: var(--surface);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* One Custom Maze's workbench card (spec story 34). The card is a
+   container — its actions are the real buttons, so no nested-interactive
+   trap — carrying its inherited Tier's accent in the same --tier-accent
+   variable the Tier sections map from data-tier. */
+.custom-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+/* The workbench's action row: four real buttons — Play, Edit, Share,
+   Delete — routing through the app, which owns every rule. */
+.custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.custom-action {
+  padding: 5px 10px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* The delete confirmation (spec story 35): the ask before the loss.
+   Shares the settings sheet's dialog chrome; its destructive button is
+   the reset button's danger styling. */
+.custom-delete h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.custom-delete-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.custom-delete-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.custom-delete-cancel,
+.custom-delete-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-delete-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.custom-delete-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: var(--on-fail);
+}
+
+/* The import entry (spec story 38, ticket #48): beside the New card,
+   the one paste path — reads like a card button, like the New card. */
+.import-custom-card {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* What Share's copy announced (spec story 37): a live region under the
+   header — one line, quiet, not a dialog of its own. */
+.custom-share-status {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 1em;
+}
+
+/* The import dialog (spec stories 38–43, ticket #48): the settings
+   sheet's dialog chrome, with room for the paste field. */
+.custom-import {
+  width: min(92vw, 480px);
+  max-height: min(85dvh, 680px);
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+.custom-import h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.custom-import-intro {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.custom-import-paste {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 132px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.custom-import-paste[hidden] {
+  display: none;
+}
+
+.custom-import-status {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+
+.custom-import-status:empty {
+  display: none;
+}
+
+.custom-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.custom-import-action {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-import textarea:focus-visible,
+.custom-import-action:focus-visible,
+.import-custom-card:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -768,4 +1009,316 @@ h1 {
       transform: translateY(-6px);
     }
   }
+}
+
+/* The Custom Maze editor (ADR 0022, ticket #50): the authoring screen —
+   the Template picker, the board drawn exactly as the Maze will play,
+   the rules read-only, the naming field, and the save dialog's states.
+   Same visual idioms as the gallery: surface cards, the accent outline
+   for focus, the Tier accent carried by data-tier. */
+#editor {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+#editor[hidden] {
+  display: none;
+}
+
+.editor-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 480px);
+}
+
+.editor-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.editor-back {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-intro {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The board: the Maze, square, at its viewBox reach — the markers sit
+   in the same svg coordinate system, so what you can grab is exactly
+   what you can see. */
+.editor-board-frame {
+  width: min(92vw, 480px);
+  aspect-ratio: 1;
+  touch-action: none;
+  cursor: grab;
+}
+
+.editor-board-frame:active {
+  cursor: grabbing;
+}
+
+.editor-maze {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The marker layer: one circle per part, over the drawn Maze. The
+   selected part wears the accent; the dragged one, the fail colour. */
+.editor-marker {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.editor-marker-gate,
+.editor-marker-pocket {
+  stroke: color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
+.editor-marker-cove {
+  stroke: color-mix(in srgb, var(--star) 75%, transparent);
+}
+
+.editor-marker-trap {
+  stroke: color-mix(in srgb, var(--fail) 75%, transparent);
+}
+
+.editor-marker-jump,
+.editor-marker-paddle {
+  stroke: color-mix(in srgb, var(--tier-accent, var(--accent)) 85%, transparent);
+}
+
+.editor-marker-selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.editor-marker-dragging {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* The rules (story 16): displayed, locked — no input exists. */
+.editor-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  width: 100%;
+}
+
+/* The naming field (stories 18–20): a real field with its label. */
+.editor-naming {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.editor-name-label {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+
+.editor-name-input {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The part controls: add per kind, remove for the selection. */
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.editor-action {
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.editor-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.editor-save {
+  padding: 12px 32px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--bg);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The drag flag (story 48): said where the drags are. */
+.editor-flag {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.editor-error {
+  color: var(--fail);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* The Template picker: one button per Template, the played set and the
+   stored Customs alike (spec story 3). */
+.editor-templates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 480px);
+}
+
+.editor-template {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-template-kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The save dialog (the T5 states): "Verifying…" with cancel, the
+   once-only Try-again, the refusal with the stuck hint, "too complex".
+   Native dialog gives focus trapping and Escape for free. */
+.editor-save-dialog {
+  width: min(92vw, 420px);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font: inherit;
+}
+
+.editor-save-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.editor-stuck-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-save-dialog button {
+  padding: 10px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* Every editor control is keyboard focusable with a visible focus
+   (spec story 48, ADR 0011): the accent outline, same as the cards. */
+.editor-back:focus-visible,
+.editor-name-input:focus-visible,
+.editor-action:focus-visible,
+.editor-save:focus-visible,
+.editor-template:focus-visible,
+.editor-save-dialog button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The editor wears the open draft's Tier accent (ADR 0022: a clone
+   keeps its Template's rules — its colour says which). */
+#editor[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+#editor[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+#editor[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
+}
+
+#editor[data-tier='dense'] {
+  --tier-accent: var(--tier-dense);
+}
+
+#editor[data-tier='ramps'] {
+  --tier-accent: var(--tier-ramps);
+}
+
+#editor[data-tier='black-hole'] {
+  --tier-accent: var(--tier-black-hole);
 }

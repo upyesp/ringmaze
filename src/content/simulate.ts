@@ -69,8 +69,9 @@ export function planFromRoute(route: Route): RoutePlan {
 
 /** One 60 Hz tick, the fixed timestep the driver advances in. */
 const TICK_MS = 1000 / 60
-/** Drag radius inside each Ring's band (stage units, spike-tested). */
-const DRAG_RADIUS = { inner: 100, outer: 185 } as const
+/** Drag radius inside each Ring's band (stage units, spike-tested);
+ * shared with the browser twin (e2e/play-maze.ts) so the two aim alike. */
+export const DRAG_RADIUS = { inner: 100, outer: 185 } as const
 /** Pointer polar starting angle per Ring (spike-tested). */
 const DRAG_START_POLAR = { inner: Math.PI / 4, outer: 0 } as const
 /** Pointer arc per move; small enough to stay one-to-one and flick-free. */
@@ -88,8 +89,10 @@ const WAITS = {
   chuteRest: 3000,
   home: 7000,
 } as const
-/** Below this speed (stage units per second) the Ball counts as at rest. */
-const CALM_SPEED = 15
+/** Below this speed (stage units per second) the Ball counts as at rest;
+ * shared with the browser twin (e2e/play-maze.ts) so the two rest tests
+ * cannot drift apart. */
+export const CALM_SPEED = 15
 /**
  * How many ring radians a Black Hole carry sweeps per stage unit the
  * Ball advances along the innermost wall: the Ball sits in the wall's

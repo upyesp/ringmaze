@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { playedMazes } from '../src/content/played-mazes'
+import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { verifyMazeBounded } from '../src/content/verify'
+import type { SolveAttempt } from '../src/content/solver'
+import { cloneCustomText } from '../src/session/custom-mazes'
+import { TIERS } from '../src/content/tiers'
+import type { VerificationOutcome } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
 import { mazeLabel, tierSections } from '../src/session/gallery'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { progressionFixture } from './helpers/progression'
+import { MAZE_TEXTS } from '../src/content/maze-texts'
+import { type VerifyExecutor, type VerifyHandle, type VerifyRequest } from '../src/session/verify-runner'
 
 const mazes = playedMazes()
 
@@ -240,5 +248,191 @@ describe('the open Maze’s name', () => {
     expect(fresh.openLabel).toBe('Traps 1')
     fresh.toGallery()
     expect(fresh.openLabel).toBeNull()
+  })
+})
+describe('the app’s Custom Maze surface', () => {
+  /** An app whose device has one stored Custom Maze ("Spiral", cloned
+   * from Warm-Up 1) with two recorded Stars. */
+  const customApp = (): { fresh: RingMazeApp; progress: ProgressStore } => {
+    const { app: fresh, progress } = app()
+    const template = serializeMazeFile(mazeFileFor(mazes[0]!.curated))
+    progress.saveCustomMaze('abc12345', {
+      fileText: cloneCustomText(template, 'abc12345', 'Spiral'),
+      route: mazes[0]!.route,
+      pars: mazes[0]!.curated.pars,
+    })
+    progress.recordSolve('abc12345', 2, 4321)
+    return { fresh, progress }
+  }
+
+  it('exposes the gallery sections with the Custom section last', () => {
+    const { fresh } = customApp()
+    const sections = fresh.sections()
+    expect(sections).toHaveLength(TIERS.length + 1)
+    expect(sections.at(-1)).toMatchObject({ kind: 'custom' })
+    const custom = sections.at(-1)
+    if (custom === undefined || custom.kind !== 'custom') {
+      throw new Error('no Custom section')
+    }
+    expect(custom.cards.map((card) => card.name)).toEqual(['Spiral'])
+    expect(custom.cards[0]).toMatchObject({ unlocked: true, bestStars: 2 })
+  })
+
+  it('deletes a Custom Maze through the store — file and results together — and announces the change', () => {
+    const { fresh, progress } = customApp()
+    let changes = 0
+    fresh.onChange = () => {
+      changes += 1
+    }
+    fresh.deleteCustomMaze('abc12345')
+    expect(progress.customIds()).toEqual([])
+    expect(progress.bestStars('abc12345')).toBeNull()
+    expect(progress.bestSolveTimeMs('abc12345')).toBeNull()
+    expect(changes).toBe(1)
+  })
+
+  it('refuses to delete a Custom Maze it does not have', () => {
+    const { fresh } = customApp()
+    expect(() => fresh.deleteCustomMaze('nope0000')).toThrow(/no Custom Maze/)
+  })
+
+  it('keeps the lifetime total the played set’s: custom Stars add nothing', () => {
+    const { fresh } = customApp()
+    expect(fresh.lifetime()).toEqual({ earned: 0, total: mazes.length * 3 })
+  })
+
+  it('routes the Custom authoring entries through the editor flow (ticket #50)', () => {
+    const { fresh } = customApp()
+    // The Edit action: the stored Custom reopens under its own identity.
+    fresh.editCustom('abc12345')
+    expect(fresh.editor.state.phase).toBe('editing')
+    if (fresh.editor.state.phase !== 'editing') throw new Error('unreachable')
+    expect(fresh.editor.state.draft.file.meta.name).toBe('Spiral')
+    fresh.editor.close()
+    // The New card: the Template picker opens.
+    fresh.newCustomMaze()
+    expect(fresh.editor.state.phase).toBe('picking')
+    fresh.editor.close()
+  })
+
+  it('shareCustomText hands over the stored file text — what Copy writes (spec story 37)', () => {
+    const { fresh, progress } = customApp()
+    const stored = progress.customMaze('abc12345')
+    expect(stored).not.toBeNull()
+    // Exactly the raw Maze file text as stored: the same human-readable
+    // format the played set ships, `custom` line and name included.
+    expect(fresh.shareCustomText('abc12345')).toBe(stored!.fileText)
+    expect(fresh.shareCustomText('abc12345')).toContain('custom abc12345')
+  })
+
+  it('refuses to share a Custom Maze it does not have', () => {
+    const { fresh } = customApp()
+    expect(() => fresh.shareCustomText('nope0000')).toThrow(/no Custom Maze/)
+  })
+
+  // The wait is one macrotask tick — exact — but the verdict step runs
+  // the real CPU-bound unbounded solver, and a loaded CI box can push
+  // that past vitest's 5 s default. Headroom, not a wait the test performs.
+  it('announces an import\u2019s store changes — at the storing and the verdict, not every solver tick (ticket #48)', { timeout: 30_000 }, async () => {
+    // A scripted executor that emits solver ticks, so the pin can tell
+    // the transitions apart from the noise between them.
+    const settlers: ((outcome: VerificationOutcome) => void)[] = []
+    const capture: { progress: ((attempt: SolveAttempt) => void) | null } = { progress: null }
+    const executor: VerifyExecutor = {
+      run: (request: VerifyRequest): VerifyHandle => {
+        capture.progress = request.onProgress ?? null
+        return {
+          outcome: new Promise<VerificationOutcome>((resolve) => settlers.push(resolve)),
+          abandon: (): void => undefined,
+        }
+      },
+    }
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter), { verifyExecutor: executor })
+    let changes = 0
+    fresh.onChange = () => {
+      changes += 1
+    }
+
+    const text = cloneCustomText(serializeMazeFile(mazeFileFor(mazes[0]!.curated)), 'abcd1234', 'From A Friend')
+    fresh.importFlow.present(text)
+    // The storing announced: the unverified Maze is on its card now.
+    expect(changes).toBe(1)
+
+    // Solver ticks between the transitions are not announcements.
+    capture.progress?.({ plan: {}, postRotation: 0, rotation: null, failure: 'drop' } as unknown as SolveAttempt)
+    capture.progress?.({ plan: {}, postRotation: 0, rotation: null, failure: 'transfer' } as unknown as SolveAttempt)
+    expect(changes).toBe(1)
+
+    const outcome = verifyMazeBounded(loadMazeFile(text).maze, 'abcd1234', 'warm-up')
+    if (outcome.end !== 'verified') throw new Error('fixture file did not verify')
+    settlers.shift()!(outcome)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // The verdict announced: Route and Pars saved, the card is playable.
+    expect(changes).toBe(2)
+  })
+})
+
+/**
+ * The app's Custom Maze flows (ticket #46): the save gate and the
+ * import flow are the app's session-layer members, so every screen
+ * drives them through the app (no rule decided in the DOM). The
+ * executor is injected at composition — the tests below use the inline
+ * default and a scripted double; `game.ts` passes the Worker executor.
+ */
+describe('the app\u2019s custom maze flows', () => {
+  const playedWarmUp1 = (): string => MAZE_TEXTS['./mazes/warm-up/01.maze']!
+
+  it('exposes the save gate and the import flow, wired to the app\u2019s own store', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter))
+    expect(fresh.saveGate.state.phase).toBe('idle')
+    expect(fresh.importFlow.state.phase).toBe('idle')
+
+    // The flows write through the same store the app reads: a save the
+    // gate persists is a Custom Maze the gallery's data can list.
+    const progress = new ProgressStore(adapter)
+    const draft = progress.createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    expect(fresh.saveGate.state.phase).toBe('verifying')
+    fresh.saveGate.cancel()
+    expect(fresh.saveGate.state.phase).toBe('cancelled')
+    expect(progress.customIds()).toEqual([])
+  })
+
+  // The single-tick wait is exact, but the inline default executor runs
+  // the real CPU-bound unbounded solver, and a loaded CI box can push
+  // that past vitest's 5 s default. Headroom, not a wait the test performs.
+  it('a save through the app runs the real verifier and persists the Custom Maze', { timeout: 30_000 }, async () => {
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter))
+    const draft = new ProgressStore(adapter).createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fresh.saveGate.state.phase).toBe('saved')
+    // Visible through the app's own gallery data source:
+    const progress = new ProgressStore(adapter)
+    expect(progress.customIds()).toEqual([draft.customId])
+  })
+
+  it('the composition\u2019s executor is what runs the verifications', () => {
+    const requests: VerifyRequest[] = []
+    const executor: VerifyExecutor = {
+      run: (req: VerifyRequest): VerifyHandle => {
+        requests.push(req)
+        return {
+          outcome: new Promise<VerificationOutcome>(() => {}),
+          abandon: (): void => undefined,
+        }
+      },
+    }
+    const adapter = new InMemoryProgressAdapter()
+    const progress = new ProgressStore(adapter)
+    const fresh = new RingMazeApp(mazes, progress, { verifyExecutor: executor })
+    const draft = progress.createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.key).toBe(draft.customId)
+    expect(requests[0]!.budgetMs).toBe(30_000)
   })
 })

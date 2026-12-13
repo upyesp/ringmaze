@@ -12,7 +12,9 @@ import { wrapToPi } from '../session/geometry'
  * with a plain-English error naming the line. Whether the Maze is
  * *good* — solvable, no straight drop, Pars in its Tier's band, every
  * opening visible — is Curation's job (the content tests pin it), not
- * the loader's.
+ * the loader's. Custom Mazes use the same language (ADR 0022): a
+ * `custom <id>` line marks a file player-authored and a `name` line
+ * carries the author's name; one parser validates both kinds.
  *
  * Degrees are whole numbers clockwise from 12 o'clock; the model's
  * radians are `wrapToPi((D − 90) × π / 180)` — exact in floating point
@@ -91,6 +93,10 @@ export interface MazeFileMeta {
   readonly number: number
   /** The header comment lines, verbatim (provenance, nudges). */
   readonly provenance: readonly string[]
+  /** The `custom` line's id, marking the file player-authored (ADR 0022); played files carry none. */
+  readonly customId?: string
+  /** The `name` line's text, the author's Maze name, verbatim; the "Custom 1" default is not the parser's job. */
+  readonly name?: string
 }
 
 /** One parsed Maze file: its identity, its placement, and the Maze it builds. */
@@ -137,7 +143,13 @@ export class MazeFileError extends Error {
 }
 
 /** The keywords a line may start with, for "did you mean" hints. */
-const KEYWORDS = ['maze', 'tier', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
+const KEYWORDS = ['maze', 'tier', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
+
+/** A custom line's id: short lowercase alphanumeric (the Custom Maze's stable identity, ADR 0022).
+ * Exported for the Session layer's id minter, which must emit ids inside this very grammar. */
+export const CUSTOM_ID_PATTERN = /^[a-z0-9]{6,16}$/
+/** A name line's longest carry: a Card label, not a file's content. */
+const MAX_NAME_CHARACTERS = 60
 
 /** Edit distance ≤ 2, for close-miss keyword hints only. */
 const closeTo = (word: string, keyword: string): boolean => {
@@ -205,6 +217,8 @@ export function parseMazeFileContent(text: string): {
   number: number
   provenance: readonly string[]
   content: MazeFileContent
+  customId?: string
+  name?: string
 } {
   const lines = text.split('\n')
   const gates: GateEntry[] = []
@@ -216,6 +230,8 @@ export function parseMazeFileContent(text: string): {
   const provenance: string[] = []
   let mazeNumber: number | undefined
   let tierLine: { tier: Tier; line: number } | undefined
+  let customLine: { id: string; line: number } | undefined
+  let nameLine: { name: string; line: number } | undefined
   let timerLines: number[] = []
   let gravityLines: number[] = []
   let bodyStarted = false
@@ -262,6 +278,36 @@ export function parseMazeFileContent(text: string): {
         throw new MazeFileError(line, 'a second tier line — a file defines one Maze')
       }
       tierLine = { tier: rest as Tier, line }
+      return
+    }
+    if (word === 'custom') {
+      const rest = code.slice('custom'.length).trim()
+      if (!CUSTOM_ID_PATTERN.test(rest)) {
+        throw new MazeFileError(
+          line,
+          rest === ''
+            ? 'a custom line carries the Maze\'s id — "custom 7k3f9a"'
+            : `"${rest}" is not a valid custom id — ids are 6 to 16 lowercase letters and digits, like "7k3f9a"`,
+        )
+      }
+      if (customLine !== undefined) {
+        throw new MazeFileError(line, 'a second custom line — a file carries one id')
+      }
+      customLine = { id: rest, line }
+      return
+    }
+    if (word === 'name') {
+      const rest = code.slice('name'.length).trim()
+      if (rest === '') {
+        throw new MazeFileError(line, 'a name line carries the Maze\'s name — "name Custom 1"')
+      }
+      if (rest.length > MAX_NAME_CHARACTERS) {
+        throw new MazeFileError(line, `the name runs past ${MAX_NAME_CHARACTERS} characters — keep a Maze name short enough for a Card`)
+      }
+      if (nameLine !== undefined) {
+        throw new MazeFileError(line, 'a second name line')
+      }
+      nameLine = { name: rest, line }
       return
     }
     if (word === 'timer') {
@@ -351,6 +397,8 @@ export function parseMazeFileContent(text: string): {
     tierWord: tierLine.tier,
     number: mazeNumber,
     provenance,
+    ...(customLine === undefined ? {} : { customId: customLine.id }),
+    ...(nameLine === undefined ? {} : { name: nameLine.name }),
     content: { gates, paddles, traps, coves, pocket, jumps, timerLines, gravityLines },
   }
 }
@@ -471,9 +519,9 @@ const buildGates = (content: MazeFileContent, wall: WallWord): GateModel[] =>
  * breaks a rule.
  */
 export function loadMazeFile(text: string): MazeFile {
-  const { tierWord, number, provenance, content } = parseMazeFileContent(text)
+  const { tierWord, number, provenance, customId, name, content } = parseMazeFileContent(text)
   checkContent(content, tierWord)
-  const meta: MazeFileMeta = { tier: tierWord, number, provenance }
+  const meta: MazeFileMeta = { tier: tierWord, number, provenance, ...(customId === undefined ? {} : { customId }), ...(name === undefined ? {} : { name }) }
   const rules = TIER_RULES[tierWord]
 
   const paddles = (ring: 'outer' | 'inner'): PaddleModel[] =>
@@ -589,10 +637,18 @@ export function toMazeFileContent(maze: MazeModel): MazeFileContent {
  * Write a Maze file's canonical text: the exact formatting the shipped
  * 60 use, and a fixed point of {@link parseMazeFile} +
  * {@link serializeMazeFile} (parse(write(f)) rewrites byte-identical).
+ * A custom file's header reads identity → authorship → mechanics:
+ * maze, tier, custom, name, then the Tier's flags (ADR 0022).
  */
-export function serializeMazeFile(file: MazeFile): string {
+export function serializeMazeFile(file: Pick<MazeFile, 'meta' | 'content'>): string {
   const { meta, content } = file
   const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`, `tier ${meta.tier}`]
+  if (meta.customId !== undefined) {
+    lines.push(`custom ${meta.customId}`)
+  }
+  if (meta.name !== undefined) {
+    lines.push(`name ${meta.name}`)
+  }
   if (TIER_RULES[meta.tier].timer) {
     lines.push('timer on')
   }

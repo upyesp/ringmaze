@@ -1,7 +1,9 @@
 import type { RingMazeApp } from '../session/app'
-import { mazeLabel, tierSections, type GalleryCard } from '../session/gallery'
+import { mazeLabel, type CustomCard, type CustomSection, type DeleteConfirmation, type GalleryCard } from '../session/gallery'
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
+import { mountImportDialog, type ImportDialog } from './import-dialog'
+import type { CopyOutcome } from './clipboard'
 
 /**
  * The gallery: the app's home screen (spec: "Presentation — Gallery").
@@ -10,12 +12,26 @@ import { mazePreviewSvg } from './maze-preview'
  * renders the app's cards and lifetime total and never decides a rule —
  * opening a Maze goes through the app, which enforces the unlock rule.
  *
- * Tier sections come from the Session layer's `tierSections` view-model
+ * Tier sections come from the Session layer's section view-model
  * (ticket #11): sections in progression order, each named, each carrying
  * its Tier's accent from the active theme's palette via the CSS
  * variables the theme controller writes — every card of the section
  * inherits it, so the accent is the Maze's Tier's and restyles live on
  * a theme change (ticket #13).
+ *
+ * The Custom section (ADR 0022, ticket #47) renders below them: the New
+ * Custom Maze card, the Import entry, and one always-unlocked workbench
+ * card per stored Custom Maze — Play / Edit / Share / Delete as real
+ * buttons whose clicks route through the app (which owns every rule and
+ * refuses an action whose wiring has not landed; the DOM decides
+ * nothing). Delete asks first (spec story 35): the card action's confirm
+ * data — the id and the Maze name, minted by the view-model — fills a
+ * dialog, and no deletion happens until its Delete button routes the
+ * decision through the app. Share (spec story 37, ticket #48) copies the
+ * stored Maze file text through the app's shareCustomText and the
+ * injected clipboard port, and announces how the write went; Import
+ * (spec story 38, ticket #48) opens the import dialog this screen
+ * mounts — the flow behind it is the app's, which the dialog renders.
  */
 
 /** The three Stars' card text: filled for earned, hollow for the rest. */
@@ -25,9 +41,12 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
-/** What the gallery needs beyond the app: the settings sheet to open. */
+/** What the gallery needs beyond the app: the settings sheet to open,
+ * and where Share's copy writes (the real clipboard at composition; a
+ * fake in tests). */
 export interface GalleryDeps {
   readonly settings: SettingsScreen
+  readonly copyText: (text: string) => Promise<CopyOutcome>
 }
 
 function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
@@ -78,6 +97,130 @@ function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButt
   return button
 }
 
+/**
+ * One Custom Maze's workbench card (spec story 34): the same body a
+ * played Maze's card has — Preview, name, Stars, Best — plus its four
+ * action buttons. The card itself is a container, not a button: its
+ * actions are the buttons, so no nested-interactive trap. The card
+ * carries its inherited Tier in data-tier, so it wears that Tier's
+ * accent (ADR 0022: a clone keeps its Template's rules — its colour
+ * says which).
+ */
+function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void): HTMLElement {
+  const element = document.createElement('div')
+  element.className = 'custom-card'
+  element.dataset.customId = card.customId
+  element.dataset.tier = card.tier
+
+  const preview = document.createElement('span')
+  preview.className = 'maze-preview-frame'
+  preview.innerHTML = mazePreviewSvg(card.maze)
+  element.appendChild(preview)
+
+  const name = document.createElement('span')
+  name.className = 'maze-name'
+  name.textContent = card.name
+  element.appendChild(name)
+
+  const stars = document.createElement('span')
+  stars.className = 'maze-stars'
+  stars.textContent = starsText(card.bestStars)
+  element.appendChild(stars)
+
+  const best = document.createElement('span')
+  best.className = 'maze-best'
+  best.textContent = `best ${bestTimeText(card.bestSolveTimeMs)}`
+  element.appendChild(best)
+
+  const actions = document.createElement('span')
+  actions.className = 'custom-actions'
+  actions.setAttribute('role', 'group')
+  actions.setAttribute('aria-label', `${card.name} actions`)
+  element.appendChild(actions)
+
+  // The actions route through the app — every one, wired or not: the
+  // app refuses loudly until the owning ticket lands (the DOM decides
+  // nothing). Delete's click opens the confirmation instead of deleting;
+  // the dialog's own buttons close the loop below.
+  for (const action of card.actions) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'custom-action'
+    button.dataset.customAction = action.kind
+    button.setAttribute('aria-label', `${action.label} ${card.name}`)
+    button.textContent = action.label
+    button.addEventListener('click', () => {
+      if (action.kind === 'delete') {
+        showDeleteConfirmation(action.confirm)
+        return
+      }
+      if (action.kind === 'play') {
+        app.openCustomMaze(card.customId)
+      } else if (action.kind === 'edit') {
+        app.editCustom(card.customId)
+      } else {
+        share(card)
+      }
+    })
+    actions.appendChild(button)
+  }
+  return element
+}
+
+/**
+ * The Custom section (ADR 0022): its heading, the New Custom Maze card,
+ * and one card per stored Custom. The section always renders — like the
+ * Tier sections — so authoring's entry point is always on the screen.
+ */
+function buildCustomSection(app: RingMazeApp, section: CustomSection, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void, openImport: () => void): HTMLElement {
+  const sectionEl = document.createElement('section')
+  sectionEl.className = 'custom-section'
+  sectionEl.dataset.section = 'custom'
+  const heading = document.createElement('h2')
+  heading.className = 'tier-name'
+  heading.textContent = section.label
+  sectionEl.appendChild(heading)
+
+  const cards = document.createElement('ul')
+  cards.className = 'maze-list'
+  const newCard = document.createElement('button')
+  newCard.type = 'button'
+  newCard.className = 'new-custom-card'
+  newCard.dataset.customAction = 'new'
+  newCard.setAttribute('aria-label', section.newCard.label)
+  newCard.textContent = section.newCard.label
+  // The authoring flow is the editor screen's (ticket T9): the card's
+  // click routes through the app like every other Custom action.
+  newCard.addEventListener('click', () => {
+    app.newCustomMaze()
+  })
+  const newItem = document.createElement('li')
+  newItem.appendChild(newCard)
+  cards.appendChild(newItem)
+  // The Import entry (spec story 38, ticket #48): the one paste path,
+  // identical on iOS and Android (ADR 0022 — no file handlers). Its
+  // click opens the dialog the gallery mounted; the flow behind it is
+  // the app's.
+  const importEntry = document.createElement('button')
+  importEntry.type = 'button'
+  importEntry.className = 'import-custom-card'
+  importEntry.dataset.customImportOpen = ''
+  importEntry.setAttribute('aria-haspopup', 'dialog')
+  importEntry.setAttribute('aria-label', section.importEntry.label)
+  importEntry.textContent = section.importEntry.label
+  importEntry.addEventListener('click', openImport)
+  const importItem = document.createElement('li')
+  importItem.appendChild(importEntry)
+  cards.appendChild(importItem)
+  for (const card of section.cards) {
+    const item = document.createElement('li')
+    item.appendChild(buildCustomCard(app, card, showDeleteConfirmation, share))
+    cards.appendChild(item)
+  }
+  sectionEl.appendChild(cards)
+  return sectionEl
+}
+
 /** What the gallery screen shows, rebuilt on refresh: cards and header total. */
 export interface GalleryScreen {
   /** Re-render from the app's current state (cards, unlock, total). */
@@ -118,17 +261,95 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   list.className = 'tier-sections'
   root.appendChild(list)
 
+  // The delete confirmation (spec story 35): one dialog, refilled with
+  // the deleting card's confirm data each time. Native <dialog> gives
+  // focus trapping and Escape for free (the settings sheet's idiom);
+  // Escape or Cancel destroys nothing — only the dialog's Delete button
+  // routes the decision through the app.
+  const deleteDialog = document.createElement('dialog')
+  deleteDialog.className = 'custom-delete'
+  deleteDialog.dataset.customDelete = ''
+  deleteDialog.setAttribute('aria-label', 'Delete a Custom Maze')
+  root.appendChild(deleteDialog)
+
+  const deleteHeading = document.createElement('h2')
+  deleteDialog.appendChild(deleteHeading)
+  const deleteBody = document.createElement('p')
+  deleteBody.className = 'custom-delete-body'
+  deleteDialog.appendChild(deleteBody)
+  const deleteButtons = document.createElement('div')
+  deleteButtons.className = 'custom-delete-buttons'
+  deleteDialog.appendChild(deleteButtons)
+  const cancelButton = document.createElement('button')
+  cancelButton.type = 'button'
+  cancelButton.className = 'custom-delete-cancel'
+  cancelButton.dataset.customDeleteAction = 'cancel'
+  cancelButton.textContent = 'Cancel'
+  cancelButton.addEventListener('click', () => {
+    deleteDialog.close()
+  })
+  deleteButtons.appendChild(cancelButton)
+  const confirmButton = document.createElement('button')
+  confirmButton.type = 'button'
+  confirmButton.className = 'custom-delete-confirm'
+  confirmButton.dataset.customDeleteAction = 'confirm'
+  confirmButton.textContent = 'Delete'
+  confirmButton.addEventListener('click', () => {
+    const customId = deleteDialog.dataset.customId
+    deleteDialog.close()
+    if (customId !== undefined) {
+      app.deleteCustomMaze(customId)
+    }
+  })
+  deleteButtons.appendChild(confirmButton)
+
+  const showDeleteConfirmation = (confirm: DeleteConfirmation): void => {
+    deleteDialog.dataset.customId = confirm.customId
+    deleteHeading.textContent = `Delete "${confirm.mazeName}"?`
+    deleteBody.textContent = `"${confirm.mazeName}" and its Stars and best Solve Time are deleted from this device. A copy you Shared still works on a friend's device.`
+    deleteDialog.showModal()
+  }
+
+  // Share (spec story 37, ticket #48): the text comes from the app —
+  // the raw stored Maze file text — and the write goes to the injected
+  // clipboard port (the real browser clipboard at composition). The
+  // outcome is announced in a live region: a silent failure would
+  // leave the player believing a share travelled when it did not.
+  const shareStatus = document.createElement('p')
+  shareStatus.className = 'custom-share-status'
+  shareStatus.dataset.shareStatus = ''
+  shareStatus.setAttribute('role', 'status')
+  root.appendChild(shareStatus)
+  const share = (card: CustomCard): void => {
+    const text = app.shareCustomText(card.customId)
+    void deps.copyText(text).then((outcome) => {
+      shareStatus.textContent =
+        outcome === 'copied'
+          ? `Copied "${card.name}" to the clipboard.`
+          : `Copying "${card.name}" failed — try again.`
+    })
+  }
+
+  // Import (spec story 38, ticket #48): the dialog this screen mounts;
+  // its states come from the app's import flow, which it renders and
+  // drives (mountImportDialog wires the flow's onChange).
+  const importDialog: ImportDialog = mountImportDialog(root, app)
+
   const refresh = (): void => {
     const lifetime = app.lifetime()
     total.textContent = `★ ${lifetime.earned} / ${lifetime.total}`
     total.setAttribute('aria-label', `Lifetime stars: ${lifetime.earned} of ${lifetime.total}`)
-    // Tier sections in order (spec: "Gallery — Tier sections in order,
-    // each with its name"), each listing its own cards. A card's label
-    // is its number within its Tier, "Warm-Up 3" (mazeLabel — the game
-    // screen titles the open Maze with the same name). The section carries
-    // the Tier's accent (--tier-accent, mapped from data-tier in CSS).
+    // The sections in the Session's order (ADR 0022 — the Custom section
+    // last): the Tier sections, then Custom. A card's label is its
+    // number within its Tier, "Warm-Up 3" (mazeLabel — the game screen
+    // titles the open Maze with the same name). A Tier section carries
+    // the Tier's accent (--tier-accent, mapped from data-tier in CSS);
+    // a Custom card carries its inherited Tier's the same way.
     list.replaceChildren(
-      ...tierSections(app.cards()).map((section) => {
+      ...app.sections().map((section) => {
+        if (section.kind === 'custom') {
+          return buildCustomSection(app, section, showDeleteConfirmation, share, () => importDialog.open())
+        }
         const sectionEl = document.createElement('section')
         sectionEl.className = 'tier-section'
         sectionEl.dataset.tier = section.tier

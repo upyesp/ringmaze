@@ -3,6 +3,7 @@ import { createHandmadeMaze } from '../src/content/maze'
 import { playedContent } from './played-content'
 import type { RingMazeDebugUiState } from '../src/game'
 import { SPOUT_HIT_RADIUS } from '../src/session/game-session'
+import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import type { SessionSnapshot } from '../src/session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../src/session/stage'
 import { HUD, RESULTS, centreOf, onStage } from '../src/presentation/layout'
@@ -540,7 +541,7 @@ test('tapping the Spout releases the Ball into the Outer Ring', async ({ page })
   await expect(coach).toBeHidden()
   await expect
     .poll(async () =>
-      page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}').coachSeen),
+      page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? '{}').coachSeen, PROGRESS_STORAGE_KEY),
     )
     .toBe(true)
   // The lifecycle, read live: the release started the Attempt clock, and
@@ -850,10 +851,11 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   const firstKey = `${first.tier}:${first.number}`
   await page.addInitScript(
     (stored) => {
-      window.localStorage.setItem('ringmaze.progress.v5', stored.progress!)
+      window.localStorage.setItem(stored.key, stored.progress!)
       window.localStorage.setItem('ringmaze.preferences.v1', stored.preferences!)
     },
     {
+      key: PROGRESS_STORAGE_KEY,
       progress: JSON.stringify({
         version: 5,
         bestStars: { [firstKey]: 3 },
@@ -891,7 +893,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
   await expect(cards.first()).toBeEnabled()
   await expect(cards.nth(1)).toBeDisabled()
-  const progress = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}'))
+  const progress = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? '{}'), PROGRESS_STORAGE_KEY)
   expect(progress.bestStars).toEqual({})
   // The coach flag clears with the results: the first-run coach would
   // show again on Maze 1.

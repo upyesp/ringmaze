@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { loadMazeFile, radiansToDegrees, serializeMazeFile } from '../src/content/maze-file'
 import { RESULTS, centreOf } from '../src/presentation/layout'
+import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { STAGE_WIDTH } from '../src/session/stage'
 import { playedContent } from './played-content'
 import { solveViaRoute } from './play-maze'
@@ -51,9 +52,9 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
   // done), with no Customs yet: the loop starts from the Gallery a real
   // author starts from. The played set is untouched baseline: Maze 1
   // open, Maze 2 locked, nothing earned.
-  await page.addInitScript((stored) => {
-    window.localStorage.setItem('ringmaze.progress.v5', stored)
-  }, JSON.stringify({ version: 5, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }))
+  await page.addInitScript(({ key, stored }) => {
+    window.localStorage.setItem(key, stored)
+  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 5, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
   await page.goto('/')
 
   const lifetimeTotal = page.locator('#gallery [data-lifetime-total]')
@@ -152,17 +153,17 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
   // Stored under its own minted identity, with a verified Route and Pars
   // — playing it will be instant (stories 21, 26).
   const stored = async (): Promise<{ id: string; fileText: string; best: number | null }> =>
-    page.evaluate(() => {
-      const payload = JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}')
+    page.evaluate((storageKey) => {
+      const payload = JSON.parse(window.localStorage.getItem(storageKey) ?? '{}')
       const customs = payload.customs ?? {}
       const id = Object.keys(customs)[0]!
       return { id, fileText: customs[id]!.fileText, best: payload.bestSolveTimeMs[id] ?? null }
-    })
+    }, PROGRESS_STORAGE_KEY)
   const { id: customId, fileText, best: bestBefore } = await stored()
   expect(customId).toMatch(/^[a-z0-9]{6,16}$/)
   const route = await page.evaluate(
-    (key) => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}').customs[key]!.route,
-    customId,
+    ({ storageKey, id }) => JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').customs[id]!.route,
+    { storageKey: PROGRESS_STORAGE_KEY, id: customId },
   )
 
   // --- Play the custom: its file, its name, its own results -----------

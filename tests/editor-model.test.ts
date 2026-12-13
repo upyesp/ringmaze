@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
-import { addGate, beginEditorDraft, moveGate, removeGate } from '../src/session/editor'
+import { addCove, addGate, beginEditorDraft, moveCove, moveGate, movePaddle, movePocket, removeCove, removeGate } from '../src/session/editor'
 
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
@@ -391,6 +391,86 @@ describe('removeGate', () => {
     expect(removed.ok).toBe(false)
     if (!removed.ok) {
       expect(removed.reason).toContain('home gates')
+    }
+  })
+})
+
+describe('movePaddle', () => {
+  it('moves a Ring’s paddle to a snapped whole degree', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const moved = movePaddle(draft, 'outer', rad(90.6))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(textOf(moved.draft)).toContain('paddle outer    at 91')
+      expect(moved.draft.dirty).toBe(true)
+    }
+  })
+
+  it('moves the inner paddle without touching the outer one', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const moved = movePaddle(draft, 'inner', rad(30))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(textOf(moved.draft)).toContain('paddle inner    at 30')
+      expect(textOf(moved.draft)).toContain('paddle outer    at 60')
+    }
+  })
+})
+
+describe('Coves', () => {
+  it('moveCove relocates a Cove to a snapped degree', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const cove = draft.file.content.coves.find((cove) => cove.degree === 40)!
+    const moved = moveCove(draft, cove, rad(60))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(textOf(moved.draft)).toContain('cove at 60')
+      expect(textOf(moved.draft)).not.toContain('cove at 40')
+    }
+  })
+
+  it('addCove adds a Cove; removeCove takes one away', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const added = addCove(draft, rad(340.5))
+    expect(added.ok).toBe(true)
+    if (!added.ok) throw new Error('addCove refused')
+    expect(textOf(added.draft)).toContain('cove at 340')
+    const cove = added.draft.file.content.coves.find((cove) => cove.degree === 340)!
+    const removed = removeCove(added.draft, cove)
+    expect(removed.ok).toBe(true)
+    if (removed.ok) {
+      expect(removed.draft.file.content.coves.map((cove) => cove.degree)).toEqual([40])
+    }
+  })
+
+  it('refuses a Cove that is not in this draft', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const other = beginEditorDraft(CUSTOM_TEMPLATE, { customId: 'bbb111' })
+    const stale = other.file.content.coves[0]!
+    const moved = moveCove(draft, stale, rad(60))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain('not part of this draft')
+    }
+  })
+})
+
+describe('movePocket', () => {
+  it('keeps the hub Pocket at 12 o’clock: a move there is clean and leaves the draft clean', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const moved = movePocket(draft, rad(0))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(moved.draft.dirty).toBe(false)
+    }
+  })
+
+  it('refuses any other position — the language pins the funnel above Home', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const moved = movePocket(draft, rad(90))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain("12 o'clock")
     }
   })
 })

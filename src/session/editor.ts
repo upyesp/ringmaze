@@ -3,6 +3,7 @@ import {
   MazeFileError,
   radiansToDegrees,
   serializeMazeFile,
+  type CoveEntry,
   type GateEntry,
   type MazeFile,
   type MazeFileContent,
@@ -188,4 +189,54 @@ export function removeGate(draft: EditorDraft, gate: GateEntry): EditorMutation 
   }
   const gates = draft.file.content.gates.filter((other) => other !== gate)
   return apply(draft, { ...draft.file.content, gates })
+}
+
+/**
+ * Move a Ring's Paddle to a whole degree (snapped from radians). The
+ * language locks the paddles' count — each Ring turns on exactly one —
+ * so a paddle moves but is never added or removed; the model offers no
+ * mutation that could break that rule.
+ */
+export function movePaddle(draft: EditorDraft, ring: 'outer' | 'inner', toRadians: number): EditorMutation {
+  const paddles = draft.file.content.paddles.map((paddle) =>
+    paddle.ring === ring ? { ...paddle, degree: radiansToDegrees(toRadians) } : paddle,
+  )
+  return apply(draft, { ...draft.file.content, paddles })
+}
+
+/** Move a Cove to a whole degree (snapped from radians). */
+export function moveCove(draft: EditorDraft, cove: CoveEntry, toRadians: number): EditorMutation {
+  if (!isPartOf(draft.file.content.coves, cove)) {
+    return { ok: false, reason: 'that cove is not part of this draft' }
+  }
+  const coves = draft.file.content.coves.map((other) => (other === cove ? { ...cove, degree: radiansToDegrees(toRadians) } : other))
+  return apply(draft, { ...draft.file.content, coves })
+}
+
+/** Add a Cove at a whole degree (snapped from radians). */
+export function addCove(draft: EditorDraft, atRadians: number): EditorMutation {
+  const coves = [...draft.file.content.coves, { degree: radiansToDegrees(atRadians), line: 0 }]
+  return apply(draft, { ...draft.file.content, coves })
+}
+
+/** Remove a Cove. */
+export function removeCove(draft: EditorDraft, cove: CoveEntry): EditorMutation {
+  if (!isPartOf(draft.file.content.coves, cove)) {
+    return { ok: false, reason: 'that cove is not part of this draft' }
+  }
+  const coves = draft.file.content.coves.filter((other) => other !== cove)
+  return apply(draft, { ...draft.file.content, coves })
+}
+
+/**
+ * Move the hub Pocket — which the language pins above Home at 12
+ * o'clock (every shipped file reads "pocket at 0"). A move to 12
+ * o'clock is a clean no-op; any other degree is refused with the
+ * loader's message. Relocating Home is therefore not a part edit: it
+ * would need a different rule than the played set plays under, and
+ * rules change only by cloning a different Template (ADR 0022).
+ */
+export function movePocket(draft: EditorDraft, toRadians: number): EditorMutation {
+  const pocket = { degree: radiansToDegrees(toRadians), line: 0 }
+  return apply(draft, { ...draft.file.content, pocket })
 }

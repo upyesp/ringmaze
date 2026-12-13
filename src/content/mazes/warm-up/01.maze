@@ -1,0 +1,22 @@
+# Maze 1 · Warm-Up · transcribed from seed "quiet-harbour" (generator v4)
+
+maze 1
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 93, span 21
+gate rim        at 314, span 23
+gate moat-outer at 152, span 27
+gate moat-outer at 96, span 29
+gate moat-outer at 309, span 28
+paddle outer    at 129
+
+# --- Inner Ring ---
+gate moat-inner at 96, span 23
+gate home       at 234, span 34
+paddle inner    at 265
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

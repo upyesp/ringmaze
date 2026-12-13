@@ -40,14 +40,14 @@ const storedPayload = (adapter: ProgressAdapter): unknown =>
 
 describe('the versioned storage key', () => {
   it('names the data version, so a shape change moves the key', () => {
-    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v3')
-    expect(PROGRESS_STORAGE_VERSION).toBe(3)
+    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v4')
+    expect(PROGRESS_STORAGE_VERSION).toBe(4)
   })
 
-  it('keys a Maze by its Tier and Seed (the same Seed and Tier is the same Maze)', () => {
-    expect(mazeStorageKey('warm-up', 'quiet-harbour')).toBe('warm-up:quiet-harbour')
-    // The same Seed in a different Tier is a different Maze.
-    expect(mazeStorageKey('traps', 'bramble')).not.toBe(mazeStorageKey('warm-up', 'bramble'))
+  it('keys a Maze by its Tier and number (the file is the Maze, its number is its identity)', () => {
+    expect(mazeStorageKey('warm-up', 1)).toBe('warm-up:1')
+    // The same number in a different Tier is a different Maze.
+    expect(mazeStorageKey('traps', 1)).not.toBe(mazeStorageKey('warm-up', 2))
   })
 })
 
@@ -64,7 +64,7 @@ describe('recording a solve', () => {
   it('persists best Stars and best Solve Time under the versioned key', () => {
     const adapter = seededAdapter(null)
     const store = new ProgressStore(adapter)
-    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const key = mazeStorageKey('warm-up', 1)
     store.recordSolve(key, 3, 4210)
     expect(store.bestStars(key)).toBe(3)
     expect(store.bestSolveTimeMs(key)).toBe(4210)
@@ -72,9 +72,9 @@ describe('recording a solve', () => {
     // the one-time coach flag (ticket #15), defaulted false like
     // hintConfirmed so pre-flag payloads still read.
     expect(storedPayload(adapter)).toEqual({
-      version: 3,
-      bestStars: { 'warm-up:quiet-harbour': 3 },
-      bestSolveTimeMs: { 'warm-up:quiet-harbour': 4210 },
+      version: 4,
+      bestStars: { 'warm-up:1': 3 },
+      bestSolveTimeMs: { 'warm-up:1': 4210 },
       hintConfirmed: false,
       coachSeen: false,
       tierUnlocksSeen: 0,
@@ -83,7 +83,7 @@ describe('recording a solve', () => {
 
   it('keeps the maximum Stars and the minimum Solve Time; a worse replay never lowers either', () => {
     const store = new ProgressStore(new InMemoryProgressAdapter())
-    const key = mazeStorageKey('traps', 'aldford')
+    const key = mazeStorageKey('traps', 3)
     store.recordSolve(key, 3, 4000)
     store.recordSolve(key, 1, 9000) // worse on both counts
     expect(store.bestStars(key)).toBe(3)
@@ -95,22 +95,22 @@ describe('recording a solve', () => {
 
   it('keeps Mazes independent of each other', () => {
     const store = new ProgressStore(new InMemoryProgressAdapter())
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 4000)
-    store.recordSolve(mazeStorageKey('traps', 'bramble'), 1, 8000)
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(3)
-    expect(store.bestStars(mazeStorageKey('traps', 'bramble'))).toBe(1)
-    expect(store.bestSolveTimeMs(mazeStorageKey('traps', 'bramble'))).toBe(8000)
+    store.recordSolve(mazeStorageKey('warm-up', 2), 3, 4000)
+    store.recordSolve(mazeStorageKey('traps', 1), 1, 8000)
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBe(3)
+    expect(store.bestStars(mazeStorageKey('traps', 1))).toBe(1)
+    expect(store.bestSolveTimeMs(mazeStorageKey('traps', 1))).toBe(8000)
   })
 
   it('reports null bests for a Maze nothing was recorded for', () => {
     const store = new ProgressStore(new InMemoryProgressAdapter())
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 
   it('survives a new store over the same adapter (a reload)', () => {
     const adapter = new InMemoryProgressAdapter()
-    const key = mazeStorageKey('against-the-clock', 'bramble')
+    const key = mazeStorageKey('against-the-clock', 1)
     new ProgressStore(adapter).recordSolve(key, 2, 5200)
     const reloaded = new ProgressStore(adapter)
     expect(reloaded.bestStars(key)).toBe(2)
@@ -121,69 +121,68 @@ describe('recording a solve', () => {
 describe('unknown or corrupt stored data', () => {
   it('resets to defaults on unparsable JSON, without crashing', () => {
     const store = new ProgressStore(seededAdapter('{{{not json at all'))
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 
   it('resets to defaults when the payload names another version', () => {
-    const raw = JSON.stringify({ version: 99, bestStars: { 'warm-up:bramble': 3 }, bestSolveTimeMs: {} })
+    const raw = JSON.stringify({ version: 99, bestStars: { 'warm-up:2': 3 }, bestSolveTimeMs: {} })
     const store = new ProgressStore(seededAdapter(raw))
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 
   it('resets the previous storage version wholesale: old bests never read as this Maze\'s', () => {
-    // Generator v3 re-drew six of the thirty curated Mazes (the three
-    // brambles, spindle, oubliette and quixotic; issue #24) — the other
-    // twenty-four regenerate version 2 bit for bit — and a generator
-    // change that alters seeded output is a storage-version change
-    // (ADR 0006), so the key moved to ringmaze.progress.v3: a best
-    // earned on version 2's Maze resets instead of masquerading as
-    // version 3's.
+    // Maze files re-drew every Maze slightly (whole-degree placement,
+    // ADR 0020) and moved the keys from tier:seed to tier:number; a
+    // content change that alters a Maze is a storage-version change
+    // (ADR 0006), so the key moved to ringmaze.progress.v4: a best
+    // earned on version 3's seeded Mazes resets instead of masquerading
+    // as the file Mazes'.
     const raw = JSON.stringify({
-      version: 2,
-      bestStars: { 'warm-up:bramble': 3 },
-      bestSolveTimeMs: { 'warm-up:bramble': 4000 },
+      version: 3,
+      bestStars: { 'warm-up:2': 3 },
+      bestSolveTimeMs: { 'warm-up:2': 4000 },
     })
     const store = new ProgressStore(seededAdapter(raw))
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 
   it('resets to defaults when the payload is not an object of the expected shape', () => {
     for (const raw of ['"a string"', '42', 'null', '[1,2]', '{"bestStars":[]}', '{"version":3,"bestStars":"x"}']) {
       const store = new ProgressStore(seededAdapter(raw))
-      expect(store.bestStars(mazeStorageKey('warm-up', 'bramble')), raw).toBeNull()
-      expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble')), raw).toBeNull()
+      expect(store.bestStars(mazeStorageKey('warm-up', 2)), raw).toBeNull()
+      expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2)), raw).toBeNull()
     }
   })
 
   it('drops entries whose values are not plausible bests, keeping the rest', () => {
     const raw = JSON.stringify({
-      version: 3,
-      bestStars: { 'warm-up:bramble': 3, 'warm-up:aldford': 'three', 'warm-up:lantern': 17 },
-      bestSolveTimeMs: { 'warm-up:bramble': 4000, 'warm-up:aldford': -5 },
+      version: 4,
+      bestStars: { 'warm-up:2': 3, 'warm-up:3': 'three', 'warm-up:10': 17 },
+      bestSolveTimeMs: { 'warm-up:2': 4000, 'warm-up:3': -5 },
     })
     const store = new ProgressStore(seededAdapter(raw))
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(3)
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBe(4000)
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBe(3)
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2))).toBe(4000)
     // Non-numeric Stars, out-of-range Stars and non-positive times are dropped.
-    expect(store.bestStars(mazeStorageKey('warm-up', 'aldford'))).toBeNull()
-    expect(store.bestStars(mazeStorageKey('warm-up', 'lantern'))).toBeNull()
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'aldford'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 3))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 10))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 3))).toBeNull()
   })
 
   it('resets to defaults when the adapter read fails, and still works afterwards', () => {
     const store = new ProgressStore(throwingAdapter('read'))
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 3000)
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(2)
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
+    store.recordSolve(mazeStorageKey('warm-up', 2), 2, 3000)
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBe(2)
   })
 
   it('keeps its in-memory state when a write fails, without crashing', () => {
     const store = new ProgressStore(throwingAdapter('write'))
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 3000)
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(3)
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'bramble'))).toBe(3000)
+    store.recordSolve(mazeStorageKey('warm-up', 2), 3, 3000)
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBe(3)
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 2))).toBe(3000)
   })
 })
 
@@ -194,7 +193,7 @@ describe('the first-Hint confirmation', () => {
     expect(store.hintConfirmationNeeded()).toBe(true)
     store.recordHintConfirmation()
     expect(store.hintConfirmationNeeded()).toBe(false)
-    expect(storedPayload(adapter)).toMatchObject({ version: 3, hintConfirmed: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 4, hintConfirmed: true })
   })
 
   it('survives a reload and a later solve', () => {
@@ -204,12 +203,12 @@ describe('the first-Hint confirmation', () => {
     const reloaded = new ProgressStore(adapter)
     expect(reloaded.hintConfirmationNeeded()).toBe(false)
     // Recording a solve keeps the flag: it is a preference, not progress.
-    reloaded.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 4000)
+    reloaded.recordSolve(mazeStorageKey('warm-up', 2), 2, 4000)
     expect(new ProgressStore(adapter).hintConfirmationNeeded()).toBe(false)
   })
 
   it('is needed again when stored data is unknown or corrupt', () => {
-    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, hintConfirmed: true }), JSON.stringify({ version: 2 }), JSON.stringify({ version: 3 })]) {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, hintConfirmed: true }), JSON.stringify({ version: 3 }), JSON.stringify({ version: 4 })]) {
       const store = new ProgressStore(seededAdapter(raw))
       expect(store.hintConfirmationNeeded(), String(raw)).toBe(true)
     }
@@ -229,7 +228,7 @@ describe('the coach-seen flag (ticket #15)', () => {
     expect(store.coachSeen()).toBe(false)
     store.recordCoachSeen()
     expect(store.coachSeen()).toBe(true)
-    expect(storedPayload(adapter)).toMatchObject({ version: 3, coachSeen: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 4, coachSeen: true })
   })
 
   it('survives a reload: the coach never returns after it is recorded', () => {
@@ -244,17 +243,17 @@ describe('the coach-seen flag (ticket #15)', () => {
     const store = new ProgressStore(adapter)
     store.recordHintConfirmation()
     store.recordCoachSeen()
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 4000)
+    store.recordSolve(mazeStorageKey('warm-up', 2), 2, 4000)
     const reloaded = new ProgressStore(adapter)
     expect(reloaded.coachSeen()).toBe(true)
     expect(reloaded.hintConfirmationNeeded()).toBe(false)
-    expect(reloaded.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBe(2)
+    expect(reloaded.bestStars(mazeStorageKey('warm-up', 2))).toBe(2)
   })
 
   it('reads as unset from a payload that predates the flag', () => {
-    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const key = mazeStorageKey('warm-up', 1)
     const store = new ProgressStore(
-      seededAdapter(JSON.stringify({ version: 3, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
+      seededAdapter(JSON.stringify({ version: 4, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
     )
     expect(store.coachSeen()).toBe(false)
     // The Bests ride along untouched.
@@ -262,7 +261,7 @@ describe('the coach-seen flag (ticket #15)', () => {
   })
 
   it('reads as unset when stored data is unknown or corrupt', () => {
-    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 2 }), JSON.stringify({ version: 3 })]) {
+    for (const raw of [null, '{{{not json', JSON.stringify({ version: 99, coachSeen: true }), JSON.stringify({ version: 3 }), JSON.stringify({ version: 4 })]) {
       const store = new ProgressStore(seededAdapter(raw))
       expect(store.coachSeen(), String(raw)).toBe(false)
     }
@@ -278,12 +277,12 @@ describe('the coach-seen flag (ticket #15)', () => {
 describe('resetting progress', () => {
   it('clears every Maze\'s results, so nothing stays unlocked', () => {
     const store = new ProgressStore(new InMemoryProgressAdapter())
-    store.recordSolve(mazeStorageKey('warm-up', 'quiet-harbour'), 3, 4000)
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 2, 5000)
+    store.recordSolve(mazeStorageKey('warm-up', 1), 3, 4000)
+    store.recordSolve(mazeStorageKey('warm-up', 2), 2, 5000)
     store.resetProgress()
-    expect(store.bestStars(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
-    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 'quiet-harbour'))).toBeNull()
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 1))).toBeNull()
+    expect(store.bestSolveTimeMs(mazeStorageKey('warm-up', 1))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 
   it('clears the coach flag, keeps the Hint acknowledgement', () => {
@@ -298,7 +297,7 @@ describe('resetting progress', () => {
 
   it('persists the reset across a reload', () => {
     const adapter = new InMemoryProgressAdapter()
-    const key = mazeStorageKey('warm-up', 'quiet-harbour')
+    const key = mazeStorageKey('warm-up', 1)
     const store = new ProgressStore(adapter)
     store.recordSolve(key, 3, 4000)
     store.recordCoachSeen()
@@ -318,8 +317,8 @@ describe('resetting progress', () => {
 
   it('keeps its in-memory state when a write fails, without crashing', () => {
     const store = new ProgressStore(throwingAdapter('write'))
-    store.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 3000)
+    store.recordSolve(mazeStorageKey('warm-up', 2), 3, 3000)
     store.resetProgress()
-    expect(store.bestStars(mazeStorageKey('warm-up', 'bramble'))).toBeNull()
+    expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
   })
 })

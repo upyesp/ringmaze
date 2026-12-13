@@ -20,7 +20,7 @@ import { TICK_MS, tapSpout, turnRingTo } from './helpers/drive'
  * Pocketed Ball) → carry → home. It carries every step role, so the
  * tests can reach each progress point by driving the route itself.
  */
-const played = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.seed === 'bramble')!
+const played = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.number === 2)!
 const maze = played.maze
 const route = played.route
 
@@ -355,9 +355,10 @@ describe('Hints', () => {
     // One Hint was spent, and one HintShown announced it.
     const events = session.takeEvents().map((event) => event.type)
     expect(events.filter((type) => type === 'hintShown')).toHaveLength(1)
-    // The driven carry laps the Ring, so the Rotation par is missed:
-    // one Par met, one Hint spent — the scoring floor keeps one Star.
-    expect(finished.stars).toBe(1)
+    // Both Pars are met on this Maze's shipped positions (the driven
+    // carry turns 4.68 rad against a 5.61 par), so the Attempt earns
+    // two Stars — the extra Hint it spent does not take one away.
+    expect(finished.stars).toBe(2)
   })
 
   it('with the Transfer misaligned, a Ball held in the Moat is still shown the Transfer step', () => {
@@ -365,7 +366,7 @@ describe('Hints', () => {
     // quiet-harbour the Ball's Moat slide now carries it to a Moat-wall
     // Gate at the bottom and hands it back to the Outer Ring; on
     // t-1000 it settles, which is what this scenario needs.
-    const playedMaze = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.seed === 't-1000')!
+    const playedMaze = playedMazes().find((candidate) => candidate.curated.tier === 'warm-up' && candidate.curated.number === 4)!
     const scenarioMaze = playedMaze.maze
     const scenarioRoute = playedMaze.route
     const stepOfWall = (wall: RouteStep['wall']): RouteStep =>

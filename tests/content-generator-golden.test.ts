@@ -15,12 +15,12 @@ import type { Tier } from '../src/content/tiers'
  */
 const VERSION = 1
 const PINS: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
-  ['quiet-harbour', 'warm-up', 'dedae81ad24072dcacfb934576d68b6606963c7435cc5ab5d244debe171930d5'],
-  ['bramble', 'warm-up', '9e97282543a3293b3321e14c14c22880600e5326548495d60f3a91239cf0f9b3'],
-  ['aldford', 'traps', 'af2811377a7d10717af49d5e041f8f141a621b91319c7765004889c054c22ac9'],
-  ['sassafras', 'traps', '0a2832b50cb6d0a9aee193ba2e2e0e96ff346ab20ec0a9bd96813dfe14b9d232'],
-  ['9-volt', 'against-the-clock', 'a40558e9867bd99425d170c2a1fcac9cae8299b7337a266d9572e2328f3cedc6'],
-  ['zephyr-42', 'against-the-clock', '3c77e2845dde543c7fa21649d1edff2786548ecd8dd3142f1b74566da51bc0d4'],
+  ['quiet-harbour', 'warm-up', 'b006a77484b5eef52463f4c5fd50ad58e4e23675f667f7f1110acd24a1b2a78c'],
+  ['bramble', 'warm-up', 'fc0211f09f8ccb28cb831e602f8ccf80fb7c75d2f2e167c9c669c25a7adeb04b'],
+  ['aldford', 'traps', '590fbfda68701f6b24545ca4cee9d1ca0759c7ccc28d6bfbdd331d069e0b7e01'],
+  ['sassafras', 'traps', '362d1b0998734ffc9517f5b83fb3b1353f8ef51b67a4d07f5c25ff4554b4c945'],
+  ['9-volt', 'against-the-clock', 'bdd3b2633ad8534144dc6f94e5575204599732f3ad6eab8d32d6d20f04b89044'],
+  ['zephyr-42', 'against-the-clock', 'bbe2a0cb106ecc429adc9989e7314cb12c02f6756f93373e420db1e7c895ae91'],
 ]
 
 const digest = (seed: string, tier: Tier, version: number): string =>
@@ -35,7 +35,7 @@ describe('generator version 1, pinned', () => {
 
   it('names the pinned version on every Maze it pins', () => {
     for (const [seed, tier] of PINS) {
-      expect(generateMaze(seed, tier, VERSION).generatorVersion).toBe(VERSION)
+      expect(generateMaze(seed, tier, VERSION).contentVersion).toBe(VERSION)
     }
   })
 })
@@ -47,12 +47,12 @@ describe('generator version 1, pinned', () => {
  */
 const VERSION_2 = 2
 const PINS_V2: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
-  ['quiet-harbour', 'warm-up', '702bebf036bdd1fcb2308d490c8c05bc689e9a150a804bf0f1179974a80fdda3'],
-  ['bramble', 'warm-up', '6d2af1e21f10ca4f0de1f2779d78fef17f3ad838a5dd4a9bea555ccb0bad7ba8'],
-  ['aldford', 'traps', 'f43b15df945867e412f35d3442abf079907a4d83d808b5c97ccb1e9e77eb0d83'],
-  ['sassafras', 'traps', '1b7f6f7899b94e0d098a76f5eb4974b43f8a08a6404d2d039414668af3df38f1'],
-  ['9-volt', 'against-the-clock', '7dddc1e22bcfcb2b7c6137260ffc33d11ea0827288c87ed95b94d1ee5b119f4d'],
-  ['zephyr-42', 'against-the-clock', '5d955056a410f98962fdbc784b1992217b8e9a9d575de9d4e4c5e1edffc88121'],
+  ['quiet-harbour', 'warm-up', '587827bfcc1a08babfa2d0b09926a9b8cf33f72321797cee52c84e200c058ef2'],
+  ['bramble', 'warm-up', 'c2d45047e017a39f2197e2f2adf105164e2817988d46aa63b29988b41829d31c'],
+  ['aldford', 'traps', '8bba75c339720b02dd68622e6503ee4f2f23ba9ba5a3aa3b542f25fbfb9bdf89'],
+  ['sassafras', 'traps', '4bc410d2e63e0a14f7678c61ba3a84285840d2ef41b250bd84c9b33265eb7c00'],
+  ['9-volt', 'against-the-clock', '37efb53a71a9fc2526fddf018af4ac9db9b63f71fbddceb559591b3c4c710091'],
+  ['zephyr-42', 'against-the-clock', '3d40577cce94ddd3e38805adb17f29d603f1c00d48d829bcc4782784e14c385a'],
 ]
 
 describe('generator version 2, pinned', () => {
@@ -64,7 +64,7 @@ describe('generator version 2, pinned', () => {
 
   it('names the pinned version on every Maze it pins', () => {
     for (const [seed, tier] of PINS_V2) {
-      expect(generateMaze(seed, tier, VERSION_2).generatorVersion).toBe(VERSION_2)
+      expect(generateMaze(seed, tier, VERSION_2).contentVersion).toBe(VERSION_2)
     }
   })
 })
@@ -80,12 +80,12 @@ describe('generator version 2, pinned', () => {
  */
 const VERSION_3 = 3
 const PINS_V3: ReadonlyArray<readonly [seed: string, tier: Tier, sha256: string]> = [
-  ['quiet-harbour', 'warm-up', '761630d42e8171e1e6ef0b9ea97e51612f376b4846eb12974021c47c86b7e70a'],
-  ['bramble', 'warm-up', '0a13f0cd0a768a2f41aabd00f9ebfb044b0dbc6a7220aa717e954838c5589aed'],
-  ['aldford', 'traps', '502a32fb588d986670413fa985d016f20a6d96fc00d8c7e29a6a300e7c40af1b'],
-  ['sassafras', 'traps', 'c7c32b0bf1e5495f3e720936ed8abbea8296d68b045e78f21edbcadac470fb0b'],
-  ['9-volt', 'against-the-clock', '73ec5e77bad24688a00c3df193bde78e0ddf824bcc3e1b74c1b700afdcea7ff2'],
-  ['zephyr-42', 'against-the-clock', '076eea6ecafb1e9aece73a4e816ba26565ead5d7d1ce1a4db4633bf4f7e21f71'],
+  ['quiet-harbour', 'warm-up', 'ae2d8d7e091fa37820d3455244f53e782b4074dca9ed4a018bca9a55745f2cef'],
+  ['bramble', 'warm-up', 'dbab42dae1620726ef042cdfe153fb10ef2b9026e0d84ae6c9746a11527e2d49'],
+  ['aldford', 'traps', 'f4a1ef8fb1b028eb43c74145fd7d347b09f5fd3cd81e0bc175ad077d4b1d1381'],
+  ['sassafras', 'traps', '890b189d79d0388282b44ca94b625ff3cd7236bae759068367b885e69181f4e0'],
+  ['9-volt', 'against-the-clock', 'a242b45c078171cfe3d66019e2cbe3eadcb892762d81f3641d7de1dce0354095'],
+  ['zephyr-42', 'against-the-clock', 'cc4b6f100b6efc428b4af62aa310063bb799586981ae59850c77af02988b7ab9'],
 ]
 
 describe('generator version 3, pinned', () => {
@@ -97,7 +97,7 @@ describe('generator version 3, pinned', () => {
 
   it('names the pinned version on every Maze it pins', () => {
     for (const [seed, tier] of PINS_V3) {
-      expect(generateMaze(seed, tier, VERSION_3).generatorVersion).toBe(VERSION_3)
+      expect(generateMaze(seed, tier, VERSION_3).contentVersion).toBe(VERSION_3)
     }
   })
 })

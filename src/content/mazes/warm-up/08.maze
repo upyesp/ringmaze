@@ -1,0 +1,22 @@
+# Maze 8 · Warm-Up · transcribed from seed "sassafras" (generator v4)
+
+maze 8
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 246, span 21
+gate rim        at 280, span 22
+gate moat-outer at 143, span 26
+gate moat-outer at 109, span 25
+gate moat-outer at 189, span 26
+paddle outer    at 284
+
+# --- Inner Ring ---
+gate moat-inner at 143, span 21
+gate home       at 302, span 33
+paddle inner    at 328
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

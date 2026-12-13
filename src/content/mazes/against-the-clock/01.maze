@@ -1,0 +1,32 @@
+# Maze 1 · Against the Clock · transcribed from seed "bramble" (generator v4)
+
+maze 1
+tier against-the-clock
+timer on
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 64, span 22
+gate rim        at 265, span 22
+gate rim        at 311, span 22
+gate moat-outer at 260, span 29
+gate moat-outer at 168, span 27
+gate moat-outer at 125, span 26
+gate moat-outer at 310, span 28
+paddle outer    at 336
+trap at 257, span 22
+trap at 161, span 24
+trap at 220, span 18
+
+# --- Inner Ring ---
+gate moat-inner at 310, span 22
+gate moat-inner at 168, span 22
+gate moat-inner at 260, span 22
+gate home       at 107, span 35
+gate home       at 348, span 30
+paddle inner    at 130
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

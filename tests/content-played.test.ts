@@ -1,18 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { GENERATOR_VERSION } from '../src/content/generator'
+import { MAZE_FILE_VERSION } from '../src/content/maze-file'
 import { TIMER_PAR_MULTIPLE, timerFor, withinTierBand } from '../src/content/pars'
 import { playedMazes, PLAYED_MAZES } from '../src/content/played-mazes'
 import { PAR_PIN_DIGITS, TIME_PIN_TICKS } from './helpers/platform'
 import { TICK_MS } from './helpers/drive'
 import type { Route } from '../src/content/solver'
-import { verifySeed, type CuratedMaze } from '../src/content/verify'
-import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
+import { verifyMaze, type CuratedMaze } from '../src/content/verify'
+import { TIERS, TIER_RULES } from '../src/content/tiers'
 
 /**
  * Solving simulates physics for real (a replay per Maze), so the
  * verification pins below allow for it — thirty seeded solves.
  */
-const SOLVING_MS = 420_000
+const SOLVING_MS = 900_000
+
+/** A Maze's key: its identity inside its Tier (ADR 0020). */
+const keyOf = (curated: CuratedMaze): string => `${curated.tier}:${curated.number}`
+
+/**
+ * Every Maze's verified solve, computed once: solving simulates the
+ * whole Attempt, sixty times over, and the two pipeline tests below ask
+ * the same solves different questions.
+ */
+const solves = new Map<string, ReturnType<typeof verifyMaze>>()
+const solve = (played: ReturnType<typeof playedMazes>[number]): ReturnType<typeof verifyMaze> => {
+  const key = keyOf(played.curated)
+  if (!solves.has(key)) {
+    solves.set(key, verifyMaze(played.maze, key, played.curated.tier))
+  }
+  return solves.get(key)!
+}
 
 /**
  * A fresh solve must reproduce the checked-in Route: its structure
@@ -21,7 +38,7 @@ const SOLVING_MS = 420_000
  * physics — see tests/helpers/platform.ts).
  */
 const expectRouteMatches = (entry: CuratedMaze, checkedIn: Route, fresh: Route): void => {
-  const label = `${entry.tier} ${entry.seed}`
+  const label = `${entry.tier} ${entry.number}`
   expect(fresh.steps, `${label} step count`).toHaveLength(checkedIn.steps.length)
   checkedIn.steps.forEach((step, index) => {
     const replayed = fresh.steps[index]!
@@ -56,10 +73,11 @@ describe('the played set of Mazes', () => {
     }
   })
 
-  it('carries real generated content, never the hand-made dev fixture', () => {
+  it('is content from Maze files, never the hand-made dev fixture', () => {
     for (const entry of PLAYED_MAZES) {
-      expect(entry.generatorVersion).toBe(GENERATOR_VERSION)
-      expect(entry.generatorVersion).toBeGreaterThan(0)
+      // The hand-made fixture is version 0; a Maze file carries the
+      // Maze-file language version that parsed it (ADR 0020).
+      expect(entry.contentVersion).toBe(MAZE_FILE_VERSION)
       expect(TIER_RULES[entry.tier].timer).toBe(entry.timerMs !== null)
     }
   })
@@ -75,33 +93,37 @@ describe('the played set of Mazes', () => {
 
   it('keeps every par within its Tier band', () => {
     for (const entry of PLAYED_MAZES) {
-      expect(withinTierBand(entry.tier, entry.pars), `${entry.tier} ${entry.seed}`).toBe(true)
+      expect(withinTierBand(entry.tier, entry.pars), `${entry.tier} ${entry.number}`).toBe(true)
     }
   })
 
-  it('regenerates each Maze from its Seed at runtime, deterministically', () => {
+  it('builds each Maze from its own file, in the file order the list pins', () => {
     const mazes = playedMazes()
     expect(mazes).toHaveLength(PLAYED_MAZES.length)
     for (let i = 0; i < mazes.length; i++) {
       const played = mazes[i]!
       const entry = PLAYED_MAZES[i]!
       expect(played.curated).toBe(entry)
-      expect(played.maze.generatorVersion).toBe(entry.generatorVersion)
+      expect(played.maze.contentVersion).toBe(entry.contentVersion)
       expect(played.maze.hasTimer).toBe(TIER_RULES[entry.tier].timer)
+      // The parse on the way in is the one the key names.
+      expect(keyOf(played.curated)).toBe(`${entry.tier}:${entry.number}`)
     }
-    // The same seeds always make the same Mazes (ADR 0002).
+    // Parsing is pure: the same bytes always make the same Mazes.
     const again = playedMazes()
     expect(JSON.stringify(again)).toBe(JSON.stringify(mazes))
   })
 
-  it('matches the pipeline: each entry still curates, with exactly its checked-in pars', { timeout: SOLVING_MS }, () => {
-    for (const entry of PLAYED_MAZES) {
-      const verdict = verifySeed(entry.seed, entry.tier as Tier)
-      expect(verdict, `${entry.tier} ${entry.seed} must still curate`).not.toBeNull()
+
+  it('matches the pipeline: each file still solves, with exactly its checked-in pars', { timeout: SOLVING_MS }, () => {
+    for (const played of playedMazes()) {
+      const entry = played.curated
+      const verdict = solve(played)
+      expect(verdict, `${entry.tier} ${entry.number} must still solve`).not.toBeNull()
       // Both pars are computed physics, pinned at the game's display
       // precision: the Rotation par is a libm-sensitive float, the Solve
-      // Time par a tick-quantised one (two ticks of cross-platform drift
-      // measured). See tests/helpers/platform.ts for the numbers.
+      // Time par a tick-quantised one (ticks of cross-platform drift, not
+      // ULPs). See tests/helpers/platform.ts for the numbers.
       expect(verdict?.pars.rotationPar).toBeCloseTo(entry.pars.rotationPar, PAR_PIN_DIGITS)
       expect(Math.abs(verdict!.pars.solveTimeParMs - entry.pars.solveTimeParMs)).toBeLessThanOrEqual(
         TIME_PIN_TICKS * TICK_MS,
@@ -119,9 +141,9 @@ describe('the played set of Mazes', () => {
     // ubuntu solved warm-up:sassafras 1.26×10⁻³ rad off the checked-in
     // rotation (issue #33; see tests/helpers/platform.ts).
     for (const played of playedMazes()) {
-      const solved = verifySeed(played.curated.seed, played.curated.tier as Tier)
-      expect(solved, `${played.curated.tier} ${played.curated.seed} must still solve`).not.toBeNull()
-      expectRouteMatches(played.curated, played.route, solved!.route)
+      const verdict = solve(played)
+      expect(verdict, `${played.curated.tier} ${played.curated.number} must still solve`).not.toBeNull()
+      expectRouteMatches(played.curated, played.route, verdict!.route)
       // A route ends at Home: its last step aligns a home Gate.
       const last = played.route.steps[played.route.steps.length - 1]
       expect(last?.wall).toBe('home')

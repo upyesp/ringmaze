@@ -1,0 +1,30 @@
+# Maze 10 · Black Hole · transcribed from seed "callisto" (generator v4)
+
+maze 10
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 257, span 22
+gate rim        at 311, span 22
+gate rim        at 95, span 22
+gate rim        at 62, span 23
+gate moat-outer at 73, span 27
+gate moat-outer at 156, span 29
+gate moat-outer at 198, span 27
+gate moat-outer at 310, span 26
+paddle outer    at 332
+trap at 161, span 26
+trap at 241, span 24
+trap at 202, span 18
+
+# --- Inner Ring ---
+gate moat-inner at 310, span 21
+gate home       at 82, span 36
+paddle inner    at 139
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

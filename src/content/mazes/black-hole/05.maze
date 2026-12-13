@@ -1,0 +1,30 @@
+# Maze 5 · Black Hole · transcribed from seed "red-shift" (generator v4)
+
+maze 5
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 233, span 21
+gate rim        at 124, span 21
+gate rim        at 90, span 23
+gate moat-outer at 186, span 29
+gate moat-outer at 226, span 28
+gate moat-outer at 130, span 28
+gate moat-outer at 299, span 25
+gate moat-outer at 70, span 28
+paddle outer    at 337
+trap at 124, span 24
+trap at 274, span 27
+trap at 172, span 27
+
+# --- Inner Ring ---
+gate moat-inner at 299, span 21
+gate home       at 72, span 31
+paddle inner    at 131
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

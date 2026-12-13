@@ -1,0 +1,32 @@
+# Maze 9 · Dense · transcribed from seed "gridlock" (generator v4)
+
+maze 9
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 75, span 21
+gate rim        at 238, span 22
+gate rim        at 267, span 21
+gate rim        at 116, span 21
+gate moat-outer at 296, span 27
+gate moat-outer at 122, span 28
+gate moat-outer at 88, span 27
+gate moat-outer at 184, span 27
+paddle outer    at 237
+trap at 188, span 18
+trap at 223, span 21
+trap at 140, span 20
+
+# --- Inner Ring ---
+gate moat-inner at 184, span 22
+gate moat-inner at 122, span 23
+gate moat-inner at 88, span 22
+gate home       at 341, span 31
+gate home       at 225, span 32
+paddle inner    at 6
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

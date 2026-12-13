@@ -316,6 +316,10 @@ _Avoid_: free drop, skip, shortcut
 **Curation**:
 Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the **Solver** finds a **Route** for its **Maze**, the **Route** is not a **Straight drop**, and its **Pars** lie in the **Tier**'s band.
 _Avoid_: review, approval, whitelist
+
+**Maze file**:
+The short text file that defines one **Maze** — every **Gate**, **Paddle**, **Trap**, **Cove**, **Pocket** and **Jump** placed at a position in degrees clockwise from 12 o'clock (clock-face words like "3 o'clock" are an alias for 90). The played set's definitive definition: the game builds each shipped **Maze** from its file, not from a **Seed**.
+_Avoid_: level file, layout file, maze definition
 ## On-screen UI map
 
 Every label the game uses, shown where it appears. The `structure` shot names the

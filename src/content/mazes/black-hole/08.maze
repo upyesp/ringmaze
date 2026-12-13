@@ -1,0 +1,31 @@
+# Maze 8 · Black Hole · transcribed from seed "warp-nine" (generator v4)
+
+maze 8
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 315, span 22
+gate rim        at 90, span 22
+gate rim        at 251, span 23
+gate rim        at 135, span 21
+gate moat-outer at 285, span 29
+gate moat-outer at 74, span 27
+gate moat-outer at 322, span 28
+gate moat-outer at 182, span 29
+gate moat-outer at 221, span 26
+paddle outer    at 67
+trap at 205, span 17
+trap at 133, span 22
+trap at 243, span 21
+
+# --- Inner Ring ---
+gate moat-inner at 182, span 22
+gate home       at 317, span 34
+paddle inner    at 356
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

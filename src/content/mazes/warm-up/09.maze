@@ -1,0 +1,22 @@
+# Maze 9 · Warm-Up · transcribed from seed "mistral" (generator v4)
+
+maze 9
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 330, span 21
+gate rim        at 288, span 21
+gate moat-outer at 99, span 26
+gate moat-outer at 267, span 26
+gate moat-outer at 166, span 29
+paddle outer    at 152
+
+# --- Inner Ring ---
+gate moat-inner at 267, span 21
+gate home       at 67, span 33
+paddle inner    at 91
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

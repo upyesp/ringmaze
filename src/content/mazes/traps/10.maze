@@ -1,0 +1,24 @@
+# Maze 10 · Traps · transcribed from seed "spindle" (generator v4)
+
+maze 10
+tier traps
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 317, span 21
+gate rim        at 228, span 22
+gate moat-outer at 286, span 29
+gate moat-outer at 248, span 25
+gate moat-outer at 200, span 27
+paddle outer    at 156
+trap at 186, span 22
+trap at 125, span 19
+
+# --- Inner Ring ---
+gate moat-inner at 200, span 22
+gate home       at 347, span 35
+paddle inner    at 23
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

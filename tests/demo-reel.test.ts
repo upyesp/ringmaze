@@ -29,9 +29,9 @@ const frameAt = (index: number): [number, number, number, number] =>
 
 describe('the demo reel', () => {
   it('is Warm-Up 4 of the played set, as the landing demo promises', () => {
-    expect(PLAYED_MAZES[3]).toMatchObject({ tier: 'warm-up', number: 4, seed: 't-1000' })
+    expect(PLAYED_MAZES[3]).toMatchObject({ tier: 'warm-up', number: 4 })
     expect(played).toBeDefined()
-    expect(DEMO_REEL).toMatchObject({ tier: 'warm-up', number: 4, seed: 't-1000' })
+    expect(DEMO_REEL).toMatchObject({ tier: 'warm-up', number: 4 })
     expect(DEMO_REEL.tickMs).toBe(1000 / 60)
   })
 

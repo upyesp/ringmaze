@@ -96,9 +96,9 @@ describe('the content pipeline across many seeds', () => {
       for (const seed of SAMPLES[tier]) {
         const verified = verifySeed(seed, tier)
         expect(verified, `${tier} ${seed}`).not.toBeNull()
-        const { maze, route, pars, timer, generatorVersion } = verified!
-        expect(generatorVersion).toBe(GENERATOR_VERSION)
-        expect(maze.generatorVersion).toBe(GENERATOR_VERSION)
+        const { maze, route, pars, timer, contentVersion } = verified!
+        expect(contentVersion).toBe(GENERATOR_VERSION)
+        expect(maze.contentVersion).toBe(GENERATOR_VERSION)
         expect(timer).toBe(TIER_RULES[tier].timer)
         // Release, drop, (carry,) home: two free alignments, then the
         // counted steps, the last of which is a home Gate's arrival.

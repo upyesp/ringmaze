@@ -11,6 +11,7 @@ import {
   type RingModel,
   type TrapModel,
 } from './maze'
+import { JUMP_RAMP_SPAN_RAD, JUMP_RISE_UNITS, RECIPE } from './recipe'
 import { wrapToPi } from '../session/geometry'
 import { createRng, type Rng } from './rng'
 import { TIER_RULES, type Tier } from './tiers'
@@ -172,21 +173,10 @@ const LIP_HALF_THICKNESS = 2.5
  * walls. */
 export const BALL_RADIUS = 7
 
-/** The spike's fixed frame: radii, centre, Spout, hub, Paddle spans. */
-const FRAME = {
-  centre: { x: 281.25, y: 340 },
-  spout: { x: 281.25, y: 96 },
-  innermostWall: 70,
-  innerOuterWall: 130,
-  outerInnerWall: 150,
-  rim: 220,
-  homeRadius: 20,
-  rimPocket: { halfAngle: 0.09, innerRadius: 150, outerRadius: 220 },
-  hubPocket: { halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
-  outerPaddle: { innerRadius: 154, outerRadius: 240 },
-  innerPaddle: { innerRadius: 74, outerRadius: 126 },
-  trap: { innerRadius: 160, outerRadius: 210 },
-} as const
+/** The spike's fixed frame: radii, centre, Spout, hub, Paddle spans —
+ * the language's shared recipe (recipe.ts; ADR 0020: the generator and
+ * the file loader build from the same shapes). */
+const FRAME = RECIPE
 
 /** Minimum separation of Home Gates (there are at most two). */
 const HOME_GATE_SEPARATION = 0.9
@@ -576,7 +566,7 @@ function generateV1(seed: string, tier: Tier): MazeModel {
     // Version 1, named: the module's GENERATOR_VERSION moved on (version
     // 2 is the fixed gap size), and version 1's output — its name
     // included — never changes (ADR 0002).
-    generatorVersion: 1,
+    contentVersion: 1,
     hasTimer: rules.timer,
   })
 }
@@ -829,7 +819,7 @@ function generateV2(seed: string, tier: Tier): MazeModel {
     homeRadius: FRAME.homeRadius,
     // Version 2, named: the map keys this function as version 2, and a
     // version's output — its name included — never changes (ADR 0002).
-    generatorVersion: 2,
+    contentVersion: 2,
     hasTimer: rules.timer,
   })
 }
@@ -1042,7 +1032,7 @@ function generateV3(seed: string, tier: Tier): MazeModel {
     homeRadius: FRAME.homeRadius,
     // Version 3, named: the map keys this function as version 3, and a
     // version's output — its name included — never changes (ADR 0002).
-    generatorVersion: 3,
+    contentVersion: 3,
     hasTimer: rules.timer,
   })
 }
@@ -1065,13 +1055,12 @@ const JUMP_OFFSET_FROM_BOTTOM = 0.7
 /** How far the pair's centre may drift per seed (a draw at the very end
  * of the stream, so shared prefixes stay aligned with version 3's). */
 const JUMP_POSITION_JITTER_RAD = 0.15
-/** The Ramp's arc length and the Chasm's width, radians at the floor:
- * sized so the reference-speed carry (~230 units/s at contact) flies the
- * Chasm with margin from the Ramp's 12-unit cliff, while a half-speed
- * carry falls through it — the Jump is a real speed gate. */
-const JUMP_RAMP_SPAN_RAD = 0.22
+/** The Chasm's tuned width, radians at the floor (the Ramp's shape
+ * lives in the shared recipe): sized so the reference-speed carry
+ * (~230 units/s at contact) flies the Chasm with margin from the
+ * Ramp's 12-unit cliff, while a half-speed carry falls through it —
+ * the Jump is a real speed gate. */
 const JUMP_CHASM_SPAN_RAD = 0.19
-const JUMP_RISE_UNITS = 12
 
 /**
  * Build one Jump pair on the carry side `dir` (+1 travels toward
@@ -1143,7 +1132,7 @@ function generateV4(seed: string, tier: Tier): MazeModel {
     // Version 3's placements, version 4's name: the Maze is bit-for-bit
     // version 3's (the played set's geometry and bests never move — ADR
     // 0002), and the played set's provenance is the version that made it.
-    return deepFreeze({ ...generateV3(seed, tier), generatorVersion: 4 })
+    return deepFreeze({ ...generateV3(seed, tier), contentVersion: 4 })
   }
   const rng = createRng(seed)
   const rules = TIER_RULES[tier]
@@ -1332,7 +1321,7 @@ function generateV4(seed: string, tier: Tier): MazeModel {
     spout: FRAME.spout,
     pockets,
     homeRadius: FRAME.homeRadius,
-    generatorVersion: 4,
+    contentVersion: 4,
     hasTimer: rules.timer,
     ...(rules.gravity === 'radial' ? { gravityMode: 'radial' as const } : {}),
     ...(jumps === undefined ? {} : { jumps }),

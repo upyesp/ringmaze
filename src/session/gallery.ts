@@ -12,8 +12,8 @@ import { mazeStorageKey, type ProgressStore } from './progress'
  * payload change needs no unlock migration: unlocks ARE the bests).
  */
 
-/** The storage key of a played Maze (its Tier and Seed). */
-const keyOf = (curated: CuratedMaze): string => mazeStorageKey(curated.tier, curated.seed)
+/** The storage key of a played Maze (its Tier and number — GLOSSARY: Maze file). */
+const keyOf = (curated: CuratedMaze): string => mazeStorageKey(curated.tier, curated.number)
 
 /**
  * A Maze's name: its Tier's label and its number within it, "Warm-Up 3"

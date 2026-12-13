@@ -5,7 +5,7 @@ import { formatLifetime, galleryCards, isUnlocked, lifetimeStars, tierSections }
 import { TIERS } from '../src/content/tiers'
 import { progressionFixture } from './helpers/progression'
 
-/** The real played set, regenerated from its seeds (deterministic content). */
+/** The real played set, built from its Maze files (deterministic content). */
 const mazes = playedMazes()
 
 const store = (record: { key: string; stars: number }[] = []): ProgressStore => {
@@ -28,7 +28,7 @@ describe('the sequential unlock rule', () => {
 
   it('unlocks Maze n+1 only when Maze n has at least one Star', () => {
     const first = mazes[0]!
-    const key = mazeStorageKey(first.curated.tier, first.curated.seed)
+    const key = mazeStorageKey(first.curated.tier, first.curated.number)
     // One Star for the first Maze: the second unlocks, the third does not.
     const oneStar = store([{ key, stars: 1 }])
     expect(isUnlocked(oneStar, mazes, 1)).toBe(true)
@@ -43,7 +43,7 @@ describe('the sequential unlock rule', () => {
     // The last Warm-Up Maze solved unlocks the first Traps Maze.
     const mazes = progressionFixture()
     const tenth = mazes[9]!
-    const key = mazeStorageKey(tenth.curated.tier, tenth.curated.seed)
+    const key = mazeStorageKey(tenth.curated.tier, tenth.curated.number)
     const progress = store([{ key, stars: 1 }])
     expect(isUnlocked(progress, mazes, 10)).toBe(true)
     expect(isUnlocked(progress, mazes, 11)).toBe(false)
@@ -52,7 +52,7 @@ describe('the sequential unlock rule', () => {
   it('survives a reload: unlock state is read back from the store', () => {
     const adapter = new InMemoryProgressAdapter()
     const first = mazes[0]!
-    new ProgressStore(adapter).recordSolve(mazeStorageKey(first.curated.tier, first.curated.seed), 2, 900)
+    new ProgressStore(adapter).recordSolve(mazeStorageKey(first.curated.tier, first.curated.number), 2, 900)
     // A brand-new store over the same device adapter — a reload.
     const reloaded = new ProgressStore(adapter)
     expect(isUnlocked(reloaded, mazes, 1)).toBe(true)
@@ -62,7 +62,7 @@ describe('the sequential unlock rule', () => {
   it('resets when the stored data is gone: a cleared Maze locks again', () => {
     const adapter = new InMemoryProgressAdapter()
     const first = mazes[0]!
-    new ProgressStore(adapter).recordSolve(mazeStorageKey(first.curated.tier, first.curated.seed), 2, 900)
+    new ProgressStore(adapter).recordSolve(mazeStorageKey(first.curated.tier, first.curated.number), 2, 900)
     adapter.write(PROGRESS_STORAGE_KEY, '{"version":99,"bestStars":{}}')
     const reset = new ProgressStore(adapter)
     expect(isUnlocked(reset, mazes, 1)).toBe(false)
@@ -76,11 +76,11 @@ describe('the sequential unlock rule', () => {
 
 describe('the gallery cards', () => {
   it('lists every loaded Maze in progression order, with its bests', () => {
-    const progress = store([{ key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 }])
-    progress.recordSolve(mazeStorageKey('warm-up', 'bramble'), 3, 4321)
+    const progress = store([{ key: mazeStorageKey('warm-up', 1), stars: 2 }])
+    progress.recordSolve(mazeStorageKey('warm-up', 2), 3, 4321)
     const cards = galleryCards(progress, mazes)
     expect(cards).toHaveLength(mazes.length)
-    expect(cards.map((card) => card.curated.seed)).toEqual(mazes.map((played) => played.curated.seed))
+    expect(cards.map((card) => card.curated.number)).toEqual(mazes.map((played) => played.curated.number))
     expect(cards[0]).toMatchObject({ index: 0, unlocked: true, bestStars: 2, bestSolveTimeMs: 1000 })
     expect(cards[1]).toMatchObject({ index: 1, unlocked: true, bestStars: 3, bestSolveTimeMs: 4321 })
     expect(cards[2]).toMatchObject({ index: 2, unlocked: true, bestStars: null, bestSolveTimeMs: null })
@@ -97,8 +97,8 @@ describe('the gallery cards', () => {
 describe('the lifetime total', () => {
   it('sums best Stars over the loaded Mazes, three each', () => {
     const progress = store([
-      { key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 2 },
-      { key: mazeStorageKey('warm-up', 'bramble'), stars: 1 },
+      { key: mazeStorageKey('warm-up', 1), stars: 2 },
+      { key: mazeStorageKey('warm-up', 2), stars: 1 },
     ])
     expect(lifetimeStars(progress, mazes)).toEqual({ earned: 3, total: mazes.length * 3 })
   })
@@ -109,8 +109,8 @@ describe('the lifetime total', () => {
 
   it('reads "n / 180" with some Stars earned across the sixty Mazes', () => {
     const progress = store([
-      { key: mazeStorageKey('warm-up', 'quiet-harbour'), stars: 3 },
-      { key: mazeStorageKey('warm-up', 'bramble'), stars: 2 },
+      { key: mazeStorageKey('warm-up', 1), stars: 3 },
+      { key: mazeStorageKey('warm-up', 2), stars: 2 },
     ])
     expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('5 / 180')
   })

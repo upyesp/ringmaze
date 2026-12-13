@@ -1,0 +1,24 @@
+# Maze 2 · Traps · transcribed from seed "t-1000" (generator v4)
+
+maze 2
+tier traps
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 291, span 23
+gate rim        at 230, span 22
+gate moat-outer at 292, span 26
+gate moat-outer at 193, span 27
+gate moat-outer at 74, span 29
+paddle outer    at 213
+trap at 264, span 17
+
+# --- Inner Ring ---
+gate moat-inner at 74, span 24
+gate home       at 224, span 31
+gate home       at 100, span 34
+paddle inner    at 255
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

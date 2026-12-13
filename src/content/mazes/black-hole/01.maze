@@ -1,0 +1,32 @@
+# Maze 1 · Black Hole · transcribed from seed "pulsar" (generator v4)
+# nudged: gate moat-outer 57 → 58
+
+maze 1
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 325, span 21
+gate rim        at 263, span 22
+gate rim        at 138, span 22
+gate rim        at 299, span 23
+gate moat-outer at 154, span 28
+gate moat-outer at 94, span 28
+gate moat-outer at 271, span 28
+gate moat-outer at 323, span 30
+gate moat-outer at 58, span 29
+paddle outer    at 33
+trap at 210, span 19
+trap at 255, span 19
+trap at 143, span 24
+
+# --- Inner Ring ---
+gate moat-inner at 271, span 23
+gate home       at 32, span 36
+paddle inner    at 81
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

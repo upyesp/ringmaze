@@ -1,0 +1,32 @@
+# Maze 8 · Ramps · transcribed from seed "moon-boot" (generator v4)
+
+maze 8
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 93, span 21
+gate rim        at 310, span 22
+gate rim        at 273, span 22
+gate moat-outer at 189, span 29
+gate moat-outer at 306, span 26
+gate moat-outer at 269, span 26
+gate moat-outer at 157, span 28
+paddle outer    at 65
+trap at 239, span 18
+trap at 168, span 24
+trap at 124, span 19
+
+# --- Inner Ring ---
+gate moat-inner at 306, span 21
+gate moat-inner at 269, span 21
+gate moat-inner at 189, span 23
+gate home       at 136, span 30
+paddle inner    at 136
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 138 to 127
+jump from 209 to 220

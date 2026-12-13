@@ -61,8 +61,13 @@ describe("the Spout's tail", () => {
     for (const maze of mazes) {
       const end = spoutTailEnd(maze)
       expect(wrapToPi(bearing(maze.spout, end) - bearing(maze.spout, coveOnRim(maze, dropCove(maze))))).toBeCloseTo(0, 9)
-      // Every shipped Maze's drop zone is the generator's fixed angle.
-      expect(wrapToPi(dropCove(maze).angle - POCKET_ANGLE_DROP_ZONE)).toBeCloseTo(0, 9)
+      // Every shipped Maze's drop zone is the generator's fixed angle at
+      // whole-degree precision: the files carry degrees (ADR 0020), so
+      // 20.34° ships as `cove at 20` — a third of a degree, 1.3 units at
+      // the Rim, and the tail above aims at the Cove itself either way.
+      expect(Math.abs(wrapToPi(dropCove(maze).angle - POCKET_ANGLE_DROP_ZONE))).toBeLessThanOrEqual(
+        Math.PI / 360,
+      )
     }
   })
 

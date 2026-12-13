@@ -1,0 +1,32 @@
+# Maze 9 · Against the Clock · transcribed from seed "oubliette" (generator v4)
+
+maze 9
+tier against-the-clock
+timer on
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 119, span 22
+gate rim        at 269, span 22
+gate rim        at 93, span 21
+gate rim        at 220, span 23
+gate moat-outer at 151, span 28
+gate moat-outer at 185, span 28
+gate moat-outer at 302, span 28
+gate moat-outer at 63, span 28
+gate moat-outer at 112, span 28
+paddle outer    at 217
+trap at 193, span 17
+trap at 257, span 22
+
+# --- Inner Ring ---
+gate moat-inner at 112, span 21
+gate moat-inner at 151, span 23
+gate moat-inner at 185, span 21
+gate home       at 258, span 31
+paddle inner    at 283
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

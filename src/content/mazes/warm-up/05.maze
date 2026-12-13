@@ -1,0 +1,21 @@
+# Maze 5 · Warm-Up · transcribed from seed "9-volt" (generator v4)
+
+maze 5
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 96, span 21
+gate rim        at 280, span 22
+gate moat-outer at 195, span 29
+gate moat-outer at 284, span 28
+paddle outer    at 316
+
+# --- Inner Ring ---
+gate moat-inner at 195, span 21
+gate home       at 331, span 32
+paddle inner    at 3
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

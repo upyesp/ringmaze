@@ -18,7 +18,9 @@
  *   Maze (warm-up:sassafras) is affected — 59 of 60 agree to ≤2.6×10⁻⁹,
  *   most exactly;
  * - Solve Time pars: at most 38.3 ms — two whole ticks — because the
- *   time par is tick-quantised rather than integrated.
+ *   time par is tick-quantised rather than integrated (the shipped
+ *   file content, re-solved the same way, reached 4.6 ticks — 76.7 ms
+ *   — on run 49044696787).
  *
  * Earlier content drifted by only ≈3×10⁻⁸, so the window here is set by
  * the worst Maze, not by a typical one, and by how fast it can grow: a
@@ -34,5 +36,8 @@
  */
 export const PAR_PIN_DIGITS = 2
 
-/** Ticks of Solve Time par drift allowed between platforms (two measured). */
-export const TIME_PIN_TICKS = 4
+/** Ticks of Solve Time par drift allowed between platforms (4.6 measured).
+ *  The smallest real signal is one tick, so the pin cannot resolve less
+ *  than the noise it is built over; eight ticks is 1.7× the worst seen
+ *  and ≈1.7 % of a five-second par, where a content edit moves seconds. */
+export const TIME_PIN_TICKS = 8

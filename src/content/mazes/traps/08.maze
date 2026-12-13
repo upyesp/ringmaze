@@ -1,0 +1,27 @@
+# Maze 8 · Traps · transcribed from seed "fourteen" (generator v4)
+
+maze 8
+tier traps
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 232, span 22
+gate rim        at 69, span 21
+gate rim        at 325, span 21
+gate moat-outer at 75, span 27
+gate moat-outer at 112, span 26
+gate moat-outer at 283, span 26
+gate moat-outer at 159, span 26
+paddle outer    at 193
+trap at 180, span 21
+trap at 126, span 24
+
+# --- Inner Ring ---
+gate moat-inner at 75, span 23
+gate moat-inner at 283, span 21
+gate home       at 215, span 32
+paddle inner    at 246
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

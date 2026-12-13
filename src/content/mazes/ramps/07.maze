@@ -1,0 +1,33 @@
+# Maze 7 · Ramps · transcribed from seed "air-mail" (generator v4)
+
+maze 7
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 130, span 23
+gate rim        at 88, span 21
+gate rim        at 262, span 22
+gate rim        at 313, span 23
+gate moat-outer at 270, span 28
+gate moat-outer at 94, span 27
+gate moat-outer at 167, span 26
+gate moat-outer at 307, span 28
+paddle outer    at 298
+trap at 180, span 24
+trap at 265, span 21
+trap at 219, span 18
+
+# --- Inner Ring ---
+gate moat-inner at 167, span 21
+gate moat-inner at 94, span 22
+gate moat-inner at 270, span 21
+gate home       at 326, span 35
+paddle inner    at 355
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 137 to 126
+jump from 222 to 233

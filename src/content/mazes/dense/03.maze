@@ -1,0 +1,32 @@
+# Maze 3 · Dense · transcribed from seed "logjam" (generator v4)
+
+maze 3
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 278, span 23
+gate rim        at 100, span 21
+gate rim        at 232, span 23
+gate rim        at 128, span 21
+gate moat-outer at 151, span 27
+gate moat-outer at 204, span 29
+gate moat-outer at 276, span 26
+gate moat-outer at 244, span 25
+paddle outer    at 289
+trap at 179, span 22
+trap at 143, span 18
+trap at 220, span 24
+
+# --- Inner Ring ---
+gate moat-inner at 276, span 21
+gate moat-inner at 244, span 21
+gate moat-inner at 151, span 22
+gate home       at 54, span 35
+gate home       at 358, span 35
+paddle inner    at 91
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

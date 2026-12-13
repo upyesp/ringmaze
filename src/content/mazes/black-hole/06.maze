@@ -1,0 +1,30 @@
+# Maze 6 · Black Hole · transcribed from seed "wormhole" (generator v4)
+
+maze 6
+tier black-hole
+gravity centre
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 118, span 22
+gate rim        at 86, span 21
+gate rim        at 322, span 22
+gate moat-outer at 232, span 29
+gate moat-outer at 170, span 29
+gate moat-outer at 114, span 28
+gate moat-outer at 292, span 28
+gate moat-outer at 328, span 26
+paddle outer    at 275
+trap at 154, span 20
+trap at 261, span 18
+trap at 228, span 18
+
+# --- Inner Ring ---
+gate moat-inner at 114, span 24
+gate home       at 245, span 36
+paddle inner    at 300
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

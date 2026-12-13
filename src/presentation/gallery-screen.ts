@@ -36,11 +36,12 @@ function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButt
   button.className = card.unlocked ? 'maze-card' : 'maze-card locked'
   button.disabled = !card.unlocked
   button.dataset.index = String(card.index)
-  button.dataset.seed = card.curated.seed
+  button.dataset.maze = String(card.curated.number)
   button.dataset.tier = card.curated.tier
   // The card's name is the Maze's position (GLOSSARY: Tier — "Mazes are
-  // numbered 1 to 10 in each Tier"); the seed stays in data-seed for the
-  // debug hooks. A locked Maze's label says so.
+  // numbered 1 to 10 in each Tier"); data-maze and data-tier carry that
+  // same identity for the debug hooks (ADR 0020: a Maze is its file,
+  // named by Tier and number). A locked Maze's label says so.
   button.setAttribute('aria-label', `${label}${card.unlocked ? '' : ' (locked)'}`)
   if (card.unlocked) {
     button.addEventListener('click', () => {

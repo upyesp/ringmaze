@@ -1,0 +1,21 @@
+# Maze 10 · Warm-Up · transcribed from seed "lantern" (generator v4)
+
+maze 10
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 91, span 22
+gate moat-outer at 223, span 30
+gate moat-outer at 104, span 29
+gate moat-outer at 171, span 27
+paddle outer    at 345
+
+# --- Inner Ring ---
+gate moat-inner at 223, span 21
+gate home       at 6, span 34
+paddle inner    at 44
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

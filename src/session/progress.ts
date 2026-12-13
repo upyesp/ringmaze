@@ -41,31 +41,32 @@ export class InMemoryProgressAdapter implements ProgressAdapter {
  * also carries the version, and anything that does not match is treated
  * as unknown data and reset (never crash on stored data).
  */
-export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v3'
-export const PROGRESS_STORAGE_VERSION = 3
+export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v4'
+export const PROGRESS_STORAGE_VERSION = 4
 
 /**
- * A Maze's storage key: its Tier and Seed (GLOSSARY: "the same Seed in
- * the same Tier always makes the same Maze, so its Pars and players'
- * best times stay comparable"). A generator version change that alters
- * seeded output is a storage-version change: bump
+ * A Maze's storage key: its Tier and number (GLOSSARY: Maze file — a
+ * Maze is its file, and its number line is its identity; seeds are
+ * provenance in the file's header comments, not keys). A content change
+ * that alters a Maze itself is a storage-version change: bump
  * {@link PROGRESS_STORAGE_VERSION} (and the key) so old bests, earned on
  * the old Maze, never masquerade as the new Maze's.
  */
-export function mazeStorageKey(tier: Tier, seed: string): string {
-  return `${tier}:${seed}`
+export function mazeStorageKey(tier: Tier, number: number): string {
+  return `${tier}:${number}`
 }
 
 /**
- * The persisted payload (version 3). The version is part of the key, so
+ * The persisted payload (version 4). The version is part of the key, so
  * a shape change that old code could not read would move keys; the one
  * field added after the first v1 payload shipped — the first-Hint
  * confirmation — is optional and defaulted (unconfirmed), so v1 code
  * that predates it still reads these payloads, and these readers accept
- * payloads without the field. Version 3 exists for the same reason v2
- * did: generator v3 changed the seeded Mazes themselves (issue #24), so
- * bests earned on them reset instead of masquerading as the new Maze's
- * (ADR 0006; ADR 0002).
+ * payloads without the field. Version 4 exists for the same reason v3
+ * did: the content became Maze files (ADR 0020), changing every Maze
+ * slightly (whole-degree placement) and every key (tier:number), so
+ * bests earned on the seeded Mazes reset instead of masquerading as the
+ * file Mazes' (ADR 0006; ADR 0020).
  */
 interface ProgressPayload {
   readonly version: number

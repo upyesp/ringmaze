@@ -1,0 +1,33 @@
+# Maze 6 · Ramps · transcribed from seed "stunt-double" (generator v4)
+
+maze 6
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 276, span 21
+gate rim        at 305, span 22
+gate rim        at 133, span 21
+gate moat-outer at 158, span 27
+gate moat-outer at 231, span 29
+gate moat-outer at 96, span 28
+gate moat-outer at 323, span 29
+gate moat-outer at 62, span 26
+paddle outer    at 171
+trap at 181, span 18
+trap at 217, span 20
+trap at 262, span 22
+
+# --- Inner Ring ---
+gate moat-inner at 158, span 23
+gate moat-inner at 96, span 23
+gate moat-inner at 231, span 24
+gate home       at 330, span 32
+paddle inner    at 332
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 150 to 140
+jump from 208 to 219

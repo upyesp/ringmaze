@@ -83,7 +83,7 @@ describe('the completion celebration signal', () => {
     const progress = new ProgressStore(new InMemoryProgressAdapter())
     // Unlock everything by recording a best for every Maze but the last.
     for (const played of mazes.slice(0, -1)) {
-      progress.recordSolve(mazeStorageKey(played.curated.tier, played.curated.seed), 1, 60_000)
+      progress.recordSolve(mazeStorageKey(played.curated.tier, played.curated.number), 1, 60_000)
     }
     const app = new RingMazeApp(mazes, progress)
     for (let index = 0; index < mazes.length - 1; index++) {

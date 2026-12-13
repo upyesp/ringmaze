@@ -38,7 +38,7 @@ const maze: MazeModel = {
   spout: { x: 280, y: 96 },
   pockets: [],
   homeRadius: 20,
-  generatorVersion: 0,
+  contentVersion: 0,
   hasTimer: false,
 }
 

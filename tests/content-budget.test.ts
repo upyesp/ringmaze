@@ -49,4 +49,56 @@ describe('the verification budget knob', () => {
     expect(solveMaze(maze)).not.toBeNull()
     expect(solveMaze(stranded())).toBeNull()
   })
+
+  it('reports no-route — not budget-exceeded — when the solver runs out of candidates', () => {
+    // Budget-exceeded must mean "gave up on time", never "no route":
+    // the UI builds refused-with-hint vs too-complex on the difference.
+    const outcome = verifyMazeBounded(stranded(), 'stranded', 'warm-up', { budgetMs: 60_000 })
+    expect(outcome.end).toBe('no-route')
+  })
+
+  it('gives up with budget-exceeded on a solvable Maze when the fake clock runs out', () => {
+    // The same Maze that verifies above, a budget spent mid-search:
+    // each clock reading advances 50 ms, so a 100 ms budget is spent
+    // between the first and second candidate validation. The budget
+    // must stop the search — not report a route, not report no-route.
+    const validated: SolveAttempt[] = []
+    const outcome = verifyMazeBounded(createHandmadeMaze(), 'handmade', 'warm-up', {
+      budgetMs: 100,
+      clock: fakeClock(50),
+      trace: (attempt) => validated.push(attempt),
+    })
+    expect(outcome.end).toBe('budget-exceeded')
+    expect(validated).toHaveLength(1)
+  })
+
+  it('returns the found Route when the budget runs out during refinement', () => {
+    // The candidate cap already has this semantics — the returned route
+    // is Rotation-minimal among the candidates searched. A budget that
+    // is spent at the same iteration the refinement would end is the
+    // same: verification succeeded. 150 ms on the fake clock is spent
+    // between the second and third candidate iteration, after the
+    // handmade Maze's Route validated on the second.
+    const maze = createHandmadeMaze()
+    const expected = verifyMaze(maze, 'handmade', 'warm-up')!
+    const outcome = verifyMazeBounded(maze, 'handmade', 'warm-up', { budgetMs: 150, clock: fakeClock(50) })
+    const verified = expectVerified(outcome)
+    expect(JSON.stringify(verified.route)).toBe(JSON.stringify(expected.route))
+    expect(JSON.stringify(verified.pars)).toBe(JSON.stringify(expected.pars))
+  })
+
+  it('ends at the budget before any validation when nothing is spent yet', () => {
+    // The containment guarantee for a pathological input: the clock is
+    // checked before every candidate validation, so no validation is
+    // ever started once the budget is spent — a budget of 0 validates
+    // nothing and refuses at once. No test ever waits.
+    const validated: SolveAttempt[] = []
+    const outcome = verifyMazeBounded(createHandmadeMaze(), 'handmade', 'warm-up', {
+      budgetMs: 0,
+      clock: fakeClock(1_000),
+      trace: (attempt) => validated.push(attempt),
+    })
+    expect(outcome.end).toBe('budget-exceeded')
+    expect(validated).toHaveLength(0)
+  })
 })

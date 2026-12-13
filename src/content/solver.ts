@@ -277,13 +277,24 @@ export function solveMazeBounded(maze: MazeModel, options: SolveOptions = {}): S
 
   // Validate in planned-rotation order. After the first success, only
   // candidates still planned cheaper than the best executed rotation
-  // can improve on it; the least executed rotation wins.
+  // can improve on it; the least executed rotation wins. A budget, when
+  // passed, is checked before every validation against the injected
+  // clock; once spent the search stops, and a Route already found still
+  // wins — the budget explains a refusal only when nothing was found.
   candidates.sort((a, b) => a.postRotation - b.postRotation)
   let best: { plan: RoutePlan; replay: ReplayResult; homeGate: number } | null = null
   let validations = 0
+  let budgetExhausted = false
   const maxValidations = options.maxValidations ?? MAX_VALIDATIONS
+  const budgetMs = options.budgetMs
+  const clock = options.clock ?? (() => performance.now())
+  const startedAt = budgetMs === undefined ? 0 : clock()
   for (const candidate of candidates) {
     if (validations >= maxValidations) {
+      break
+    }
+    if (budgetMs !== undefined && clock() - startedAt >= budgetMs) {
+      budgetExhausted = true
       break
     }
     if (best !== null && candidate.postRotation >= best.replay.rotation) {
@@ -306,7 +317,9 @@ export function solveMazeBounded(maze: MazeModel, options: SolveOptions = {}): S
     }
   }
   if (best === null) {
-    return { end: 'no-route' }
+    // A spent budget means "gave up on time"; only an unspent search
+    // that ran out of candidates — or parts to plan with — is no-route.
+    return budgetExhausted ? { end: 'budget-exceeded' } : { end: 'no-route' }
   }
   const { plan, replay, homeGate } = best
   const phases = replay.phases

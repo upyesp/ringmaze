@@ -2,7 +2,7 @@ import { generateMaze, GENERATOR_VERSION } from './generator'
 import { MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from './maze'
 import { TIERS, type Tier } from './tiers'
 import { STRAIGHT_DROP_ROTATION_PAR, timerFor, withinTierBand, type Pars } from './pars'
-import { solveMazeBounded, type SolveClock, type Route } from './solver'
+import { solveMazeBounded, type SolveAttempt, type SolveClock, type Route } from './solver'
 
 /**
  * Verification and curation (spec: "Content pipeline — Curation"). Since
@@ -35,12 +35,14 @@ export function verifyMaze(maze: MazeModel, key: string, tier: Tier): VerifiedMa
   return outcome.end === 'verified' ? outcome.verified : null
 }
 
-/** Options for a bounded verification: the budget and the clock it is read against. */
+/** Options for a bounded verification: the budget, the clock it is read against, and the solver's diagnostics. */
 export interface VerifyOptions {
   /** Wall-clock budget in milliseconds; without one the verification is unbounded. */
   readonly budgetMs?: number
   /** Injected clock; defaults to performance.now(). Tests inject a fake. */
   readonly clock?: SolveClock
+  /** Called once per validated candidate, in validation order (the solver's diagnostics idiom). */
+  readonly trace?: (attempt: SolveAttempt) => void
 }
 
 /**

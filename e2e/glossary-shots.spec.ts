@@ -453,7 +453,11 @@ test('captures the UI glossary screenshots', async ({ page }) => {
   }
 
   const openMaze = async (index: number): Promise<LiteSnapshot> => {
-    await page.locator('#gallery .maze-card').nth(index).click()
+    const card = page.locator('#gallery .maze-card').nth(index)
+    // Fail fast, naming the seed that should have unlocked the Maze: a
+    // click on a locked card waits forever and reads as a silent hang.
+    await expect(card, `maze ${index} must be unlocked to open it`).toBeEnabled({ timeout: 5000 })
+    await card.click()
     await expect
       .poll(
         async () =>
@@ -1035,7 +1039,11 @@ async function seedProgress(page: Page, opts: { through: number }): Promise<void
   }
   await page.evaluate(
     (payload) => {
-      window.localStorage.setItem('ringmaze.progress.v4', JSON.stringify({ version: 4, coachSeen: true, ...payload }))
+      // The current payload key (v5 — ADR 0022): a seed under the legacy
+      // v4 key is dead weight once the device holds a v5 payload, which
+      // this journey's own play does — the app would ignore the seed and
+      // the Maze below it stays locked (the capture's 'stall').
+      window.localStorage.setItem('ringmaze.progress.v5', JSON.stringify({ version: 5, coachSeen: true, customs: {}, ...payload }))
     },
     { bestStars, bestSolveTimeMs },
   )

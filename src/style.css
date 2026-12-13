@@ -506,6 +506,13 @@ h1 {
   font-size: 13px;
 }
 
+/* The Unverified marker (ticket #55): the Custom Card's honest label
+   while its first-open verification has not succeeded. */
+.maze-unverified {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* The settings sheet: a real dialog over the gallery (spec: "a settings
    sheet from the gallery"). Its controls are real buttons; the native
    dialog gives focus trapping and Escape for free. */

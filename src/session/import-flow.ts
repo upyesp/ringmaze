@@ -1,7 +1,7 @@
 import type { SolveAttempt, SolveClock } from '../content/solver'
 import { loadMazeFile, MazeFileError } from '../content/maze-file'
 import { cloneCustomText, customIdOfText, mintCustomId, nextDefaultCustomName, renamedCustomText } from './custom-mazes'
-import type { ProgressStore } from './progress'
+import { isUnverified, type ProgressStore } from './progress'
 import { VerificationRunner, inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
 
 /**
@@ -204,7 +204,7 @@ export class ImportFlow {
     if (entry === null) {
       throw new Error(`no Custom Maze “${customId}” is stored`)
     }
-    if (entry.route !== null) {
+    if (!isUnverified(entry)) {
       throw new Error(`Custom Maze “${customId}” is already verified — it needs no gate`)
     }
     const name = loadMazeFile(entry.fileText).meta.name!

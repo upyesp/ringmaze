@@ -32,6 +32,9 @@ import type { CopyOutcome } from './clipboard'
  * injected clipboard port, and announces how the write went; Import
  * (spec story 38, ticket #48) opens the import dialog this screen
  * mounts — the flow behind it is the app's, which the dialog renders.
+ * An Unverified card (GLOSSARY — no Route in its store entry yet) is
+ * marked and offers Verify (ticket #55), which starts the app's
+ * verifyStored and opens the same dialog for the first-open ladder.
  */
 
 /** The three Stars' card text: filled for earned, hollow for the rest. */
@@ -99,14 +102,18 @@ function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButt
 
 /**
  * One Custom Maze's workbench card (spec story 34): the same body a
- * played Maze's card has — Preview, name, Stars, Best — plus its four
- * action buttons. The card itself is a container, not a button: its
- * actions are the buttons, so no nested-interactive trap. The card
+ * played Maze's card has — Preview, name, Stars, Best — plus its action
+ * buttons. The card itself is a container, not a button: its actions
+ * are the buttons, so no nested-interactive trap. An Unverified card
+ * (GLOSSARY — its store entry has no Route yet) is marked as such — the
+ * honest why of Play's refusal — and leads with Verify, whose click
+ * starts the app's verifyStored and opens the import dialog, which
+ * renders the first-open ladder from there (ticket #55). The card
  * carries its inherited Tier in data-tier, so it wears that Tier's
  * accent (ADR 0022: a clone keeps its Template's rules — its colour
  * says which).
  */
-function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void): HTMLElement {
+function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void, openImport: () => void): HTMLElement {
   const element = document.createElement('div')
   element.className = 'custom-card'
   element.dataset.customId = card.customId
@@ -141,7 +148,10 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
   // The actions route through the app — every one, wired or not: the
   // app refuses loudly until the owning ticket lands (the DOM decides
   // nothing). Delete's click opens the confirmation instead of deleting;
-  // the dialog's own buttons close the loop below.
+  // the dialog's own buttons close the loop below. Verify's click
+  // starts the app's first-open ladder for this Custom and opens the
+  // mounted dialog — the ladder's states are already its to render
+  // (ticket #55).
   for (const action of card.actions) {
     const button = document.createElement('button')
     button.type = 'button'
@@ -154,6 +164,11 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
         showDeleteConfirmation(action.confirm)
         return
       }
+      if (action.kind === 'verify') {
+        app.importFlow.verifyStored(card.customId)
+        openImport()
+        return
+      }
       if (action.kind === 'play') {
         app.openCustomMaze(card.customId)
       } else if (action.kind === 'edit') {
@@ -163,6 +178,17 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
       }
     })
     actions.appendChild(button)
+  }
+
+  // The Unverified marker (ticket #55): the glossary's honest term for
+  // the stored Custom whose first-open verification has not succeeded —
+  // it cannot play yet, and the card says why.
+  if (!card.verified) {
+    const unverified = document.createElement('span')
+    unverified.className = 'maze-unverified'
+    unverified.dataset.unverified = ''
+    unverified.textContent = 'Unverified'
+    element.appendChild(unverified)
   }
   return element
 }
@@ -214,7 +240,7 @@ function buildCustomSection(app: RingMazeApp, section: CustomSection, showDelete
   cards.appendChild(importItem)
   for (const card of section.cards) {
     const item = document.createElement('li')
-    item.appendChild(buildCustomCard(app, card, showDeleteConfirmation, share))
+    item.appendChild(buildCustomCard(app, card, showDeleteConfirmation, share, openImport))
     cards.appendChild(item)
   }
   sectionEl.appendChild(cards)

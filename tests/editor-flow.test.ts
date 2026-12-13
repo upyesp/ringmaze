@@ -7,8 +7,9 @@ import { EditorFlow } from '../src/session/editor-flow'
 import { mazeStorageKey, InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
 import { SaveGate } from '../src/session/save-gate'
 import type { TemplateOption } from '../src/session/gallery'
-import type { VerifyExecutor, VerifyHandle, VerifyRequest } from '../src/session/verify-runner'
+import type { VerifyRequest } from '../src/session/verify-runner'
 import { cloneCustomText } from '../src/session/custom-mazes'
+import { ScriptedExecutor } from './helpers/scripted-verify-executor'
 
 /**
  * The editor flow (ADR 0022; spec #41 stories 1–5, 18–24; ticket #50):
@@ -22,48 +23,6 @@ import { cloneCustomText } from '../src/session/custom-mazes'
  */
 
 const mazes = playedMazes()
-
-/** Let the runner's already-settled promise chains run their microtasks. */
-const flushTasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
-
-/** A scripted executor: holds runs until the test settles them, and
- * records abandonment (what a close mid-verification must cause). */
-class ScriptedExecutor implements VerifyExecutor {
-  readonly requests: VerifyRequest[] = []
-  #settlers: { resolve(value: VerificationOutcome): void }[] = []
-  #lastAbandoned = false
-
-  run(request: VerifyRequest): VerifyHandle {
-    this.requests.push(request)
-    const handle = { abandoned: false }
-    const outcome = new Promise<VerificationOutcome>((resolve) => {
-      this.#settlers.push({ resolve })
-    })
-    return {
-      outcome,
-      abandon: () => {
-        handle.abandoned = true
-        this.#lastAbandoned = true
-      },
-    }
-  }
-
-  get abandoned(): boolean {
-    return this.#lastAbandoned
-  }
-
-  /** A validated candidate observed by the run (the solver's trace idiom). */
-  emit(attempt: SolveAttempt): void {
-    this.requests.at(-1)?.onProgress?.(attempt)
-  }
-
-  /** The oldest unsettled run's end (worker: the result message). */
-  settle(outcome: VerificationOutcome): Promise<void> {
-    const settle = this.#settlers.shift()
-    if (settle === undefined) throw new Error('no unsettled run')
-    return flushTasks().then(() => settle.resolve(outcome))
-  }
-}
 
 /** The failed-candidate diagnostic a no-route trace carries. */
 const failedAttempt = (stage: string): SolveAttempt =>

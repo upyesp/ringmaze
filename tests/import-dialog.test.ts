@@ -303,6 +303,26 @@ describe('the import dialog (ticket #48)', () => {
     expect(progress.customMaze('abcd1234')!.route).toBeNull()
   })
 
+  it('opening mid-run — the Unverified card\u2019s Verify (ticket #55) — renders the run; cancelling keeps the Maze stored', () => {
+    const { root, progress, screen, app } = setup()
+    // A stored Unverified Custom; the card's Verify seeds the run
+    // directly (verifyStored), not through a paste. The dialog opens
+    // onto the ladder already in flight.
+    progress.importCustomMaze(sharedText('abcd1234', 'From A Friend'))
+    app.importFlow.verifyStored('abcd1234')
+    screen.open()
+
+    expect(dialogOf(root).open).toBe(true)
+    expect(statusOf(root)).toMatch(/Verifying/)
+    expect(statusOf(root)).toContain('From A Friend')
+
+    // Cancelling here is the same cancel as ever: stored, unverified,
+    // whole — the card's own state, unchanged.
+    buttonOf(root, 'cancel').click()
+    expect(statusOf(root)).toMatch(/unverified/)
+    expect(progress.customMaze('abcd1234')!.route).toBeNull()
+  })
+
   it('a MazeFileError renders with its line number, not a stack trace', () => {
     const { root, screen } = setup()
     screen.open()

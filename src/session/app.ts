@@ -1,5 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
+import { loadMazeFile } from '../content/maze-file'
+import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
 import { ImportFlow } from './import-flow'
 import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
@@ -44,6 +46,11 @@ export class RingMazeApp {
    * the gallery data reads. */
   readonly #saveGate: SaveGate
   readonly #importFlow: ImportFlow
+  /** The open Custom Maze's open-time identity (its file's Maze name and
+   * inherited Tier), or null while no Custom Attempt is open. Parsed once
+   * at open — the stored entry was validated at save, and re-reading the
+   * file on every render would parse per frame. */
+  #openCustom: { readonly customId: string; readonly name: string; readonly tier: Tier } | null = null
   /** Fired after every navigation so the presentation can sync its screens. */
   onChange: (() => void) | null = null
 
@@ -89,9 +96,20 @@ export class RingMazeApp {
     return this.#openIndex
   }
 
+  /** The open Attempt's custom id, or null at the Gallery and when a
+   * played Maze is open — the custom-state analogue of {@link openIndex}. */
+  get openCustomId(): string | null {
+    return this.#openCustom === null ? null : this.#openCustom.customId
+  }
+
   /** The open Maze's Tier, or null at the Gallery — the accent a scene
-   * draws the Attempt with (spec: the Tier's accent applies on top). */
+   * draws the Attempt with (spec: the Tier's accent applies on top). A
+   * Custom's Tier is its file's `tier` line: the Template's rules, fixed
+   * at creation (ADR 0022). */
   get openTier(): Tier | null {
+    if (this.#openCustom !== null) {
+      return this.#openCustom.tier
+    }
     return this.#openIndex === null ? null : this.#mazes[this.#openIndex]!.curated.tier
   }
 
@@ -101,8 +119,11 @@ export class RingMazeApp {
   }
 
   /** The open Maze's name — "Warm-Up 3", exactly as its Gallery card is
-   * labelled — or null at the Gallery. */
+   * labelled, or a Custom's stored Maze name — or null at the Gallery. */
   get openLabel(): string | null {
+    if (this.#openCustom !== null) {
+      return this.#openCustom.name
+    }
     if (this.#openIndex === null) {
       return null
     }
@@ -192,7 +213,71 @@ export class RingMazeApp {
       mazeKey: mazeStorageKey(played.curated.tier, played.curated.number),
     })
     this.#openIndex = index
+    this.#openCustom = null
     this.#openCoachFor(played)
+    this.#emitChange()
+    return true
+  }
+
+  /**
+   * Open a Custom Maze from its Gallery card (spec stories 27, 30; ADR
+   * 0022; ticket T10), through the same session code paths a played Maze
+   * takes: the stored file parsed for its Maze — its parts and its
+   * inherited Tier rules — and the STORED Route and Pars handed to the
+   * Session exactly as a played Maze's checked-in ones are, so Pars,
+   * Hints and the Timer derive from them with no solve at open (story
+   * 26) and none at launch (story 32). Attempts and results are keyed
+   * by the custom id — the same store key its Stars and Bests read back
+   * from. Nothing played-set rides along: no completion celebration, no
+   * Tier Unlock, no coach — the lifetime total and the Celebration stay
+   * the played set's (stories 31, ADR 0022).
+   *
+   * An unknown id or an entry whose verification has not succeeded
+   * refuses: false, and the app stays wherever it was. Returns true
+   * with the Attempt open otherwise.
+   */
+  openCustomMaze(customId: string): boolean {
+    const entry = this.#progress.customMaze(customId)
+    if (entry === null) {
+      return false
+    }
+    // The play gate (spec story 39; ADR 0022 rejects "open unverified"):
+    // a stored entry without a verified Route and Pars — an import
+    // awaiting its first-open verification — cannot be played. There is
+    // nothing to derive Pars, Timer or Hints from, and Stars earned
+    // unverified would be Stars the Solver never vouched for. The store
+    // keeps Route and Pars as a pair (both or neither), so checking one
+    // gate and narrowing both is the same rule said once.
+    const { route, pars } = entry
+    if (route === null || pars === null) {
+      return false
+    }
+    // The file is the truth (ADR 0020): parse it for the Maze model and
+    // the identity the open state renders from. A stored entry's file
+    // always parses — the store validated it at save/import and again at
+    // every boot — so a throw here is a store bug, and a loud one beats
+    // a Custom that plays a Maze its file does not describe.
+    const file = loadMazeFile(entry.fileText)
+    this.#session = new GameSession(file.maze, {
+      // The stored Pars, passed through untouched — the derivation a
+      // played Maze gets from its curated entry.
+      pars,
+      // The Timer, when the inherited Tier has one: `timerFor` from the
+      // file's `tier` line and the STORED pars — the same one source of
+      // truth the curated entries precompute with at build time, never
+      // recomputed or re-solved here.
+      timerMs: timerFor(file.meta.tier, pars),
+      // The checked-in-Route rule (ADR 0002) applied to the stored one:
+      // the Route supplies the Hints, never re-solved here.
+      route,
+      // Bests record into the shared store under the custom id — the
+      // same key its card reads them back with (ADR 0022).
+      progress: this.#progress,
+      mazeKey: customId,
+    })
+    this.#openIndex = null
+    this.#openCustom = { customId, name: file.meta.name!, tier: file.meta.tier }
+    this.#coach = null
     this.#emitChange()
     return true
   }
@@ -244,6 +329,7 @@ export class RingMazeApp {
     }
     this.#session = null
     this.#openIndex = null
+    this.#openCustom = null
     // The coach is the Attempt's: abandoned with it (an uncompleted
     // coach simply shows again next time the first Maze opens).
     this.#coach = null

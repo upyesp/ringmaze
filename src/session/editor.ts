@@ -1,0 +1,158 @@
+import {
+  loadMazeFile,
+  MazeFileError,
+  radiansToDegrees,
+  serializeMazeFile,
+  type GateEntry,
+  type MazeFile,
+  type MazeFileContent,
+  type MazeFileMeta,
+} from '../content/maze-file'
+import { deepFreeze } from '../content/maze'
+import { TIER_RULES, type GravityMode } from '../content/tiers'
+
+/**
+ * The editor model (spec #41 stories 7–17, ADR 0022): the Session
+ * layer's Custom Maze draft. A draft is a copy of a Template's Maze
+ * file whose parts — the Gates, Paddles, Coves, the Pocket, the Traps
+ * and each Ramp with its Chasm — the author rearranges; the rules (the
+ * Timer flag and the gravity mode) are the Template's Tier's, fixed at
+ * creation, and surface as display data with no mutation path.
+ *
+ * The file is always the truth (ADR 0020): the draft's state IS a
+ * parsed Maze file, and every mutation rebuilds the content, writes
+ * the file text and loads it again through the real loader — so every
+ * reachable state parses and validates cleanly, and a mutation that
+ * would break the language is refused with the loader's own message
+ * instead of being kept. Positions arrive in radians (the Session
+ * layer's native unit, what the game's drag speaks) and snap to whole
+ * degrees — the Maze file's own unit — inside the model, so everything
+ * built here round-trips the file language exactly (ADR 0022). The
+ * screen that drives these mutations is T9's; this module is DOM-free.
+ */
+
+/** The rules a draft plays under: display data, derived from its Tier. */
+export interface EditorRules {
+  readonly timer: boolean
+  readonly gravity: GravityMode
+}
+
+/**
+ * A Custom Maze being authored: the parsed file (the truth — meta,
+ * content and the Maze it builds), its Tier's rules, and whether the
+ * parts have changed since the draft opened.
+ */
+export interface EditorDraft {
+  readonly file: MazeFile
+  readonly rules: EditorRules
+  /** The parts differ from the draft's starting point (save gating). */
+  readonly dirty: boolean
+  /** The serialized text the draft opened from — `dirty`'s baseline. */
+  readonly beginText: string
+}
+
+/** The identity a new clone is minted: its stable id and its name. */
+export interface DraftIdentity {
+  /** The `custom` line's id (6–16 lowercase letters and digits). */
+  readonly customId: string
+  /** The `name` line's text, carried verbatim; optional. */
+  readonly name?: string
+}
+
+/**
+ * One mutation's outcome: a new draft, or a refusal with the loader's
+ * own reason ("Line 7: …" / a whole-file rule). Refusing — never
+ * keeping a half-broken state — is what makes the file the truth.
+ */
+export type EditorMutation =
+  | { readonly ok: true; readonly draft: EditorDraft }
+  | { readonly ok: false; readonly reason: string }
+
+/** A draft's rules, read straight from its Tier (ADR 0022: rules are not parts). */
+const rulesOf = (meta: MazeFileMeta): EditorRules => {
+  const rules = TIER_RULES[meta.tier]
+  return deepFreeze({ timer: rules.timer, gravity: rules.gravity })
+}
+
+/**
+ * Apply rebuilt content: write its file text, load it again through the
+ * real loader, and keep the loader's output — or refuse with the
+ * loader's message. `dirty` compares against the draft's begin text,
+ * so an edit that returns to the opening state reads clean again.
+ */
+const apply = (draft: EditorDraft, content: MazeFileContent): EditorMutation => {
+  try {
+    const text = serializeMazeFile({ meta: draft.file.meta, content })
+    const file = loadMazeFile(text)
+    return {
+      ok: true,
+      draft: deepFreeze({
+        file,
+        rules: rulesOf(file.meta),
+        dirty: text !== draft.beginText,
+        beginText: draft.beginText,
+      }),
+    }
+  } catch (error) {
+    if (error instanceof MazeFileError) {
+      return { ok: false, reason: error.message }
+    }
+    throw error
+  }
+}
+
+/** A part looked up by identity: the entry object this draft's content holds. */
+const isPartOf = <T>(entries: readonly T[], ref: T): boolean => entries.includes(ref)
+
+/**
+ * Open a draft from a Template: the Template's file text (a played
+ * Maze's or an existing Custom Maze's), with a freshly minted identity.
+ * The clone keeps the Template's Tier, number and provenance and
+ * replaces its `custom`/`name` lines with the given identity — a clone
+ * never inherits its Template's name (spec story 20). Throws
+ * {@link MazeFileError} when the Template text does not load (the
+ * played set's texts always do; stored Customs were verified at save)
+ * or when the identity breaks the language.
+ */
+export function beginEditorDraft(templateText: string, identity: DraftIdentity): EditorDraft {
+  const template = loadMazeFile(templateText)
+  const meta: MazeFileMeta = {
+    tier: template.meta.tier,
+    number: template.meta.number,
+    provenance: template.meta.provenance,
+    customId: identity.customId,
+    ...(identity.name === undefined ? {} : { name: identity.name }),
+  }
+  const text = serializeMazeFile({ meta, content: template.content })
+  const file = loadMazeFile(text)
+  return deepFreeze({ file, rules: rulesOf(file.meta), dirty: false, beginText: text })
+}
+
+/**
+ * Move one Gate to a whole degree (snapped from radians). A Transfer
+ * passage — a moat-inner Gate and its moat-outer host on the same
+ * radial line (GLOSSARY: Transfer Gate) — moves as one: the loader
+ * requires the pair aligned at every state, so the partner follows.
+ * Refused when the destination breaks the language (a second Entry
+ * Gate under the Spout, a duplicate Gate on the wall, an orphaned
+ * Transfer).
+ */
+export function moveGate(draft: EditorDraft, gate: GateEntry, toRadians: number): EditorMutation {
+  if (!isPartOf(draft.file.content.gates, gate)) {
+    return { ok: false, reason: 'that gate is not part of this draft' }
+  }
+  const to = radiansToDegrees(toRadians)
+  const gates = draft.file.content.gates.map((other) => {
+    if (other === gate) {
+      return { ...gate, degree: to }
+    }
+    // The Transfer passage's partner follows: a moat-inner Gate moves
+    // with its moat-outer host, and a hosting moat-outer Gate carries
+    // its moat-inner Gate — the pair stays on one radial line.
+    const paired =
+      (gate.wall === 'moat-outer' && other.wall === 'moat-inner' && other.degree === gate.degree) ||
+      (gate.wall === 'moat-inner' && other.wall === 'moat-outer' && other.degree === gate.degree)
+    return paired ? { ...other, degree: to } : other
+  })
+  return apply(draft, { ...draft.file.content, gates })
+}

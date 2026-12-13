@@ -41,11 +41,18 @@ export interface CustomMazeDraft {
  * playing is instant — no solve at open (spec story 26). The entry is
  * stored under the file's own `custom` id, and that id is the key its
  * Stars and Bests use.
+ *
+ * A *null* Route and Pars is an entry that has been stored but not yet
+ * verified — an imported file kept the moment it parsed (ticket #46),
+ * awaiting the first-open verification that will save its Route and
+ * Pars over it. Until then it cannot be played (the T10 ticket's gate
+ * reads the null), but it is a whole stored Custom: it persists, is
+ * named, can be renamed, shared, replaced and deleted.
  */
 export interface StoredCustomMaze {
   readonly fileText: string
-  readonly route: Route
-  readonly pars: Pars
+  readonly route: Route | null
+  readonly pars: Pars | null
 }
 
 /** One try of the id alphabet (the grammar's own charset). */

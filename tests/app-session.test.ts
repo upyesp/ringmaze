@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
+import type { VerificationOutcome } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
 import { mazeLabel, tierSections } from '../src/session/gallery'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { progressionFixture } from './helpers/progression'
+import { MAZE_TEXTS } from '../src/content/maze-texts'
+import { type VerifyExecutor, type VerifyHandle, type VerifyRequest } from '../src/session/verify-runner'
 
 const mazes = playedMazes()
 
@@ -240,5 +243,65 @@ describe('the open Maze’s name', () => {
     expect(fresh.openLabel).toBe('Traps 1')
     fresh.toGallery()
     expect(fresh.openLabel).toBeNull()
+  })
+})
+/**
+ * The app's Custom Maze flows (ticket #46): the save gate and the
+ * import flow are the app's session-layer members, so every screen
+ * drives them through the app (no rule decided in the DOM). The
+ * executor is injected at composition — the tests below use the inline
+ * default and a scripted double; `game.ts` passes the Worker executor.
+ */
+describe('the app\u2019s custom maze flows', () => {
+  const playedWarmUp1 = (): string => MAZE_TEXTS['./mazes/warm-up/01.maze']!
+
+  it('exposes the save gate and the import flow, wired to the app\u2019s own store', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter))
+    expect(fresh.saveGate.state.phase).toBe('idle')
+    expect(fresh.importFlow.state.phase).toBe('idle')
+
+    // The flows write through the same store the app reads: a save the
+    // gate persists is a Custom Maze the gallery's data can list.
+    const progress = new ProgressStore(adapter)
+    const draft = progress.createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    expect(fresh.saveGate.state.phase).toBe('verifying')
+    fresh.saveGate.cancel()
+    expect(fresh.saveGate.state.phase).toBe('cancelled')
+    expect(progress.customIds()).toEqual([])
+  })
+
+  it('a save through the app runs the real verifier and persists the Custom Maze', async () => {
+    const adapter = new InMemoryProgressAdapter()
+    const fresh = new RingMazeApp(mazes, new ProgressStore(adapter))
+    const draft = new ProgressStore(adapter).createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fresh.saveGate.state.phase).toBe('saved')
+    // Visible through the app's own gallery data source:
+    const progress = new ProgressStore(adapter)
+    expect(progress.customIds()).toEqual([draft.customId])
+  })
+
+  it('the composition\u2019s executor is what runs the verifications', () => {
+    const requests: VerifyRequest[] = []
+    const executor: VerifyExecutor = {
+      run: (req: VerifyRequest): VerifyHandle => {
+        requests.push(req)
+        return {
+          outcome: new Promise<VerificationOutcome>(() => {}),
+          abandon: (): void => undefined,
+        }
+      },
+    }
+    const adapter = new InMemoryProgressAdapter()
+    const progress = new ProgressStore(adapter)
+    const fresh = new RingMazeApp(mazes, progress, { verifyExecutor: executor })
+    const draft = progress.createCustomDraft(playedWarmUp1())
+    fresh.saveGate.save(draft)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.key).toBe(draft.customId)
+    expect(requests[0]!.budgetMs).toBe(30_000)
   })
 })

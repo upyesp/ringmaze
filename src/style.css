@@ -523,8 +523,12 @@ h1 {
   font: inherit;
 }
 
+/* One scrim behind every modal dialog: the same dim, one rule (each
+   dialog's own section styles only its body). */
 .settings-sheet::backdrop,
-.custom-delete::backdrop {
+.custom-delete::backdrop,
+.custom-import::backdrop,
+.editor-save-dialog::backdrop {
   background: rgb(0 0 0 / 55%);
 }
 
@@ -821,10 +825,6 @@ h1 {
   border-radius: 18px;
   text-align: left;
   font: inherit;
-}
-
-.custom-import::backdrop {
-  background: rgb(0 0 0 / 55%);
 }
 
 .custom-import h2 {
@@ -1259,10 +1259,6 @@ h1 {
   border: 1px solid var(--border);
   border-radius: 18px;
   font: inherit;
-}
-
-.editor-save-dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
 }
 
 .editor-save-body {

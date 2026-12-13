@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { radiansToDegrees, loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
+import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { playedContent } from './played-content'
 
 const { PLAYED_MAZES, mazeFileFor, routeFor } = playedContent()
@@ -39,9 +40,9 @@ const seededProgress = (): string => {
 
 /** A page whose device stores the seeded Custom Maze. */
 const pageWithCustom = async (page: Page): Promise<Page> => {
-  await page.addInitScript((stored) => {
-    window.localStorage.setItem('ringmaze.progress.v5', stored)
-  }, seededProgress())
+  await page.addInitScript(({ stored, key }) => {
+    window.localStorage.setItem(key, stored)
+  }, { key: PROGRESS_STORAGE_KEY, stored: seededProgress() })
   await page.goto('/')
   return page
 }
@@ -180,8 +181,8 @@ test('saving runs the Solver, stores the Custom Maze, and returns to the gallery
 
   // Stored under its own custom id, with its Maze name (the round trip
   // the language demands).
-  const stored = await page.evaluate(() => window.localStorage.getItem('ringmaze.progress.v5') ?? '')
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key) ?? '', PROGRESS_STORAGE_KEY)
   expect(stored).toContain('My Variant')
-  const ids = await page.evaluate(() => JSON.parse(window.localStorage.getItem('ringmaze.progress.v5') ?? '{}').customs ?? {})
+  const ids = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? '{}').customs ?? {}, PROGRESS_STORAGE_KEY)
   expect(Object.keys(ids)).toHaveLength(2)
 })

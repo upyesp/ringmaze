@@ -116,8 +116,11 @@ interface StateView {
  * pins each; tests/import-flow.test.ts pins the states themselves).
  */
 const viewOf = (state: ImportFlowState, app: ImportDialogApp, close: () => void, pasteText: () => string): StateView => {
+  // The flow, held once: every action below drives the same flow the
+  // dialog was mounted with, without re-navigating the app each time.
+  const flow = app.importFlow
   const closeAction = { label: 'Close', action: 'close', run: close }
-  const importAction = { label: 'Import', action: 'import', run: () => app.importFlow.present(pasteText()) }
+  const importAction = { label: 'Import', action: 'import', run: () => flow.present(pasteText()) }
   switch (state.phase) {
     case 'idle':
       return { status: '', actions: [importAction, closeAction], paste: true }
@@ -138,9 +141,9 @@ const viewOf = (state: ImportFlowState, app: ImportDialogApp, close: () => void,
       return {
         status: `A Custom Maze with this identity is already here as \u201c${state.storedName}\u201d.`,
         actions: [
-          { label: 'Replace', action: 'replace', run: () => app.importFlow.accept('replace') },
-          { label: 'Keep both', action: 'keep-both', run: () => app.importFlow.accept('keep-both') },
-          { label: 'Cancel', action: 'cancel', run: () => app.importFlow.cancel() },
+          { label: 'Replace', action: 'replace', run: () => flow.accept('replace') },
+          { label: 'Keep both', action: 'keep-both', run: () => flow.accept('keep-both') },
+          { label: 'Cancel', action: 'cancel', run: () => flow.cancel() },
         ],
         paste: false,
       }
@@ -150,15 +153,15 @@ const viewOf = (state: ImportFlowState, app: ImportDialogApp, close: () => void,
           state.rung === 1
             ? `Verifying \u201c${state.name}\u201d\u2026`
             : `Verifying \u201c${state.name}\u201d\u2026 (second attempt)`,
-        actions: [{ label: 'Cancel', action: 'cancel', run: () => app.importFlow.cancel() }],
+        actions: [{ label: 'Cancel', action: 'cancel', run: () => flow.cancel() }],
         paste: false,
       }
     case 'awaiting-retry':
       return {
         status: `\u201c${state.name}\u201d is taking this device longer than the first try allows. Try once more with a longer budget?`,
         actions: [
-          { label: 'Try again', action: 'retry', run: () => app.importFlow.retry() },
-          { label: 'Cancel', action: 'cancel', run: () => app.importFlow.cancel() },
+          { label: 'Try again', action: 'retry', run: () => flow.retry() },
+          { label: 'Cancel', action: 'cancel', run: () => flow.cancel() },
         ],
         paste: false,
       }
@@ -217,6 +220,9 @@ const viewOf = (state: ImportFlowState, app: ImportDialogApp, close: () => void,
  * the composition.
  */
 export function mountImportDialog(root: HTMLElement, app: ImportDialogApp): ImportDialog {
+  // The flow, held once: every wire below (render signal, Escape,
+  // re-render) drives the same object, without re-navigating the app.
+  const flow = app.importFlow
   const dialog = document.createElement('dialog')
   dialog.className = 'custom-import'
   dialog.dataset.customImport = ''
@@ -280,14 +286,14 @@ export function mountImportDialog(root: HTMLElement, app: ImportDialogApp): Impo
     if (!dialog.open) {
       return
     }
-    render(app.importFlow.state)
+    render(flow.state)
   }
   // The onChange slot may already be wired (at composition the app
   // announces the flow's store changes on it) — chain, never replace:
   // the app's announcement and this dialog's render are both the flow's
   // listeners, and the DOM must not silence the app.
-  const previousOnChange = app.importFlow.onChange
-  app.importFlow.onChange = () => {
+  const previousOnChange = flow.onChange
+  flow.onChange = () => {
     previousOnChange?.()
     refresh()
   }
@@ -296,14 +302,14 @@ export function mountImportDialog(root: HTMLElement, app: ImportDialogApp): Impo
   // decision the Cancel button makes. Cancelling an idle or ended
   // attempt does nothing, so this is safe to leave wired.
   dialog.addEventListener('cancel', () => {
-    app.importFlow.cancel()
+    flow.cancel()
   })
 
   return {
     open(): void {
       // An ended attempt's verdict has been seen (or dismissed); the
       // next open is a new import attempt over the same flow.
-      render(isEnded(app.importFlow.state) ? { phase: 'idle' } : app.importFlow.state)
+      render(isEnded(flow.state) ? { phase: 'idle' } : flow.state)
       showDialog(dialog)
       if (!paste.hidden) {
         paste.focus()

@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { planFromRoute } from '../tests/helpers/routes'
+import { REFERENCE_TURNING_SPEED_RAD_PER_S } from '../src/content/pars'
+import { CALM_SPEED, DRAG_RADIUS, SEAT_TOLERANCE } from '../src/content/simulate'
 import type { Route } from '../src/content/solver'
 import { onStage } from '../src/presentation/layout'
 import { STAGE_WIDTH } from '../src/session/stage'
@@ -25,20 +27,12 @@ import { STAGE_WIDTH } from '../src/session/stage'
 /** The hub Pocket sits at 12 o'clock (the generator's fixed seat). */
 const HUB_POCKET_ANGLE = -Math.PI / 2
 
-/** Drag radius inside each Ring's band (stage units — the driver's values). */
-const DRAG_RADIUS = { inner: 100, outer: 185 } as const
 /** Pointer polar starting angle per Ring. */
 const DRAG_START_POLAR = { inner: Math.PI / 4, outer: 0 } as const
 /** Pointer arc per move; small enough to stay one-to-one. */
 const MOVE_STEP_RAD = 0.1
 /** Settling time after a drag's last move (a stopped drag is not a flick). */
 const HOLD_MS = 260
-/** The reference pace the Routes were validated at (rad/s). */
-const REFERENCE_RAD_PER_S = 2
-/** Below this speed (stage units/s) the Ball counts as at rest. */
-const CALM_SPEED = 15
-/** The route driver's seat test (shared with session/hints by import). */
-const SEAT_TOLERANCE = 6
 
 /** The slice of the app's Maze model the driver aims with. */
 interface LiteMaze {
@@ -122,7 +116,7 @@ const pacedTurn = async (
   delta: number,
   watched?: (s: LiteSnapshot) => boolean,
   budgetMs = 30_000,
-  radPerS = REFERENCE_RAD_PER_S,
+  radPerS = REFERENCE_TURNING_SPEED_RAD_PER_S,
 ): Promise<void> => {
   if (delta === 0) return
   const scale = box.width / STAGE_WIDTH

@@ -11,6 +11,7 @@ import { createWebAudioBackend } from './presentation/browser-audio'
 import { ThemeController } from './presentation/theme'
 import { SoundEngine } from './presentation/sound-engine'
 import { GameScene, type RingMazeDebugUiState } from './presentation/game-scene'
+import { mountEditor } from './presentation/editor-screen'
 
 export type { RingMazeDebugUiState }
 import { PreferencesStore } from './session/preferences'
@@ -34,6 +35,10 @@ export interface RingMazeDebugHook {
   getUiState(): RingMazeDebugUiState
   /** Where Phaser maps pointers through, in page coordinates (read-only). */
   getCanvasBounds(): { x: number; y: number; width: number; height: number }
+  /** The editor flow's state and the draft's file text, when the
+   * editor is open (read-only; the smoke/e2e check reads the draft's
+   * placement — a dragged part's whole degree, a parse-valid file). */
+  getEditorState(): { phase: string; customId: string | null; name: string | null; fileText: string | null; selected: { kind: string; index: number } | null }
 }
 
 declare global {
@@ -42,7 +47,7 @@ declare global {
   }
 }
 
-export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachRoot: HTMLElement): Phaser.Game {
+export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachRoot: HTMLElement, editorRoot: HTMLElement): Phaser.Game {
   // The gallery is the home screen (ticket #9): the app owns Maze choice
   // and progression; device progress flows through the browser adapter.
   // Preferences (theme, sound) ride the same adapter under their own
@@ -81,9 +86,16 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   })
   const gallery = mountGallery(galleryRoot, app, { settings })
   const coach = mountCoach(coachRoot, app)
+  // The editor screen (ticket #50): the authoring flow's DOM — the
+  // Template picker, the board, the save dialog. Its change signal is
+  // the flow's own (the gate's verdicts announce through it); the app's
+  // onChange keeps driving the gallery and the game scene.
+  const editor = mountEditor(editorRoot, app)
   const sync = (): void => {
     const atGallery = app.phase === 'gallery'
-    galleryRoot.hidden = !atGallery
+    const editorOpen = app.editor.state.phase !== 'closed'
+    galleryRoot.hidden = !atGallery || editorOpen
+    editorRoot.hidden = !editorOpen
     if (!atGallery) {
       // Leaving the Gallery takes the sheet with it (a modal dialog would
       // otherwise outlive the screen that opened it).
@@ -92,10 +104,18 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     // The coach prompts ride the same change signal (ticket #15): a step
     // change (or the flag landing) re-renders the overlay.
     coach.refresh()
-    // Returning home re-reads bests and unlocks: new Stars may have landed.
-    gallery.refresh()
+    // While the editor is open it is the visible screen: refresh it and
+    // skip the hidden gallery's rebuild (a full card re-render per
+    // snapped degree-step would be waste). Returning home re-reads
+    // bests and unlocks: new Stars may have landed.
+    if (editorOpen) {
+      editor.refresh()
+    } else {
+      gallery.refresh()
+    }
   }
   app.onChange = sync
+  app.editor.onChange = sync
   sync()
   // Browsers start audio only after a user gesture (spec: "started on
   // the first user gesture"): the capture listener runs synchronously
@@ -120,6 +140,19 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     getCanvasBounds: () => {
       const bounds = scene.scale.canvasBounds
       return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+    },
+    getEditorState: () => {
+      const state = app.editor.state
+      if (state.phase === 'editing') {
+        return {
+          phase: state.phase,
+          customId: state.customId,
+          name: state.draft.file.meta.name ?? null,
+          fileText: app.editor.currentFileText(),
+          selected: state.selected,
+        }
+      }
+      return { phase: state.phase, customId: null, name: null, fileText: null, selected: null }
     },
   }
 

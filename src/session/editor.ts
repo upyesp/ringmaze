@@ -9,6 +9,7 @@ import {
   type MazeFile,
   type MazeFileContent,
   type MazeFileMeta,
+  type PaddleEntry,
   type TrapEntry,
   type WallWord,
 } from '../content/maze-file'
@@ -133,6 +134,106 @@ export function beginEditorDraft(templateText: string, identity: DraftIdentity):
   const text = serializeMazeFile({ meta, content: template.content })
   const file = loadMazeFile(text)
   return deepFreeze({ file, rules: rulesOf(file.meta), dirty: false, beginText: text })
+}
+
+/**
+ * Rename the draft (spec story 18): the `name` line changes, every part
+ * and the `custom` identity stay. The same refusals a file's own name
+ * line meets apply: “#” starts a comment, so a name carrying one could
+ * never survive a save-and-open round trip; past 60 characters or empty
+ * is the loader's word. A refused rename keeps the draft — the screen
+ * surfaces `reason` inline next to the naming field.
+ */
+export function renameDraft(draft: EditorDraft, name: string): EditorMutation {
+  if (name.includes('#')) {
+    return {
+      ok: false,
+      reason: `a Maze name cannot contain "#" — everything from a hash is a comment, so "${name}" could never survive a save-and-open round trip`,
+    }
+  }
+  const meta: MazeFileMeta = { ...draft.file.meta, name }
+  try {
+    const text = serializeMazeFile({ meta, content: draft.file.content })
+    const file = loadMazeFile(text)
+    return {
+      ok: true,
+      draft: deepFreeze({
+        file,
+        rules: rulesOf(file.meta),
+        dirty: text !== draft.beginText,
+        beginText: draft.beginText,
+      }),
+    }
+  } catch (error) {
+    if (error instanceof MazeFileError) {
+      return { ok: false, reason: error.message }
+    }
+    throw error
+  }
+}
+
+/** The parts an editor can address: every editable kind plus the hub
+ * Pocket (addressable for drags — the language pins it at 12 o'clock —
+ * but never addable or removable). */
+export type PartKind = 'gate' | 'paddle' | 'cove' | 'trap' | 'jump' | 'pocket'
+
+/** The kinds a draft can gain: Paddles are locked (one per Ring), the
+ * Pocket is one and pinned, so neither has an add. */
+export type AddablePartKind = Exclude<PartKind, 'paddle' | 'pocket'>
+
+/**
+ * A part of the draft, by kind and position in its array. Entries are
+ * rebuilt by every mutation, so a drag speaks in refs and the flow
+ * re-resolves the ref against the CURRENT draft for each move — the
+ * same entry an on-screen marker stands for. A discriminated union, so
+ * a narrowed ref resolves to its own entry type.
+ */
+export type PartRef =
+  | { readonly kind: 'gate'; readonly index: number }
+  | { readonly kind: 'paddle'; readonly index: number }
+  | { readonly kind: 'cove'; readonly index: number }
+  | { readonly kind: 'trap'; readonly index: number }
+  | { readonly kind: 'jump'; readonly index: number }
+  | { readonly kind: 'pocket'; readonly index: number }
+
+/** Build a ref for a kind — the one place a kind-and-index pair becomes
+ * a PartRef (a literal kind from a switch narrows cleanly). */
+export function partRef(kind: 'gate', index: number): { readonly kind: 'gate'; readonly index: number }
+export function partRef(kind: 'paddle', index: number): { readonly kind: 'paddle'; readonly index: number }
+export function partRef(kind: 'cove', index: number): { readonly kind: 'cove'; readonly index: number }
+export function partRef(kind: 'trap', index: number): { readonly kind: 'trap'; readonly index: number }
+export function partRef(kind: 'jump', index: number): { readonly kind: 'jump'; readonly index: number }
+export function partRef(kind: 'pocket', index: number): { readonly kind: 'pocket'; readonly index: number }
+export function partRef(kind: PartKind, index: number): PartRef {
+  return { kind, index } as PartRef
+}
+
+/** The entry a ref addresses in this draft, or null for a ref the
+ * draft does not hold (a stale ref after a remove — refused, never
+ * guessed). The per-kind overloads let a narrowed ref resolve to its
+ * own entry type: a gate ref resolves to a GateEntry. */
+export function partEntry(draft: EditorDraft, ref: { kind: 'gate'; index: number }): GateEntry | null
+export function partEntry(draft: EditorDraft, ref: { kind: 'paddle'; index: number }): PaddleEntry | null
+export function partEntry(draft: EditorDraft, ref: { kind: 'cove'; index: number }): CoveEntry | null
+export function partEntry(draft: EditorDraft, ref: { kind: 'trap'; index: number }): TrapEntry | null
+export function partEntry(draft: EditorDraft, ref: { kind: 'jump'; index: number }): JumpEntry | null
+export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | CoveEntry | TrapEntry | JumpEntry | null
+export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | CoveEntry | TrapEntry | JumpEntry | null {
+  const content = draft.file.content
+  switch (ref.kind) {
+    case 'gate':
+      return content.gates[ref.index] ?? null
+    case 'paddle':
+      return content.paddles[ref.index] ?? null
+    case 'cove':
+      return content.coves[ref.index] ?? null
+    case 'trap':
+      return content.traps[ref.index] ?? null
+    case 'jump':
+      return content.jumps[ref.index] ?? null
+    case 'pocket':
+      return content.pocket ?? null
+  }
 }
 
 /**

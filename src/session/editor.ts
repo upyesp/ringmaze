@@ -5,9 +5,11 @@ import {
   serializeMazeFile,
   type CoveEntry,
   type GateEntry,
+  type JumpEntry,
   type MazeFile,
   type MazeFileContent,
   type MazeFileMeta,
+  type TrapEntry,
   type WallWord,
 } from '../content/maze-file'
 import { deepFreeze } from '../content/maze'
@@ -239,4 +241,72 @@ export function removeCove(draft: EditorDraft, cove: CoveEntry): EditorMutation 
 export function movePocket(draft: EditorDraft, toRadians: number): EditorMutation {
   const pocket = { degree: radiansToDegrees(toRadians), line: 0 }
   return apply(draft, { ...draft.file.content, pocket })
+}
+
+/** Move a Trap to a whole degree (snapped from radians); its span rides along. */
+export function moveTrap(draft: EditorDraft, trap: TrapEntry, toRadians: number): EditorMutation {
+  if (!isPartOf(draft.file.content.traps, trap)) {
+    return { ok: false, reason: 'that trap is not part of this draft' }
+  }
+  const traps = draft.file.content.traps.map((other) => (other === trap ? { ...trap, degree: radiansToDegrees(toRadians) } : other))
+  return apply(draft, { ...draft.file.content, traps })
+}
+
+/** Add a Trap at a whole degree (snapped from radians) with a whole-degree span. */
+export function addTrap(draft: EditorDraft, atRadians: number, spanDegrees: number): EditorMutation {
+  const traps = [...draft.file.content.traps, { degree: radiansToDegrees(atRadians), span: Math.round(spanDegrees), line: 0 }]
+  return apply(draft, { ...draft.file.content, traps })
+}
+
+/** Remove a Trap. */
+export function removeTrap(draft: EditorDraft, trap: TrapEntry): EditorMutation {
+  if (!isPartOf(draft.file.content.traps, trap)) {
+    return { ok: false, reason: 'that trap is not part of this draft' }
+  }
+  const traps = draft.file.content.traps.filter((other) => other !== trap)
+  return apply(draft, { ...draft.file.content, traps })
+}
+
+/** A signed shortest shift between two whole degrees, in (−180, 180]. */
+const shortestShift = (from: number, to: number): number => ((((to - from) % 360) + 540) % 360) - 180
+
+/**
+ * Move a Ramp and its Chasm as one unit (GLOSSARY: Ramp, Chasm): the
+ * take-off lands at the snapped whole degree and the landing keeps its
+ * offset, so the flight's span never changes — there is no operation
+ * that moves the bridge without the cliff, or the cliff without the
+ * bridge (spec story 13). The drag's shortest way round the clock is
+ * the move, so a pair carried across 12 o'clock goes the short way.
+ */
+export function moveJump(draft: EditorDraft, jump: JumpEntry, toRadians: number): EditorMutation {
+  if (!isPartOf(draft.file.content.jumps, jump)) {
+    return { ok: false, reason: 'that jump is not part of this draft' }
+  }
+  const from = radiansToDegrees(toRadians)
+  const shift = shortestShift(jump.from, from)
+  const to = (jump.to + shift + 360) % 360
+  const jumps = draft.file.content.jumps.map((other) => (other === jump ? { ...jump, from, to } : other))
+  return apply(draft, { ...draft.file.content, jumps })
+}
+
+/**
+ * Add a Ramp over its Chasm: one jump line, the take-off and landing
+ * snapped to whole degrees. The loader governs the flight — it must go
+ * somewhere, span at least 3 and at most 60 degrees.
+ */
+export function addJump(draft: EditorDraft, fromRadians: number, toRadians: number): EditorMutation {
+  const jumps = [
+    ...draft.file.content.jumps,
+    { from: radiansToDegrees(fromRadians), to: radiansToDegrees(toRadians), line: 0 },
+  ]
+  return apply(draft, { ...draft.file.content, jumps })
+}
+
+/** Remove a Ramp and its Chasm together — the one jump line is the pair. */
+export function removeJump(draft: EditorDraft, jump: JumpEntry): EditorMutation {
+  if (!isPartOf(draft.file.content.jumps, jump)) {
+    return { ok: false, reason: 'that jump is not part of this draft' }
+  }
+  const jumps = draft.file.content.jumps.filter((other) => other !== jump)
+  return apply(draft, { ...draft.file.content, jumps })
 }

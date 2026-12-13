@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
-import { addCove, addGate, beginEditorDraft, moveCove, moveGate, movePaddle, movePocket, removeCove, removeGate } from '../src/session/editor'
+import { addCove, addGate, addJump, addTrap, beginEditorDraft, moveCove, moveGate, moveJump, movePaddle, movePocket, moveTrap, removeCove, removeGate, removeJump, removeTrap } from '../src/session/editor'
 
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
@@ -81,6 +81,48 @@ const withTier = (tier: string, extraHeader: string[]): string =>
     'pocket at 0',
     '',
   ].join('\n')
+
+/** A Traps template: the base layout with one Trap in the Outer Ring. */
+const TRAPS = [
+  'maze 1',
+  'tier traps',
+  '',
+  'gate rim        at 0, span 20',
+  'gate rim        at 120, span 20',
+  'gate moat-outer at 200, span 30',
+  'paddle outer    at 60',
+  '',
+  'gate moat-inner at 200, span 26',
+  'gate home       at 100, span 30',
+  'paddle inner    at 300',
+  '',
+  'trap at 310, span 12',
+  '',
+  'cove at 40',
+  'pocket at 0',
+  '',
+].join('\n')
+
+/** A Ramps template: the base layout with one Ramp over its Chasm. */
+const RAMPS = [
+  'maze 1',
+  'tier ramps',
+  '',
+  'gate rim        at 0, span 20',
+  'gate rim        at 120, span 20',
+  'gate moat-outer at 200, span 30',
+  'paddle outer    at 60',
+  '',
+  'gate moat-inner at 200, span 26',
+  'gate home       at 100, span 30',
+  'paddle inner    at 300',
+  '',
+  'jump from 140 to 164',
+  '',
+  'cove at 40',
+  'pocket at 0',
+  '',
+].join('\n')
 
 /** A whole degree as the model receives it: the game's radians. */
 const rad = (degree: number): number => degreeToRadians(degree)
@@ -471,6 +513,119 @@ describe('movePocket', () => {
     expect(moved.ok).toBe(false)
     if (!moved.ok) {
       expect(moved.reason).toContain("12 o'clock")
+    }
+  })
+})
+
+describe('Traps', () => {
+  it('moveTrap relocates a Trap to a snapped degree, round-tripping byte for byte', () => {
+    const draft = beginEditorDraft(TRAPS, { customId: '7k3f9a' })
+    const trap = draft.file.content.traps[0]!
+    const moved = moveTrap(draft, trap, rad(90.6))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(textOf(moved.draft)).toContain('trap at 91, span 12')
+      expect(textOf(moved.draft)).not.toContain('trap at 310')
+      expect(serializeMazeFile(loadMazeFile(textOf(moved.draft)))).toBe(textOf(moved.draft))
+    }
+  })
+
+  it('addTrap adds a Trap with a snapped span', () => {
+    const draft = beginEditorDraft(TRAPS, { customId: '7k3f9a' })
+    const added = addTrap(draft, rad(45.4), 10.5)
+    expect(added.ok).toBe(true)
+    if (added.ok) {
+      expect(textOf(added.draft)).toContain('trap at 45, span 11')
+    }
+  })
+
+  it('refuses a Trap span the language cannot draw', () => {
+    const draft = beginEditorDraft(TRAPS, { customId: '7k3f9a' })
+    const added = addTrap(draft, rad(45), 0.2)
+    expect(added.ok).toBe(false)
+    if (!added.ok) {
+      expect(added.reason).toContain('span')
+    }
+  })
+
+  it('removeTrap takes a Trap away', () => {
+    const draft = beginEditorDraft(TRAPS, { customId: '7k3f9a' })
+    const trap = draft.file.content.traps[0]!
+    const removed = removeTrap(draft, trap)
+    expect(removed.ok).toBe(true)
+    if (removed.ok) {
+      expect(removed.draft.file.content.traps).toHaveLength(0)
+      expect(textOf(removed.draft)).not.toContain('trap at')
+    }
+  })
+})
+
+describe('Ramp and Chasm as one unit', () => {
+  it('moveJump carries the landing at the same offset — the pair stays one flight', () => {
+    const draft = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const jump = draft.file.content.jumps[0]!
+    const moved = moveJump(draft, jump, rad(150))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(moved.draft.file.content.jumps).toHaveLength(1)
+      expect(moved.draft.file.content.jumps[0]).toMatchObject({ from: 150, to: 174 })
+      expect(textOf(moved.draft)).toContain('jump from 150 to 174')
+    }
+  })
+
+  it('moveJump across 12 o’clock takes the short way round', () => {
+    const draft = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const jump = draft.file.content.jumps[0]!
+    const moved = moveJump(draft, jump, rad(10))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      // 140 → 10 is +230 the long way or −130 the short way; the flight
+      // keeps its 24-degree span either way round the clock.
+      expect(moved.draft.file.content.jumps[0]).toMatchObject({ from: 10, to: 34 })
+    }
+  })
+
+  it('addJump adds the pair in one line', () => {
+    const draft = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const added = addJump(draft, rad(30.4), rad(54))
+    expect(added.ok).toBe(true)
+    if (added.ok) {
+      expect(added.draft.file.content.jumps.map((jump) => `${jump.from}->${jump.to}`)).toEqual(['140->164', '30->54'])
+    }
+  })
+
+  it('refuses a jump that goes nowhere, is a hairline, or is wider than the channel', () => {
+    const draft = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const nowhere = addJump(draft, rad(30), rad(30.2))
+    expect(nowhere.ok).toBe(false)
+    if (!nowhere.ok) expect(nowhere.reason).toContain('goes nowhere')
+    const hairline = addJump(draft, rad(30), rad(32))
+    expect(hairline.ok).toBe(false)
+    if (!hairline.ok) expect(hairline.reason).toContain('hairline')
+    const tooWide = addJump(draft, rad(30), rad(100))
+    expect(tooWide.ok).toBe(false)
+    if (!tooWide.ok) expect(tooWide.reason).toContain('wider than the Maze')
+  })
+
+  it('removeJump takes the Ramp and its Chasm away together', () => {
+    const draft = beginEditorDraft(RAMPS, { customId: '7k3f9a' })
+    const jump = draft.file.content.jumps[0]!
+    const removed = removeJump(draft, jump)
+    expect(removed.ok).toBe(true)
+    if (removed.ok) {
+      expect(removed.draft.file.content.jumps).toHaveLength(0)
+      expect(textOf(removed.draft)).not.toContain('jump from')
+    }
+  })
+
+  it('refuses a jump that is not in this draft', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const other = beginEditorDraft(RAMPS, { customId: 'bbb111' })
+    const stale = other.file.content.jumps[0]!
+    const removed = removeJump(draft, stale)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) {
+      expect(removed.reason).toContain('not part of this draft')
     }
   })
 })

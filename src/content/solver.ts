@@ -177,28 +177,46 @@ export interface SolveAttempt {
   readonly failure: ReplayFailure | null
 }
 
-/** Optional diagnostics for a solve (used by the curation command). */
+/** A wall-clock reading in milliseconds (spec: the budget knob's injectable clock). */
+export type SolveClock = () => number
+
+/** Optional diagnostics and bounds for a solve (used by the curation command). */
 export interface SolveOptions {
   /** Maximum validated candidates before giving up. */
   readonly maxValidations?: number
   /** Called once per validated candidate, in validation order. */
   readonly trace?: (attempt: SolveAttempt) => void
+  /**
+   * Wall-clock budget in milliseconds. When passed, the solver stops
+   * before each candidate validation once the budget is spent — the
+   * bounded outcome then tells budget-exceeded from no-route.
+   */
+  readonly budgetMs?: number
+  /** The clock the budget is read against; defaults to performance.now(). */
+  readonly clock?: SolveClock
 }
+
+/** How a bounded solve ended: the three ends a caller distinguishes. */
+export type SolveOutcome =
+  | { readonly end: 'solved'; readonly solution: Solution }
+  | { readonly end: 'no-route' }
+  | { readonly end: 'budget-exceeded' }
 
 /**
  * Search Gate alignments for the Rotation-minimal route and validate it
- * headlessly. Returns null when no candidate route reaches Home — the
- * seed's Maze is then discarded by the pipeline (spec: "a seed whose
- * route cannot be simulated to Home is discarded").
+ * headlessly, reporting which of the three ends the search reached: a
+ * validated Route, no route (every candidate failed or none remains),
+ * or a spent budget. Without a budget the solve only ever ends solved
+ * or no-route — the unbounded solveMaze's exact behaviour.
  */
-export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution | null {
+export function solveMazeBounded(maze: MazeModel, options: SolveOptions = {}): SolveOutcome {
   const rim = maze.outer.outerWall.gates
   const moat = maze.outer.innerWall.gates
   const transfer = maze.inner.outerWall.gates
   const home = maze.inner.innerWall.gates
   const paddle = maze.inner.paddles[0]
   if (paddle === undefined || moat.length === 0 || transfer.length === 0 || home.length === 0) {
-    return null
+    return { end: 'no-route' }
   }
 
   const candidates: Candidate[] = []
@@ -259,13 +277,24 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
 
   // Validate in planned-rotation order. After the first success, only
   // candidates still planned cheaper than the best executed rotation
-  // can improve on it; the least executed rotation wins.
+  // can improve on it; the least executed rotation wins. A budget, when
+  // passed, is checked before every validation against the injected
+  // clock; once spent the search stops, and a Route already found still
+  // wins — the budget explains a refusal only when nothing was found.
   candidates.sort((a, b) => a.postRotation - b.postRotation)
   let best: { plan: RoutePlan; replay: ReplayResult; homeGate: number } | null = null
   let validations = 0
+  let budgetExhausted = false
   const maxValidations = options.maxValidations ?? MAX_VALIDATIONS
+  const budgetMs = options.budgetMs
+  const clock = options.clock ?? (() => performance.now())
+  const startedAt = budgetMs === undefined ? 0 : clock()
   for (const candidate of candidates) {
     if (validations >= maxValidations) {
+      break
+    }
+    if (budgetMs !== undefined && clock() - startedAt >= budgetMs) {
+      budgetExhausted = true
       break
     }
     if (best !== null && candidate.postRotation >= best.replay.rotation) {
@@ -288,7 +317,9 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
     }
   }
   if (best === null) {
-    return null
+    // A spent budget means "gave up on time"; only an unspent search
+    // that ran out of candidates — or parts to plan with — is no-route.
+    return budgetExhausted ? { end: 'budget-exceeded' } : { end: 'no-route' }
   }
   const { plan, replay, homeGate } = best
   const phases = replay.phases
@@ -302,8 +333,24 @@ export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution
   }
   steps.push({ ring: 'inner', wall: 'home', gateIndex: homeGate, rotation: phases.home, role: 'align' })
   return {
-    route: { steps, rotation: replay.rotation },
-    pars: derivePars(replay.rotation, replay.durationMs),
-    validations,
+    end: 'solved',
+    solution: {
+      route: { steps, rotation: replay.rotation },
+      pars: derivePars(replay.rotation, replay.durationMs),
+      validations,
+    },
   }
+}
+
+/**
+ * Search Gate alignments for the Rotation-minimal route and validate it
+ * headlessly. Returns null when no candidate route reaches Home — the
+ * seed's Maze is then discarded by the pipeline (spec: "a seed whose
+ * route cannot be simulated to Home is discarded"). Every existing
+ * caller keeps this shape; the budget knob (solveMazeBounded) is what
+ * reports budget-exceeded apart from no-route.
+ */
+export function solveMaze(maze: MazeModel, options: SolveOptions = {}): Solution | null {
+  const outcome = solveMazeBounded(maze, options)
+  return outcome.end === 'solved' ? outcome.solution : null
 }

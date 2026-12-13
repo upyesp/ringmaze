@@ -73,6 +73,26 @@ const ADD_CONTROLS: readonly { readonly kind: AddablePartKind; readonly label: s
 const isDialogWorthy = (state: SaveGateState): boolean =>
   state.phase === 'verifying' || state.phase === 'awaiting-retry' || state.phase === 'refused' || state.phase === 'too-complex'
 
+/** jsdom does not implement <dialog>'s showModal/close, so feature-detect
+ * them (every real browser has them; jsdom falls back to the open flag)
+ * — the same idiom the import dialog uses, and the same code paths. */
+const showDialog = (dialog: HTMLDialogElement): void => {
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal()
+  } else {
+    dialog.open = true
+  }
+}
+
+/** See {@link showDialog}. */
+const closeDialog = (dialog: HTMLDialogElement): void => {
+  if (typeof dialog.close === 'function') {
+    dialog.close()
+  } else {
+    dialog.open = false
+  }
+}
+
 export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   const flow = app.editor
   const surface = new EditorSurface(flow)
@@ -198,7 +218,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       gate.customId === editing.customId
     if (!mine || !isDialogWorthy(gate)) {
       if (dialog.open) {
-        dialog.close()
+        closeDialog(dialog)
       }
       return
     }
@@ -263,7 +283,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       dialogBody.appendChild(
         button('keep-editing', 'Keep editing', () => {
           dismissedDialog = identity
-          dialog.close()
+          closeDialog(dialog)
         }),
       )
     } else if (gate.phase === 'too-complex') {
@@ -271,12 +291,12 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       dialogBody.appendChild(
         button('keep-editing', 'Keep editing', () => {
           dismissedDialog = identity
-          dialog.close()
+          closeDialog(dialog)
         }),
       )
     }
     if (!dialog.open) {
-      dialog.showModal()
+      showDialog(dialog)
     }
   }
 
@@ -498,7 +518,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       frame.replaceChildren()
       setTierAccent(null)
       if (dialog.open) {
-        dialog.close()
+        closeDialog(dialog)
       }
     }
   }

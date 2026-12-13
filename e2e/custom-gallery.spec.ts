@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { cloneCustomText } from '../src/session/custom-mazes'
-import { serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { playedContent } from './played-content'
 
 const { PLAYED_MAZES, mazeFileFor, routeFor } = playedContent()
@@ -163,4 +163,87 @@ test('deleting a Custom Maze asks first, and deletes only after the confirmation
   await expect(second.locator('#gallery .custom-card')).toHaveCount(0)
   await expect(second.locator('#gallery .custom-section .tier-name')).toHaveText('Custom Mazes')
   expect(problems).toEqual([])
+})
+
+/** The import dialog, addressed the way the unit suite addresses it. */
+const importDialog = (page: Page): Locator => page.locator('#gallery [data-custom-import]')
+
+test('Share copies the Maze file text to the clipboard, and says so (story 37)', async ({ browser }) => {
+  const context = await browser.newContext()
+  // The real clipboard: the async API needs the permissions granted.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const page = await pageWithCustom(await context.newPage())
+
+  const first = PLAYED_MAZES[0]!
+  const expected = cloneCustomText(serializeMazeFile(mazeFileFor(first)), CUSTOM_ID, 'Spiral')
+  await page.locator('#gallery [data-custom-action="share"]').click()
+
+  // The clipboard carries exactly the stored Maze file text — the same
+  // human-readable format the played set ships, `custom` line included.
+  await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
+  await expect(page.locator('#gallery [data-share-status]')).toContainText('Copied')
+  await expect(page.locator('#gallery [data-share-status]')).toContainText('Spiral')
+  await context.close()
+})
+
+test('the Import dialog takes a pasted Maze from parse to verified to its card (stories 38, 39)', async ({ page }) => {
+  const driven = await pageWithCustom(page)
+  await driven.locator('#gallery [data-custom-import-open]').click()
+  const dialog = importDialog(driven)
+  await expect(dialog).toBeVisible()
+
+  // A friend's paste: a Warm-Up 1 clone under a fresh identity. Focus
+  // lands on the paste field (ADR 0011).
+  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })
+  await expect(dialog.locator('[data-custom-import-paste]')).toBeFocused()
+  await dialog.locator('[data-custom-import-paste]').fill(paste)
+  await dialog.locator('[data-custom-import-action="import"]').click()
+
+  // The first-open verification runs (the Worker executor): it ends
+  // with the verdict, and the received Maze is playable.
+  const status = dialog.locator('[data-custom-import-status]')
+  await expect(status).toContainText('Arrival', { timeout: 30_000 })
+  await expect(status).toContainText('ready to play', { timeout: 30_000 })
+
+  // And the Custom section grew the card — the composition announced
+  // the store change, the gallery re-rendered.
+  await expect(driven.locator('#gallery .custom-card').filter({ hasText: 'Arrival' })).toHaveCount(1)
+  await expect(driven.locator('#gallery .custom-card')).toHaveCount(2)
+})
+
+test('a garbage paste fails as a readable parse error, storing nothing (story 42)', async ({ page }) => {
+  const driven = await pageWithCustom(page)
+  await driven.locator('#gallery [data-custom-import-open]').click()
+  const dialog = importDialog(driven)
+  await dialog.locator('[data-custom-import-paste]').fill('this is not a maze file at all\njust hostile paste')
+  await dialog.locator('[data-custom-import-action="import"]').click()
+
+  await expect(dialog.locator('[data-custom-import-status]')).toContainText('Line 1')
+  await expect(dialog.locator('[data-custom-import-status]')).toContainText('not a Maze file')
+  await expect(driven.locator('#gallery .custom-card')).toHaveCount(1)
+})
+
+test('a duplicate identity asks Replace or Keep both; Escape declines and stores nothing (story 43)', async ({ page }) => {
+  const driven = await pageWithCustom(page)
+  await driven.locator('#gallery [data-custom-import-open]').click()
+  const dialog = importDialog(driven)
+  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  await dialog.locator('[data-custom-import-paste]').fill(
+    serializeMazeFile({ ...file, meta: { ...file.meta, customId: CUSTOM_ID, name: 'Round Two' } }),
+  )
+  await dialog.locator('[data-custom-import-action="import"]').click()
+
+  // The decision names the collision; both choices are real buttons.
+  await expect(dialog.locator('[data-custom-import-status]')).toContainText('Spiral')
+  await expect(dialog.locator('[data-custom-import-action="replace"]')).toBeVisible()
+  await expect(dialog.locator('[data-custom-import-action="keep-both"]')).toBeVisible()
+  await expect(driven.locator('#gallery .custom-card')).toHaveCount(1)
+
+  // Escape (the dialog's native cancel) declines the decision: nothing
+  // was stored, the stored Maze keeps its name and its file.
+  await driven.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(driven.locator('#gallery .custom-card')).toHaveCount(1)
+  await expect(driven.locator('#gallery .custom-card .maze-name')).toHaveText('Spiral')
 })

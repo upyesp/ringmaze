@@ -157,6 +157,18 @@ export interface CustomSection {
   /** One card per stored Custom Maze, in stored order. */
   readonly cards: readonly CustomCard[]
   readonly newCard: NewCustomCard
+  /** The Import entry (spec story 38): the label the gallery screen
+   * renders for the control that opens the import dialog. The dialog
+   * is the screen's to render; the flow it drives is the app's
+   * {@link ImportFlow}. */
+  readonly importEntry: ImportEntry
+}
+
+/** The gallery's Import affordance (spec story 38): its label only —
+ * one obvious paste path, identical on iOS and Android (ADR 0022:
+ * no file handlers, no Web Share Target). */
+export interface ImportEntry {
+  readonly label: string
 }
 
 /** One stored Custom Maze's card: a small workbench (spec story 34).
@@ -260,6 +272,7 @@ export function customSection(progress: ProgressStore, mazes: readonly { readonl
     label: 'Custom Mazes',
     cards: progress.customIds().map((customId) => customCard(progress, customId)),
     newCard: newCustomCard(progress, mazes),
+    importEntry: { label: 'Import Custom Maze' },
   }
 }
 

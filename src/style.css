@@ -660,9 +660,11 @@ h1 {
 .settings-cancel:focus-visible,
 .settings-confirm:focus-visible,
 .new-custom-card:focus-visible,
+.import-custom-card:focus-visible,
 .custom-action:focus-visible,
 .custom-delete-cancel:focus-visible,
-.custom-delete-confirm:focus-visible {
+.custom-delete-confirm:focus-visible,
+.custom-import-action:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -778,6 +780,119 @@ h1 {
   background: var(--fail);
   border: 1px solid var(--fail);
   color: var(--on-fail);
+}
+
+/* The import entry (spec story 38, ticket #48): beside the New card,
+   the one paste path — reads like a card button, like the New card. */
+.import-custom-card {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* What Share's copy announced (spec story 37): a live region under the
+   header — one line, quiet, not a dialog of its own. */
+.custom-share-status {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 1em;
+}
+
+/* The import dialog (spec stories 38–43, ticket #48): the settings
+   sheet's dialog chrome, with room for the paste field. */
+.custom-import {
+  width: min(92vw, 480px);
+  max-height: min(85dvh, 680px);
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+.custom-import::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.custom-import h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.custom-import-intro {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.custom-import-paste {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 132px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.custom-import-paste[hidden] {
+  display: none;
+}
+
+.custom-import-status {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+
+.custom-import-status:empty {
+  display: none;
+}
+
+.custom-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.custom-import-action {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-import textarea:focus-visible,
+.custom-import-action:focus-visible,
+.import-custom-card:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Reduced motion: the scene honours the preference through its flag; the

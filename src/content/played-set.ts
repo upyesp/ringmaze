@@ -717,6 +717,15 @@ export function buildPlayedSet(mazeTexts: Readonly<Record<string, string>>): Pla
   const MAZE_FILES: ReadonlyMap<string, MazeFile> = new Map(
     Object.entries(mazeTexts).map(([, text]) => {
       const file = parseMazeFile(text)
+      // The played set's contract stays curated-only (ADR 0022): a
+      // custom-marked file never joins it, so no solve ever runs at
+      // launch. Refused before the count check, so the specific error
+      // is the one that surfaces.
+      if (file.meta.customId !== undefined) {
+        throw new Error(
+          `${file.meta.tier}:${file.meta.number} is custom-marked ("custom ${file.meta.customId}") — the played set is the curated sixty and never contains custom Mazes`,
+        )
+      }
       return [`${file.meta.tier}:${file.meta.number}`, file]
     }),
   )

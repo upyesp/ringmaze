@@ -55,6 +55,48 @@ The other Tiers add lines, nothing more:
 - **Against the Clock** adds `timer on` to the header.
 - **Black Hole** adds `gravity centre` to the header.
 
+## Custom Mazes
+
+A player-authored **Custom Maze** (ADR 0022) is a file in this same
+language with two additive header lines: `custom <id>` marks it as
+player-authored and carries its stable identity — 6–16 lowercase
+letters and digits, the key its results and Bests survive under — and
+`name <text>` carries the author's **Maze name** verbatim. The
+language version stays 1: played files carry neither line and parse
+exactly as before, and an old build fails loudly on the new lines,
+which is acceptable — the played set never travels.
+
+```
+# my first custom maze — a gentler Warm-Up
+
+maze 1
+tier warm-up
+custom 7k3f9a
+name My Gentle Warm-Up
+
+# --- Outer Ring ---
+gate rim        at 0, span 30
+gate rim        at 120, span 26
+gate moat-outer at 200, span 30
+paddle outer    at 60
+
+# --- Inner Ring ---
+gate moat-inner at 200, span 26
+gate home       at 100, span 30
+paddle inner    at 300
+
+# --- Fixed parts (never turn) ---
+cove at 40
+pocket at 0
+```
+
+One parser validates both kinds: at most one `custom` line and one
+`name` line, the id's charset enforced, the name carried as written.
+The played set's builder refuses a custom-marked file loudly — its
+contract stays curated-only, so no solve ever runs at launch. A
+custom file round-trips through the writer byte for byte, like every
+shipped file.
+
 ## Positions and widths
 
 - **Positions** are whole degrees, counted **clockwise from 12 o'clock**:
@@ -73,6 +115,8 @@ The other Tiers add lines, nothing more:
 | --- | --- |
 | `maze 7` | The Maze's number within its Tier (the Gallery's numbering). |
 | `tier warm-up` | One of `warm-up`, `traps`, `against-the-clock`, `dense`, `ramps`, `black-hole`. |
+| `custom 7k3f9a` | The file is player-authored (ADR 0022) and `7k3f9a` is its stable identity: 6–16 lowercase letters and digits. Played files never carry it. |
+| `name My Maze` | The author's **Maze name**. Optional, carried verbatim; without it the session names the Maze ("Custom 1", …) — the default is not the parser's. |
 | `timer on` | The Attempt carries a Timer (Against the Clock files only). |
 | `gravity centre` | Gravity pulls toward the centre (Black Hole files only). Absent means down the screen. |
 | `gate WALL at D, span S` | An opening of `S` degrees centred at `D` in wall `WALL`. |
@@ -83,8 +127,10 @@ The other Tiers add lines, nothing more:
 | `jump from A to B` | A fixed Ramp/Chasm pair: the Ball takes off at the cliff at `A` and lands where the floor resumes at `B`. |
 
 Anything from a `#` to the end of the line is a comment; blank lines are
-free. Header lines (`maze`, `tier`, `timer`, `gravity`) come first, then
-the Rings' lines, then the fixed parts.
+free. Header lines (`maze`, `tier`, `custom`, `name`, `timer`,
+`gravity`) come first, then the Rings' lines, then the fixed parts. A
+custom file's canonical header reads identity → authorship →
+mechanics: `maze`, `tier`, `custom`, `name`, then the Tier's flags.
 
 ### Walls
 
@@ -139,6 +185,7 @@ load with a plain-English error naming the line. It checks the grammar,
 whole degrees, and:
 
 - exactly one `maze` and one `tier` header;
+- at most one `custom` and one `name` line, the id 6–16 lowercase letters and digits (custom files only; ADR 0022);
 - `timer on` present exactly when the Tier has a Timer, `gravity
   centre` exactly when the Tier's gravity is radial;
 - exactly one `gate rim` at 0 (the Entry Gate);
@@ -164,7 +211,9 @@ Writing a Maze back to text is a fixed point of reading it: a file's
 own Maze, written out again, reproduces the file byte for byte. That is
 what lets the authoring CLI (`pnpm mazes:transcribe`) run repeatedly
 without churn, and what tells a reviewer that nothing in a Maze escapes
-its file. A test pins it for all 60 shipped files.
+its file. A test pins it for all 60 shipped files, and a hand-written
+custom file is a fixed point too (ADR 0022): the editor's on-screen
+state is always a file the game can load, unchanged by a save-and-reopen.
 
 ## Provenance
 

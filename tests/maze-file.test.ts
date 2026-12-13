@@ -138,6 +138,14 @@ describe('the shipped Maze files', () => {
     const few = { './mazes/warm-up/01.maze': textOf('warm-up', 1) }
     expect(() => buildPlayedSet(few)).toThrow(/expected 60 Maze files, found 1/)
   })
+
+  it('refuses a custom-marked file loudly: the played set stays curated-only (ADR 0022)', () => {
+    const custom = valid().replace('tier warm-up', 'tier warm-up\ncustom 7k3f9a')
+    const texts = { './mazes/custom.maze': custom }
+    const refuse = (): unknown => buildPlayedSet(texts)
+    expect(refuse).toThrow(/custom 7k3f9a/)
+    expect(refuse).toThrow(/curated/)
+  })
 })
 
 describe('round-tripping a model through its file', () => {
@@ -239,9 +247,93 @@ describe('the loader is strict but friendly', () => {
     expect(block![1]!).toBe(textOf('warm-up', 1))
   })
 
+  it('quotes a custom Maze example that parses and round-trips (ADR 0022)', () => {
+    const spec = readFileSync('docs/maze-language.md', 'utf8')
+    const block = spec.match(/## Custom Mazes[\s\S]*?```\n([\s\S]*?)```/)
+    expect(block, 'the spec has a custom example block').not.toBeNull()
+    const text = block![1]!
+    const file = loadMazeFile(text)
+    expect(file.meta.customId).toBe('7k3f9a')
+    expect(file.meta.name).toBe('My Gentle Warm-Up')
+    expect(serializeMazeFile(file)).toBe(text)
+  })
+
   it('rejects a Tier it does not know, suggesting the near miss', () => {
     const error = errorOf(valid().replace('tier warm-up', 'tier warmups'))
     expect(error.message).toContain('warmups')
     expect(error.message).toContain('did you mean "warm-up"')
+  })
+})
+
+describe('custom Mazes in the language (ADR 0022)', () => {
+  /** A well-formed file with one extra line after the tier (the custom header form). */
+  const withHeader = (line: string): string => valid().replace('tier warm-up', `tier warm-up\n${line}`)
+
+  it('parses a custom line into the meta, and played files carry neither new line', () => {
+    expect(loadMazeFile(withHeader('custom 7k3f9a')).meta.customId).toBe('7k3f9a')
+    for (const { curated } of playedMazes()) {
+      const meta = loadMazeFile(textOf(curated.tier, curated.number)).meta
+      expect(meta.customId, `${curated.tier} ${curated.number}`).toBeUndefined()
+      expect(meta.name, `${curated.tier} ${curated.number}`).toBeUndefined()
+    }
+  })
+
+  it('carries the name line verbatim; a trailing comment is not part of the name', () => {
+    expect(loadMazeFile(withHeader('name My Crueller')).meta.name).toBe('My Crueller')
+    expect(loadMazeFile(withHeader('name My Crueller # second draft')).meta.name).toBe('My Crueller')
+    expect(loadMazeFile(valid()).meta.name).toBeUndefined()
+  })
+
+  it('validates the custom id: lowercase letters and digits, six to sixteen of them', () => {
+    expect(errorOf(withHeader('custom')).message).toContain('carries the Maze\'s id')
+    expect(errorOf(withHeader('custom 7K3F9A')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom 7k3f!a')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom abc')).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader(`custom ${'a7'.repeat(9)}`)).message).toMatch(/not a valid custom id.*lowercase/)
+    expect(errorOf(withHeader('custom 7k3f9a\ncustom 8j2e8b')).message).toContain('a second custom line')
+  })
+
+  it('rejects an empty, oversized or repeated name', () => {
+    expect(errorOf(withHeader('name')).message).toContain('carries the Maze\'s name')
+    expect(errorOf(withHeader(`name ${'x'.repeat(61)}`)).message).toContain('60 characters')
+    expect(errorOf(withHeader('name A\nname B')).message).toContain('a second name line')
+  })
+
+  it('round-trips a hand-written custom file byte for byte: every part kind, both new lines', () => {
+    const text = [
+      '# my first custom maze — a crueler Black Hole',
+      '',
+      'maze 1',
+      'tier black-hole',
+      'custom 7k3f9a',
+      'name My Crueller',
+      'gravity centre',
+      '',
+      '# --- Outer Ring ---',
+      'gate rim        at 0, span 20',
+      'gate rim        at 90, span 20',
+      'gate moat-outer at 140, span 26',
+      'gate moat-outer at 300, span 24',
+      'paddle outer    at 30',
+      'trap at 157, span 22',
+      'trap at 210, span 18',
+      '',
+      '# --- Inner Ring ---',
+      'gate moat-inner at 140, span 21',
+      'gate moat-inner at 300, span 21',
+      'gate home       at 210, span 26',
+      'paddle inner    at 220',
+      '',
+      '# --- Fixed parts (never turn) ---',
+      'cove at 20',
+      'cove at 340',
+      'pocket at 0',
+      'jump from 100 to 120',
+    ].join('\n') + '\n'
+    const file = loadMazeFile(text)
+    expect(file.meta.customId).toBe('7k3f9a')
+    expect(file.meta.name).toBe('My Crueller')
+    expect(file.maze.hasTimer).toBe(false)
+    expect(serializeMazeFile(file)).toBe(text)
   })
 })

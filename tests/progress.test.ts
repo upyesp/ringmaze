@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   InMemoryProgressAdapter,
+  LEGACY_PROGRESS_STORAGE_KEY,
   PROGRESS_STORAGE_KEY,
   PROGRESS_STORAGE_VERSION,
   ProgressStore,
@@ -40,8 +41,11 @@ const storedPayload = (adapter: ProgressAdapter): unknown =>
 
 describe('the versioned storage key', () => {
   it('names the data version, so a shape change moves the key', () => {
-    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v4')
-    expect(PROGRESS_STORAGE_VERSION).toBe(4)
+    // Version 5 (ADR 0022): Custom Mazes joined the payload; version 4
+    // is the key the migration reads while no v5 payload exists.
+    expect(PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v5')
+    expect(PROGRESS_STORAGE_VERSION).toBe(5)
+    expect(LEGACY_PROGRESS_STORAGE_KEY).toBe('ringmaze.progress.v4')
   })
 
   it('keys a Maze by its Tier and number (the file is the Maze, its number is its identity)', () => {
@@ -72,12 +76,13 @@ describe('recording a solve', () => {
     // the one-time coach flag (ticket #15), defaulted false like
     // hintConfirmed so pre-flag payloads still read.
     expect(storedPayload(adapter)).toEqual({
-      version: 4,
+      version: 5,
       bestStars: { 'warm-up:1': 3 },
       bestSolveTimeMs: { 'warm-up:1': 4210 },
       hintConfirmed: false,
       coachSeen: false,
       tierUnlocksSeen: 0,
+      customs: {},
     })
   })
 
@@ -158,7 +163,7 @@ describe('unknown or corrupt stored data', () => {
 
   it('drops entries whose values are not plausible bests, keeping the rest', () => {
     const raw = JSON.stringify({
-      version: 4,
+      version: 5,
       bestStars: { 'warm-up:2': 3, 'warm-up:3': 'three', 'warm-up:10': 17 },
       bestSolveTimeMs: { 'warm-up:2': 4000, 'warm-up:3': -5 },
     })
@@ -193,7 +198,7 @@ describe('the first-Hint confirmation', () => {
     expect(store.hintConfirmationNeeded()).toBe(true)
     store.recordHintConfirmation()
     expect(store.hintConfirmationNeeded()).toBe(false)
-    expect(storedPayload(adapter)).toMatchObject({ version: 4, hintConfirmed: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 5, hintConfirmed: true })
   })
 
   it('survives a reload and a later solve', () => {
@@ -228,7 +233,7 @@ describe('the coach-seen flag (ticket #15)', () => {
     expect(store.coachSeen()).toBe(false)
     store.recordCoachSeen()
     expect(store.coachSeen()).toBe(true)
-    expect(storedPayload(adapter)).toMatchObject({ version: 4, coachSeen: true })
+    expect(storedPayload(adapter)).toMatchObject({ version: 5, coachSeen: true })
   })
 
   it('survives a reload: the coach never returns after it is recorded', () => {
@@ -253,7 +258,7 @@ describe('the coach-seen flag (ticket #15)', () => {
   it('reads as unset from a payload that predates the flag', () => {
     const key = mazeStorageKey('warm-up', 1)
     const store = new ProgressStore(
-      seededAdapter(JSON.stringify({ version: 4, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
+      seededAdapter(JSON.stringify({ version: 5, bestStars: { [key]: 2 }, bestSolveTimeMs: { [key]: 3210 } })),
     )
     expect(store.coachSeen()).toBe(false)
     // The Bests ride along untouched.
@@ -320,5 +325,96 @@ describe('resetting progress', () => {
     store.recordSolve(mazeStorageKey('warm-up', 2), 3, 3000)
     store.resetProgress()
     expect(store.bestStars(mazeStorageKey('warm-up', 2))).toBeNull()
+  })
+})
+
+/**
+ * Migrating the v4 payload (ADR 0022, ticket #45): Custom Mazes joined
+ * the payload, the key moved v4 → v5, and a pre-customs payload must
+ * come along — a player's bests never reset because the Customs
+ * feature shipped. The adapter cannot delete, so the v4 key lingers;
+ * the v5 key is authoritative once written.
+ */
+describe('migrating the v4 payload', () => {
+  /** An adapter pre-seeded with a raw payload under the LEGACY key only. */
+  const seededLegacyAdapter = (raw: string): ProgressAdapter => {
+    const backing = new Map<string, string>([[LEGACY_PROGRESS_STORAGE_KEY, raw]])
+    return {
+      read: (key) => backing.get(key) ?? null,
+      write: (key, value) => {
+        backing.set(key, value)
+      },
+    }
+  }
+
+  /** A realistic v4 payload: bests, both flags, the unlock count. */
+  const v4Payload = (): string =>
+    JSON.stringify({
+      version: 4,
+      bestStars: { 'warm-up:1': 3, 'dense:10': 1 },
+      bestSolveTimeMs: { 'warm-up:1': 4210 },
+      hintConfirmed: true,
+      coachSeen: true,
+      tierUnlocksSeen: 2,
+    })
+
+  it('reads a v4 payload: bests, flags and unlock count carry; customs start empty', () => {
+    const store = new ProgressStore(seededLegacyAdapter(v4Payload()))
+    expect(store.bestStars('warm-up:1')).toBe(3)
+    expect(store.bestSolveTimeMs('warm-up:1')).toBe(4210)
+    expect(store.bestStars('dense:10')).toBe(1)
+    expect(store.hintConfirmationNeeded()).toBe(false)
+    expect(store.coachSeen()).toBe(true)
+    expect(store.tierUnlocksSeen()).toBe(2)
+    expect(store.customIds()).toEqual([])
+  })
+
+  it('persists the migration on the next write: the v5 payload carries the v4 bests', () => {
+    const adapter = seededLegacyAdapter(v4Payload())
+    const store = new ProgressStore(adapter)
+    store.recordSolve('warm-up:2', 2, 3000)
+    expect(storedPayload(adapter)).toEqual({
+      version: 5,
+      bestStars: { 'warm-up:1': 3, 'dense:10': 1, 'warm-up:2': 2 },
+      bestSolveTimeMs: { 'warm-up:1': 4210, 'warm-up:2': 3000 },
+      hintConfirmed: true,
+      coachSeen: true,
+      tierUnlocksSeen: 2,
+      customs: {},
+    })
+  })
+
+  it('v5 is authoritative: a stored v4 key is ignored once a v5 payload exists', () => {
+    const adapter = seededLegacyAdapter(v4Payload())
+    adapter.write(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        version: 5,
+        bestStars: { 'traps:1': 2 },
+        bestSolveTimeMs: {},
+        hintConfirmed: false,
+        coachSeen: false,
+        customs: {},
+      }),
+    )
+    const store = new ProgressStore(adapter)
+    expect(store.bestStars('traps:1')).toBe(2)
+    expect(store.bestStars('warm-up:1')).toBeNull()
+    expect(store.customIds()).toEqual([])
+  })
+
+  it('a usable v4 payload is recovered when the v5 payload is corrupt', () => {
+    const adapter = seededLegacyAdapter(v4Payload())
+    adapter.write(PROGRESS_STORAGE_KEY, '{{{not json')
+    const store = new ProgressStore(adapter)
+    expect(store.bestStars('warm-up:1')).toBe(3)
+    expect(store.coachSeen()).toBe(true)
+  })
+
+  it('an unusable v4 payload resets to defaults, like any unknown data', () => {
+    const store = new ProgressStore(seededLegacyAdapter('{"version":4}'))
+    expect(store.bestStars('warm-up:1')).toBeNull()
+    expect(store.hintConfirmationNeeded()).toBe(true)
+    expect(store.customIds()).toEqual([])
   })
 })

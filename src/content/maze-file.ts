@@ -145,8 +145,9 @@ export class MazeFileError extends Error {
 /** The keywords a line may start with, for "did you mean" hints. */
 const KEYWORDS = ['maze', 'tier', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
 
-/** A custom line's id: short lowercase alphanumeric (the Custom Maze's stable identity, ADR 0022). */
-const CUSTOM_ID_PATTERN = /^[a-z0-9]{6,16}$/
+/** A custom line's id: short lowercase alphanumeric (the Custom Maze's stable identity, ADR 0022).
+ * Exported for the Session layer's id minter, which must emit ids inside this very grammar. */
+export const CUSTOM_ID_PATTERN = /^[a-z0-9]{6,16}$/
 /** A name line's longest carry: a Card label, not a file's content. */
 const MAX_NAME_CHARACTERS = 60
 

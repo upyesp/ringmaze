@@ -1,4 +1,14 @@
+import { loadMazeFile } from '../content/maze-file'
 import type { Tier } from '../content/tiers'
+import {
+  cloneCustomText,
+  customIdOfText,
+  mintCustomId,
+  nextDefaultCustomName,
+  renamedCustomText,
+  type CustomMazeDraft,
+  type StoredCustomMaze,
+} from './custom-mazes'
 
 /**
  * Device persistence for progress (spec: "Progression and persistence —
@@ -41,14 +51,25 @@ export class InMemoryProgressAdapter implements ProgressAdapter {
  * also carries the version, and anything that does not match is treated
  * as unknown data and reset (never crash on stored data).
  */
-export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v4'
-export const PROGRESS_STORAGE_VERSION = 4
+export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v5'
+export const PROGRESS_STORAGE_VERSION = 5
 
 /**
- * A Maze's storage key: its Tier and number (GLOSSARY: Maze file — a
- * Maze is its file, and its number line is its identity; seeds are
- * provenance in the file's header comments, not keys). A content change
- * that alters a Maze itself is a storage-version change: bump
+ * The v4 key this payload migrated from (ADR 0022: Custom Mazes joined
+ * the payload). The adapter has no delete, so the old key lingers in
+ * storage harmlessly; the v5 key is authoritative once written, and the
+ * v4 payload is read only while the v5 one is missing or unusable.
+ */
+export const LEGACY_PROGRESS_STORAGE_KEY = 'ringmaze.progress.v4'
+const LEGACY_PROGRESS_STORAGE_VERSION = 4
+
+/**
+ * A Maze's storage key: for a played Maze its Tier and number
+ * (GLOSSARY: Maze file — a Maze is its file, and its number line is its
+ * identity); for a Custom Maze the `custom` id itself (ADR 0022), which
+ * can never collide with a `tier:number` key — ids are 6–16 lowercase
+ * alphanumerics, keys carry the colon. A content change that alters a
+ * Maze itself is a storage-version change: bump
  * {@link PROGRESS_STORAGE_VERSION} (and the key) so old bests, earned on
  * the old Maze, never masquerade as the new Maze's.
  */
@@ -67,10 +88,19 @@ export function mazeStorageKey(tier: Tier, number: number): string {
  * slightly (whole-degree placement) and every key (tier:number), so
  * bests earned on the seeded Mazes reset instead of masquerading as the
  * file Mazes' (ADR 0006; ADR 0020).
+ *
+ * Version 5 (ADR 0022) gains the Custom Mazes: per-custom entries keyed
+ * by the custom id — file text, verified Route, Pars — while their
+ * Stars and Bests live in the same bestStars/bestSolveTimeMs maps as
+ * the played set's, keyed by the custom id (which can never collide
+ * with a tier:number key). The result is one payload, one writer, and
+ * a reset that clears every Maze's results in one stroke while keeping
+ * the Customs themselves. v4 payloads (no customs) are read once for
+ * migration ({@link LEGACY_PROGRESS_STORAGE_KEY}).
  */
 interface ProgressPayload {
   readonly version: number
-  /** Best (maximum ever) Stars per Maze key. */
+  /** Best (maximum ever) Stars per Maze key — played and custom alike. */
   readonly bestStars: Record<string, number>
   /** Best (minimum ever) Solve Time per Maze key, milliseconds. */
   readonly bestSolveTimeMs: Record<string, number>
@@ -91,6 +121,12 @@ interface ProgressPayload {
    * flag.
    */
   readonly tierUnlocksSeen?: number
+  /**
+   * The stored Custom Mazes, keyed by the custom id their results use
+   * (ADR 0022). Optional-and-defaulted (empty) so the v4 payload reads
+   * as a payload without Customs — which, at v4, it is.
+   */
+  readonly customs?: Record<string, StoredCustomMaze>
 }
 
 const emptyPayload = (): ProgressPayload => ({
@@ -100,6 +136,7 @@ const emptyPayload = (): ProgressPayload => ({
   hintConfirmed: false,
   coachSeen: false,
   tierUnlocksSeen: 0,
+  customs: {},
 })
 
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
@@ -113,6 +150,68 @@ const isPlausibleSolveTimeMs = (value: unknown): value is number =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** The walls and rings a Route step may name (GLOSSARY: Route). */
+const isPlausibleRouteStep = (value: unknown): boolean =>
+  isRecord(value) &&
+  (value.ring === 'outer' || value.ring === 'inner') &&
+  (value.wall === 'entry' || value.wall === 'moat' || value.wall === 'transfer' || value.wall === 'home') &&
+  typeof value.gateIndex === 'number' &&
+  Number.isInteger(value.gateIndex) &&
+  value.gateIndex >= 0 &&
+  typeof value.rotation === 'number' &&
+  Number.isFinite(value.rotation) &&
+  (value.role === 'align' || value.role === 'carry')
+
+/** A stored Route is structurally a Route: at least one step of the
+ * right shape and a finite rotation. Whether it solves its Maze is the
+ * verifier's assurance at save time — never re-checked at boot (no
+ * solver run at launch, spec #41 story 32). */
+const isPlausibleRoute = (value: unknown): value is StoredCustomMaze['route'] =>
+  isRecord(value) &&
+  Array.isArray(value.steps) &&
+  value.steps.length > 0 &&
+  value.steps.every((step) => isPlausibleRouteStep(step)) &&
+  typeof value.rotation === 'number' &&
+  Number.isFinite(value.rotation)
+
+/** Pars are positive finite numbers (a Maze that beats nothing is not a
+ * pars figure). */
+const isPlausiblePars = (value: unknown): value is StoredCustomMaze['pars'] =>
+  isRecord(value) &&
+  typeof value.rotationPar === 'number' &&
+  Number.isFinite(value.rotationPar) &&
+  value.rotationPar > 0 &&
+  typeof value.solveTimeParMs === 'number' &&
+  Number.isFinite(value.solveTimeParMs) &&
+  value.solveTimeParMs > 0
+
+/**
+ * One stored Custom Maze entry, read defensively: the file text must be
+ * a Maze file that parses, must carry its own `custom` line matching
+ * the key it is stored under, and must carry its Maze name (the store's
+ * save rule). An entry that fails any of these is dropped — one bad
+ * Custom must not poison the collection, and the next write persists
+ * the collection without it.
+ */
+function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null {
+  if (!isRecord(value) || typeof value.fileText !== 'string' || value.fileText === '') {
+    return null
+  }
+  if (!isPlausibleRoute(value.route) || !isPlausiblePars(value.pars)) {
+    return null
+  }
+  try {
+    const file = loadMazeFile(value.fileText)
+    if (file.meta.customId !== key || file.meta.name === undefined) {
+      return null
+    }
+  } catch {
+    // A file that no longer parses is not a Maze; drop the entry.
+    return null
+  }
+  return { fileText: value.fileText, route: value.route, pars: value.pars }
+}
+
 /**
  * Parse stored data defensively (spec: "Unknown or corrupt data resets
  * gracefully to defaults rather than crashing"). A payload that is not
@@ -120,23 +219,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * individual entries with implausible values are dropped so one bad
  * Maze's best cannot poison the rest.
  */
-function parsePayload(raw: string | null): ProgressPayload {
+function parsePayload(raw: string | null, expectedVersion: number): ProgressPayload | null {
   if (raw === null || raw === '') {
-    return emptyPayload()
+    return null
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
-    return emptyPayload()
+    return null
   }
-  if (!isRecord(parsed) || parsed.version !== PROGRESS_STORAGE_VERSION) {
-    return emptyPayload()
+  if (!isRecord(parsed) || parsed.version !== expectedVersion) {
+    return null
   }
   const bestStars = isRecord(parsed.bestStars) ? parsed.bestStars : null
   const bestSolveTimeMs = isRecord(parsed.bestSolveTimeMs) ? parsed.bestSolveTimeMs : null
   if (bestStars === null || bestSolveTimeMs === null) {
-    return emptyPayload()
+    return null
   }
   const stars: Record<string, number> = {}
   for (const [key, value] of Object.entries(bestStars)) {
@@ -148,6 +247,15 @@ function parsePayload(raw: string | null): ProgressPayload {
   for (const [key, value] of Object.entries(bestSolveTimeMs)) {
     if (isPlausibleSolveTimeMs(value)) {
       times[key] = value
+    }
+  }
+  const customs: Record<string, StoredCustomMaze> = {}
+  if (expectedVersion === PROGRESS_STORAGE_VERSION && isRecord(parsed.customs)) {
+    for (const [key, value] of Object.entries(parsed.customs)) {
+      const entry = parseStoredCustom(key, value)
+      if (entry !== null) {
+        customs[key] = entry
+      }
     }
   }
   // A payload from before a flag existed reads as unset: the coach
@@ -166,6 +274,7 @@ function parsePayload(raw: string | null): ProgressPayload {
       parsed.tierUnlocksSeen >= 0
         ? parsed.tierUnlocksSeen
         : 0,
+    customs,
   }
 }
 
@@ -186,14 +295,30 @@ export class ProgressStore {
   #coachSeen: boolean
   /** How many Tier boundaries' unlock celebrations the device has seen. */
   #tierUnlocksSeen: number
+  /** The stored Custom Mazes by id (ADR 0022), in stored order. */
+  readonly #customs = new Map<string, StoredCustomMaze>()
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
-    let payload = emptyPayload()
+    // The v5 payload is authoritative; a v4 payload (the version the
+    // Customs bump migrated from) is read while no usable v5 payload
+    // exists, and a throwing adapter reads as "nothing stored". The
+    // migrated payload persists on the store's next write, like any
+    // other change; until then re-reading the legacy key is idempotent.
+    let payload: ProgressPayload | null = null
     try {
-      payload = parsePayload(adapter.read(PROGRESS_STORAGE_KEY))
+      payload = parsePayload(adapter.read(PROGRESS_STORAGE_KEY), PROGRESS_STORAGE_VERSION)
     } catch {
-      // A throwing adapter reads as "nothing stored": defaults.
+      payload = null
+    }
+    if (payload === null) {
+      try {
+        payload = parsePayload(adapter.read(LEGACY_PROGRESS_STORAGE_KEY), LEGACY_PROGRESS_STORAGE_VERSION)
+      } catch {
+        payload = null
+      }
+    }
+    if (payload === null) {
       payload = emptyPayload()
     }
     this.#bestStars = { ...payload.bestStars }
@@ -201,6 +326,9 @@ export class ProgressStore {
     this.#hintConfirmed = payload.hintConfirmed
     this.#coachSeen = payload.coachSeen
     this.#tierUnlocksSeen = payload.tierUnlocksSeen ?? 0
+    for (const [customId, entry] of Object.entries(payload.customs ?? {})) {
+      this.#customs.set(customId, entry)
+    }
   }
 
   /** The best Stars ever recorded for the Maze, or null for none. */
@@ -250,6 +378,130 @@ export class ProgressStore {
     return this.#tierUnlocksSeen
   }
 
+  /** The stored Custom Mazes' ids, in stored order (ADR 0022). */
+  customIds(): string[] {
+    return [...this.#customs.keys()]
+  }
+
+  /** The stored Custom Maze with this id — its file text, verified
+   * Route and Pars — or null for no such Custom. */
+  customMaze(customId: string): StoredCustomMaze | null {
+    return this.#customs.get(customId) ?? null
+  }
+
+  /** The stored Custom Maze with this id, or a loud failure: callers
+   * address Customs by ids the gallery handed them, so an unknown id is
+   * a bug, not a state. */
+  #requireCustom(customId: string): StoredCustomMaze {
+    const entry = this.#customs.get(customId)
+    if (entry === undefined) {
+      throw new Error(`no Custom Maze “${customId}” is stored`)
+    }
+    return entry
+  }
+
+  /**
+   * Store a verified Custom Maze (ADR 0022; the save flow's last step):
+   * its file text under its own `custom` id, with the Route and Pars
+   * its verification produced. The store verifies the *file*: it must
+   * parse, carry its Maze name, and carry the very id it is stored as —
+   * a MazeFileError for a bad file, a plain Error for anything else. The
+   * Route and Pars are stored as the verification's product, trusted as
+   * data: verifying is the save flow's job (the solver never runs
+   * here, so no solve ever runs at boot, spec #41 story 32). Re-saving
+   * an id replaces it — the import flow's Replace.
+   */
+  saveCustomMaze(customId: string, entry: StoredCustomMaze): void {
+    const file = loadMazeFile(entry.fileText)
+    if (file.meta.customId !== customId) {
+      throw new Error(
+        `the file carries custom ${file.meta.customId ?? 'none'} — it cannot be stored as ${customId}`,
+      )
+    }
+    if (file.meta.name === undefined) {
+      throw new Error('a stored Custom Maze carries its Maze name — name it first ("Custom 1", …)')
+    }
+    if (!isPlausibleRoute(entry.route)) {
+      throw new Error('a Custom Maze is saved with its verified Route (steps and rotation)')
+    }
+    if (!isPlausiblePars(entry.pars)) {
+      throw new Error('a Custom Maze is saved with its verified Pars (positive rotation and Solve Time)')
+    }
+    this.#customs.set(customId, entry)
+    this.#persist()
+  }
+
+  /**
+   * Mint a fresh draft from a Template's file text (spec stories 2–5):
+   * a new grammar-valid id unique among the stored Customs, the next
+   * default name ("Custom 1", … — never the Template's), and the
+   * Template's parts, rules and provenance in canonical file text. The
+   * draft is returned, not stored: a draft becomes a Custom Maze only
+   * through {@link saveCustomMaze}, after its verification. A Template
+   * that is not a valid Maze file throws MazeFileError.
+   */
+  createCustomDraft(templateText: string): CustomMazeDraft {
+    const customId = mintCustomId(new Set(this.#customs.keys()))
+    const name = nextDefaultCustomName(this.#storedCustomNames())
+    return { customId, name, fileText: cloneCustomText(templateText, customId, name) }
+  }
+
+  /** The stored Customs' Maze names (each entry is name-checked at
+   * save and at read). */
+  #storedCustomNames(): string[] {
+    return [...this.#customs.values()].map((entry) => loadMazeFile(entry.fileText).meta.name!)
+  }
+
+  /**
+   * Rename a stored Custom Maze (spec story 21): the name line is
+   * rewritten in its file text; the custom id — and so every result
+   * keyed by it — is untouched. An empty or overlong name throws
+   * MazeFileError, and nothing is stored.
+   */
+  renameCustomMaze(customId: string, name: string): void {
+    const entry = this.#requireCustom(customId)
+    this.#customs.set(customId, { ...entry, fileText: renamedCustomText(entry.fileText, name) })
+    this.#persist()
+  }
+
+  /**
+   * Share a stored Custom Maze (spec story 37): the raw Maze file text,
+   * exactly as stored — the same human-readable format the played set
+   * ships, carrying the `custom` line that re-identifies it on a
+   * friend's device.
+   */
+  shareCustomText(customId: string): string {
+    return this.#requireCustom(customId).fileText
+  }
+
+  /**
+   * Delete a stored Custom Maze (spec story 34): its file, Route, Pars
+   * and its results — the Stars and Bests keyed by its id — all go
+   * together. Other Customs are untouched.
+   */
+  deleteCustomMaze(customId: string): void {
+    this.#requireCustom(customId)
+    this.#customs.delete(customId)
+    delete this.#bestStars[customId]
+    delete this.#bestSolveTimeMs[customId]
+    this.#persist()
+  }
+
+  /**
+   * Duplicate detection for an import (spec story 43): parse the
+   * candidate text and report which stored Custom — if any — already
+   * owns its id: the decision data Replace / Keep both are chosen from.
+   * The choice itself is the Import dialog's, not the store's (ticket
+   * T7 builds that UI). A text that does not parse throws
+   * MazeFileError; a text with no `custom` line (a played Maze's file)
+   * reports a null id — it is not player-authored and cannot be
+   * imported as one.
+   */
+  duplicateCustom(text: string): { customId: string | null; duplicateOf: string | null } {
+    const customId = customIdOfText(text)
+    const duplicateOf = customId !== null && this.#customs.has(customId) ? customId : null
+    return { customId, duplicateOf }
+  }
   /** Record the next boundary's celebration as seen (raising the count
    * to at least `count`) and persist. A persistence failure is swallowed
    * — the in-memory count stays set, so the running session never
@@ -269,12 +521,15 @@ export class ProgressStore {
 
   /**
    * Reset progress (spec: "Reset progress clears Mazes' results and the
-   * coach flag; theme and sound are kept"): every Maze's Bests go and
-   * the coach-seen flag clears (the first-run coach shows again), while
-   * the first-Hint acknowledgement — a preference, not progress — stays.
-   * Theme and sound live under the separate preferences key, so they
-   * survive structurally (ADR 0011). The gallery re-locks in the same
-   * stroke: unlocks are the Bests (ADR 0008).
+   * coach flag; theme and sound are kept"): every Maze's Bests go — the
+   * played set's and the Customs' alike (ADR 0022: reset clears Custom
+   * results, never the Mazes themselves) — and the coach-seen flag
+   * clears (the first-run coach shows again), while the first-Hint
+   * acknowledgement — a preference, not progress — stays. The Custom
+   * Mazes themselves: kept, files, Routes, Pars and all. Theme and sound
+   * live under the separate preferences key, so they survive
+   * structurally (ADR 0011). The gallery re-locks in the same stroke:
+   * unlocks are the Bests (ADR 0008).
    */
   resetProgress(): void {
     this.#bestStars = {}
@@ -306,6 +561,7 @@ export class ProgressStore {
       hintConfirmed: this.#hintConfirmed,
       coachSeen: this.#coachSeen,
       tierUnlocksSeen: this.#tierUnlocksSeen,
+      customs: Object.fromEntries(this.#customs),
     }
     try {
       this.#adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))

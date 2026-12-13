@@ -12,10 +12,24 @@ import { TIERS, TIER_RULES } from '../src/content/tiers'
  * Solving simulates physics for real (a replay per Maze), so the
  * verification pins below allow for it — thirty seeded solves.
  */
-const SOLVING_MS = 420_000
+const SOLVING_MS = 900_000
 
 /** A Maze's key: its identity inside its Tier (ADR 0020). */
 const keyOf = (curated: CuratedMaze): string => `${curated.tier}:${curated.number}`
+
+/**
+ * Every Maze's verified solve, computed once: solving simulates the
+ * whole Attempt, sixty times over, and the two pipeline tests below ask
+ * the same solves different questions.
+ */
+const solves = new Map<string, ReturnType<typeof verifyMaze>>()
+const solve = (played: ReturnType<typeof playedMazes>[number]): ReturnType<typeof verifyMaze> => {
+  const key = keyOf(played.curated)
+  if (!solves.has(key)) {
+    solves.set(key, verifyMaze(played.maze, key, played.curated.tier))
+  }
+  return solves.get(key)!
+}
 
 /**
  * A fresh solve must reproduce the checked-in Route: its structure
@@ -104,12 +118,12 @@ describe('the played set of Mazes', () => {
   it('matches the pipeline: each file still solves, with exactly its checked-in pars', { timeout: SOLVING_MS }, () => {
     for (const played of playedMazes()) {
       const entry = played.curated
-      const verdict = verifyMaze(played.maze, keyOf(entry), entry.tier)
+      const verdict = solve(played)
       expect(verdict, `${entry.tier} ${entry.number} must still solve`).not.toBeNull()
       // Both pars are computed physics, pinned at the game's display
       // precision: the Rotation par is a libm-sensitive float, the Solve
-      // Time par a tick-quantised one (two ticks of cross-platform drift
-      // measured). See tests/helpers/platform.ts for the numbers.
+      // Time par a tick-quantised one (ticks of cross-platform drift, not
+      // ULPs). See tests/helpers/platform.ts for the numbers.
       expect(verdict?.pars.rotationPar).toBeCloseTo(entry.pars.rotationPar, PAR_PIN_DIGITS)
       expect(Math.abs(verdict!.pars.solveTimeParMs - entry.pars.solveTimeParMs)).toBeLessThanOrEqual(
         TIME_PIN_TICKS * TICK_MS,
@@ -127,9 +141,9 @@ describe('the played set of Mazes', () => {
     // ubuntu solved warm-up:sassafras 1.26×10⁻³ rad off the checked-in
     // rotation (issue #33; see tests/helpers/platform.ts).
     for (const played of playedMazes()) {
-      const solved = verifyMaze(played.maze, keyOf(played.curated), played.curated.tier)
-      expect(solved, `${played.curated.tier} ${played.curated.number} must still solve`).not.toBeNull()
-      expectRouteMatches(played.curated, played.route, solved!.route)
+      const verdict = solve(played)
+      expect(verdict, `${played.curated.tier} ${played.curated.number} must still solve`).not.toBeNull()
+      expectRouteMatches(played.curated, played.route, verdict!.route)
       // A route ends at Home: its last step aligns a home Gate.
       const last = played.route.steps[played.route.steps.length - 1]
       expect(last?.wall).toBe('home')

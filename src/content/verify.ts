@@ -2,7 +2,7 @@ import { generateMaze, GENERATOR_VERSION } from './generator'
 import { MIN_GAP_UNITS, minOpeningUnits, type MazeModel } from './maze'
 import { TIERS, type Tier } from './tiers'
 import { STRAIGHT_DROP_ROTATION_PAR, timerFor, withinTierBand, type Pars } from './pars'
-import { solveMaze, type Route } from './solver'
+import { solveMazeBounded, type SolveClock, type Route } from './solver'
 
 /**
  * Verification and curation (spec: "Content pipeline — Curation"). Since
@@ -31,19 +31,58 @@ export interface VerifiedMaze {
  * Returns null when the solver finds no route — the Maze is discarded.
  */
 export function verifyMaze(maze: MazeModel, key: string, tier: Tier): VerifiedMaze | null {
-  const solution = solveMaze(maze)
-  if (solution === null) {
-    return null
+  const outcome = verifyMazeBounded(maze, key, tier)
+  return outcome.end === 'verified' ? outcome.verified : null
+}
+
+/** Options for a bounded verification: the budget and the clock it is read against. */
+export interface VerifyOptions {
+  /** Wall-clock budget in milliseconds; without one the verification is unbounded. */
+  readonly budgetMs?: number
+  /** Injected clock; defaults to performance.now(). Tests inject a fake. */
+  readonly clock?: SolveClock
+}
+
+/**
+ * How a verification ended: the three ends the UI builds on (spec #41,
+ * story 24 vs stories 25/41/42) — a verified Maze with its Route and
+ * Pars, no route (refused with a hint), or a spent budget ("too
+ * complex for this device").
+ */
+export type VerificationOutcome =
+  | { readonly end: 'verified'; readonly verified: VerifiedMaze }
+  | { readonly end: 'no-route' }
+  | { readonly end: 'budget-exceeded' }
+
+/**
+ * Verify a Maze under the budget knob: the same verification as
+ * verifyMaze, bounded when a budget is passed and reporting which end
+ * it reached. Without a budget it only ends verified or no-route —
+ * verifyMaze's exact behaviour.
+ */
+export function verifyMazeBounded(
+  maze: MazeModel,
+  key: string,
+  tier: Tier,
+  options: VerifyOptions = {},
+): VerificationOutcome {
+  const outcome = solveMazeBounded(maze, options)
+  if (outcome.end !== 'solved') {
+    return outcome
   }
+  const solution = outcome.solution
   return {
-    key,
-    tier,
-    contentVersion: maze.contentVersion,
-    maze,
-    route: solution.route,
-    pars: solution.pars,
-    timer: maze.hasTimer,
-    validations: solution.validations,
+    end: 'verified',
+    verified: {
+      key,
+      tier,
+      contentVersion: maze.contentVersion,
+      maze,
+      route: solution.route,
+      pars: solution.pars,
+      timer: maze.hasTimer,
+      validations: solution.validations,
+    },
   }
 }
 

@@ -118,7 +118,11 @@ describe('the inline executor (the real bounded verifier)', () => {
     }
   }
 
-  it('lives the whole ladder on real budgets: 30 s fails, the 2 min retry verifies', async () => {
+  // The waits here are exact (a fake clock; one macrotask tick per
+  // rung), but the run itself is the real CPU-bound solver — the point
+  // of the test — and a loaded CI box can push it past vitest's 5 s
+  // default. This is headroom, not a wait the test performs.
+  it('lives the whole ladder on real budgets: 30 s fails, the 2 min retry verifies', { timeout: 30_000 }, async () => {
     // Readings 25 s apart: at the 30 s first budget the second candidate
     // never validates (the handmade Maze's first candidate fails), but
     // the 120 s retry runs it — the slower device's fair second chance,

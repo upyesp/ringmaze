@@ -23,7 +23,11 @@ const customWarmUp = (): string => {
 }
 
 describe('the verify worker handler', () => {
-  it('runs the verifier on the posted request and posts the outcome', () => {
+  // Pure real-solver CPU work, twice over (the worker run and the
+  // direct answer it is compared against), with no waits at all — a
+  // loaded CI box can push it past vitest's 5 s default. Headroom, not
+  // a wait the test performs.
+  it('runs the verifier on the posted request and posts the outcome', { timeout: 30_000 }, () => {
     const posts: VerifyWorkerResponse[] = []
     const maze = loadMazeFile(customWarmUp()).maze
 

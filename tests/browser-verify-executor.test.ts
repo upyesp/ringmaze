@@ -7,6 +7,19 @@ import type { VerifyExecutor, VerifyRequest } from '../src/session/verify-runner
 import { createBrowserVerifyExecutor, type VerifyWorkerLike } from '../src/presentation/browser-verify-executor'
 
 /**
+ * Node's main thread has no `ErrorEvent` global before v21 — CI runs
+ * Node 22, local development runs newer. The executor's error path
+ * never reads a field off the event (it rejects the outcome the moment
+ * `onerror` fires), so when the global is missing this bare type
+ * carrier stands in honestly; when it exists, the real one is used.
+ */
+const ErrorEventCtor: typeof ErrorEvent =
+  globalThis.ErrorEvent ??
+  (class MinimalErrorEvent {
+    constructor(readonly type: string) {}
+  } as unknown as typeof ErrorEvent)
+
+/**
  * The production verify executor (ticket #46): a thin wrapper that runs
  * each verification in its own Worker — verifyMazeBounded off the main
  * thread — so the pinned "Verifying… is cancelable and the UI stays
@@ -46,7 +59,7 @@ class FakeWorker implements VerifyWorkerLike {
 
   /** The worker errors out (a crash mid-solve). */
   fail(): void {
-    this.onerror?.(new ErrorEvent('error'))
+    this.onerror?.(new ErrorEventCtor('error'))
   }
 }
 

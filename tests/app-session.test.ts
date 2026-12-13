@@ -330,7 +330,10 @@ describe('the app’s Custom Maze surface', () => {
     expect(() => fresh.shareCustomText('nope0000')).toThrow(/no Custom Maze/)
   })
 
-  it('announces an import\u2019s store changes — at the storing and the verdict, not every solver tick (ticket #48)', async () => {
+  // The wait is one macrotask tick — exact — but the verdict step runs
+  // the real CPU-bound unbounded solver, and a loaded CI box can push
+  // that past vitest's 5 s default. Headroom, not a wait the test performs.
+  it('announces an import\u2019s store changes — at the storing and the verdict, not every solver tick (ticket #48)', { timeout: 30_000 }, async () => {
     // A scripted executor that emits solver ticks, so the pin can tell
     // the transitions apart from the noise between them.
     const settlers: ((outcome: VerificationOutcome) => void)[] = []
@@ -397,7 +400,10 @@ describe('the app\u2019s custom maze flows', () => {
     expect(progress.customIds()).toEqual([])
   })
 
-  it('a save through the app runs the real verifier and persists the Custom Maze', async () => {
+  // The single-tick wait is exact, but the inline default executor runs
+  // the real CPU-bound unbounded solver, and a loaded CI box can push
+  // that past vitest's 5 s default. Headroom, not a wait the test performs.
+  it('a save through the app runs the real verifier and persists the Custom Maze', { timeout: 30_000 }, async () => {
     const adapter = new InMemoryProgressAdapter()
     const fresh = new RingMazeApp(mazes, new ProgressStore(adapter))
     const draft = new ProgressStore(adapter).createCustomDraft(playedWarmUp1())

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { playedMazes } from '../src/content/played-mazes'
+import type { VerificationOutcome } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
 import { mazeLabel, tierSections } from '../src/session/gallery'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
 import { progressionFixture } from './helpers/progression'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
-import { type VerifyExecutor, type VerifyHandle, type VerifyRequest, type VerificationOutcome } from '../src/session/verify-runner'
+import { type VerifyExecutor, type VerifyHandle, type VerifyRequest } from '../src/session/verify-runner'
 
 const mazes = playedMazes()
 

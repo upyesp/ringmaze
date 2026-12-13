@@ -156,11 +156,11 @@ export class ImportFlow {
     this.#pendingText = null
     const customId = customIdOfText(text)
     if (customId === null) {
-      throw new Error('a pending decision\\u2019s text carries no custom id')
+      throw new Error('a pending decision\u2019s text carries no custom id')
     }
     const incomingName = loadMazeFile(text).meta.name ?? null
     if (choice === 'replace') {
-      this.#storeArriving(text, customId, incomingName, true)
+      this.#storeArriving(text, customId, incomingName)
       return
     }
     const freshId = mintCustomId(new Set(this.#store.customIds()))

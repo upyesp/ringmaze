@@ -139,7 +139,7 @@ describe('the Custom Maze store (ADR 0022 storage; ticket #45)', () => {
     expect(entry).not.toBeNull()
     expect(entry!.pars).toEqual(pars)
     expect(loadMazeFile(entry!.fileText).meta.customId).toBe('abcd1234')
-    expect(entry!.route.rotation).toBe(route.rotation)
+    expect(entry!.route!.rotation).toBe(route.rotation)
   })
 
   it('persists through the adapter: a fresh store on the same adapter reads the same custom', () => {
@@ -525,8 +525,8 @@ describe('storing an imported Custom Maze unverified (ticket #46)', () => {
     progress.saveCustomMaze('abcd1234', { fileText: text, route, pars })
     // Corrupt one half of the verified pair, the way a truncated write
     // would: the entry is not read as verified-with-missing-data.
-    const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY)!) as Record<string, unknown>
-    delete (payload.customs as Record<string, unknown>)['abcd1234'].pars
+    const payload = JSON.parse(adapter.read(PROGRESS_STORAGE_KEY)!) as { customs?: Record<string, Record<string, unknown>> }
+    delete payload.customs!['abcd1234']!.pars
     adapter.write(PROGRESS_STORAGE_KEY, JSON.stringify(payload))
     const reloaded = new ProgressStore(adapter)
     expect(reloaded.customMaze('abcd1234')).toBeNull()

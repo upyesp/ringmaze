@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze, type MazeModel } from '../src/content/maze'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import type { SolveAttempt } from '../src/content/solver'
 import type { Tier } from '../src/content/tiers'

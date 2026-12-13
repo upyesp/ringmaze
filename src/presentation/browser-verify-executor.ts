@@ -29,8 +29,8 @@ import type { VerifyWorkerRequest, VerifyWorkerResponse } from './verify-worker-
 export interface VerifyWorkerLike {
   postMessage(message: unknown): void
   terminate(): void
-  onmessage: ((event: { data: unknown }) => void) | null
-  onerror: ((event: unknown) => void) | null
+  onmessage: ((event: MessageEvent) => void) | null
+  onerror: ((event: ErrorEvent) => void) | null
 }
 
 /** Spawns the worker entry; injected in tests, real in the browser. */
@@ -58,7 +58,7 @@ export function createBrowserVerifyExecutor(spawn: VerifyWorkerFactory = spawnVe
     run(request: VerifyRequest): VerifyHandle {
       const worker = spawn()
       const outcome = new Promise<VerificationOutcome>((resolve, reject) => {
-        worker.onmessage = (event: { data: unknown }) => {
+        worker.onmessage = (event: MessageEvent) => {
           const response = event.data as VerifyWorkerResponse
           if (response.kind === 'progress') {
             request.onProgress?.(response.attempt as SolveAttempt)

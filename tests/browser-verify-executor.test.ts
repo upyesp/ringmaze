@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze, type MazeModel } from '../src/content/maze'
 import type { SolveAttempt } from '../src/content/solver'
 import type { Tier } from '../src/content/tiers'
-import { verifyMazeBounded, type VerificationOutcome, type VerifiedMaze } from '../src/content/verify'
+import { verifyMazeBounded, type VerifiedMaze } from '../src/content/verify'
 import type { VerifyExecutor, VerifyRequest } from '../src/session/verify-runner'
 import { createBrowserVerifyExecutor, type VerifyWorkerLike } from '../src/presentation/browser-verify-executor'
 
@@ -28,8 +28,8 @@ const verifiedOutcome = (maze: MazeModel, key: string, tier: Tier): { readonly e
 class FakeWorker implements VerifyWorkerLike {
   readonly posted: unknown[] = []
   terminated = false
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onerror: ((event: unknown) => void) | null = null
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onerror: ((event: ErrorEvent) => void) | null = null
 
   postMessage(message: unknown): void {
     this.posted.push(message)
@@ -41,12 +41,12 @@ class FakeWorker implements VerifyWorkerLike {
 
   /** The worker posts a response back. */
   receive(data: unknown): void {
-    this.onmessage?.({ data })
+    this.onmessage?.({ data } as MessageEvent)
   }
 
   /** The worker errors out (a crash mid-solve). */
   fail(): void {
-    this.onerror?.(new Error('worker crashed'))
+    this.onerror?.(new ErrorEvent('error'))
   }
 }
 

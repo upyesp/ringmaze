@@ -201,10 +201,11 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
   if (!isRecord(value) || typeof value.fileText !== 'string' || value.fileText === '') {
     return null
   }
-  const verifiedRoute = isPlausibleRoute(value.route)
-  const verifiedPars = isPlausiblePars(value.pars)
-  const unverified = value.route == null && value.pars == null
-  if (verifiedRoute !== verifiedPars || (!verifiedRoute && !unverified)) {
+  const verifiedRoute = isPlausibleRoute(value.route) ? value.route : null
+  const verifiedPars = isPlausiblePars(value.pars) ? value.pars : null
+  // Either both (verified) or neither (unverified, ticket #46) — never
+  // one half: a Route without Pars verifies nothing.
+  if ((verifiedRoute === null) !== (verifiedPars === null)) {
     return null
   }
   try {
@@ -218,8 +219,8 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
   }
   return {
     fileText: value.fileText,
-    route: verifiedRoute ? value.route : null,
-    pars: verifiedPars ? value.pars : null,
+    route: verifiedRoute,
+    pars: verifiedPars,
   }
 }
 

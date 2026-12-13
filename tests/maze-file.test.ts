@@ -138,6 +138,14 @@ describe('the shipped Maze files', () => {
     const few = { './mazes/warm-up/01.maze': textOf('warm-up', 1) }
     expect(() => buildPlayedSet(few)).toThrow(/expected 60 Maze files, found 1/)
   })
+
+  it('refuses a custom-marked file loudly: the played set stays curated-only (ADR 0022)', () => {
+    const custom = valid().replace('tier warm-up', 'tier warm-up\ncustom 7k3f9a')
+    const texts = { './mazes/custom.maze': custom }
+    const refuse = (): unknown => buildPlayedSet(texts)
+    expect(refuse).toThrow(/custom 7k3f9a/)
+    expect(refuse).toThrow(/curated/)
+  })
 })
 
 describe('round-tripping a model through its file', () => {

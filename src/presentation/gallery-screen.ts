@@ -146,7 +146,7 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
         return
       }
       if (action.kind === 'play') {
-        app.playCustom(card.customId)
+        app.openCustomMaze(card.customId)
       } else if (action.kind === 'edit') {
         app.editCustom(card.customId)
       } else {

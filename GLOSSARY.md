@@ -64,6 +64,10 @@ _Avoid_: my maze, user maze, workshop maze, studio maze
 The **Maze** a new **Custom Maze** starts as a copy of: any played **Maze** or existing **Custom Maze**. It lends the new **Maze** its rules and its initial parts.
 _Avoid_: base, source, original, parent
 
+**Unverified**:
+A stored **Custom Maze** whose first-open **verification** has not succeeded — an imported file is kept the moment it parses, before its **Route** and **Pars** exist. It persists, is named, and can be renamed, shared, replaced and deleted, but it cannot be played and shows no Stars or Bests of its own; a cancelled or failed verification leaves it unverified and whole, and verifying it again is how it becomes playable.
+_Avoid_: broken import, half-saved, invalid maze
+
 **Gallery**:
 The game's home screen, outside any **Attempt**: one **Card** per loaded **Maze**, in progression order, each with a **Preview** rendered from the Maze model, the **Stars** earned, the best **Solve Time** and the lock state, under the lifetime total.
 _Avoid_: menu, level select, home page

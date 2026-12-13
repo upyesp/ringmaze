@@ -399,3 +399,23 @@ describe('the Custom Maze lifecycle through the store (ticket #45 acceptance)', 
     expect(reloaded.bestStars('cap00000')).toBeNull()
   })
 })
+
+describe('names that cannot round-trip (the T8 editor’s “#” rule, at the store too)', () => {
+  it('refuses a rename whose name would not re-read identically: everything from “#” is a comment', () => {
+    const draft = customFile(playedText('warm-up', 1), 'abcd1234', 'Custom 1')
+    expect(() => renamedCustomText(draft, 'Sneaky #comment')).toThrow(/"#"/)
+    expect(() => cloneCustomText(playedText('warm-up', 1), 'abcd1234', 'Sneaky #comment')).toThrow(/"#"/)
+  })
+
+  it('the store refuses such a rename and keeps the stored name', () => {
+    const adapter = new InMemoryProgressAdapter()
+    const progress = new ProgressStore(adapter)
+    progress.saveCustomMaze('abcd1234', {
+      fileText: customFile(playedText('warm-up', 1), 'abcd1234', 'Custom 1'),
+      route: { steps: [{ ring: 'inner', wall: 'home', gateIndex: 0, rotation: 0.3, role: 'align' }], rotation: 0.3 },
+      pars: { rotationPar: 4.6, solveTimeParMs: 4900 },
+    })
+    expect(() => progress.renameCustomMaze('abcd1234', 'Sneaky #comment')).toThrow(/"#"/)
+    expect(loadMazeFile(progress.customMaze('abcd1234')!.fileText).meta.name).toBe('Custom 1')
+  })
+})

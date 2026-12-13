@@ -1,6 +1,6 @@
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
-import { CUSTOM_ID_PATTERN, loadMazeFile, parseMazeFileContent, serializeMazeFile, type MazeFile } from '../content/maze-file'
+import { CUSTOM_ID_PATTERN, loadMazeFile, MazeFileError, parseMazeFileContent, serializeMazeFile, type MazeFile } from '../content/maze-file'
 
 /**
  * Custom Maze identity and file-text rules (ADR 0022; ticket #45): the
@@ -117,13 +117,22 @@ export function renamedCustomText(fileText: string, name: string): string {
 }
 
 /**
- * Serialize a file, then parse it back: the written text must always
- * be a file the game can load, so a rule the writer does not re-check
- * (a name's length, a fresh identity) fails loudly here.
+ * Serialize a file, then parse it back — twice-checked identity: the
+ * written text must be a file the game can load, AND it must re-read
+ * with exactly the identity that was written. A name the writer would
+ * truncate (everything from a `#` is a comment, so "Sneaky #x" re-reads
+ * as "Sneaky"), or any other identity drift, fails loudly here instead
+ * of storing a file that lies about its own name.
  */
 function serializedAndValid(file: MazeFile): string {
   const text = serializeMazeFile(file)
-  loadMazeFile(text)
+  const reread = loadMazeFile(text)
+  if (reread.meta.customId !== file.meta.customId || reread.meta.name !== file.meta.name) {
+    throw new MazeFileError(
+      0,
+      `a Maze name cannot contain "#" — everything from a hash is a comment, so "${file.meta.name}" could never survive a save-and-open round trip`,
+    )
+  }
   return text
 }
 

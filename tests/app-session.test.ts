@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { playedMazes } from '../src/content/played-mazes'
+import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import { serializeMazeFile } from '../src/content/maze-file'
+import { cloneCustomText } from '../src/session/custom-mazes'
+import { TIERS } from '../src/content/tiers'
 import type { VerificationOutcome } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
 import { mazeLabel, tierSections } from '../src/session/gallery'
@@ -245,6 +248,65 @@ describe('the open Maze’s name', () => {
     expect(fresh.openLabel).toBeNull()
   })
 })
+describe('the app’s Custom Maze surface', () => {
+  /** An app whose device has one stored Custom Maze ("Spiral", cloned
+   * from Warm-Up 1) with two recorded Stars. */
+  const customApp = (): { fresh: RingMazeApp; progress: ProgressStore } => {
+    const { app: fresh, progress } = app()
+    const template = serializeMazeFile(mazeFileFor(mazes[0]!.curated))
+    progress.saveCustomMaze('abc12345', {
+      fileText: cloneCustomText(template, 'abc12345', 'Spiral'),
+      route: mazes[0]!.route,
+      pars: mazes[0]!.curated.pars,
+    })
+    progress.recordSolve('abc12345', 2, 4321)
+    return { fresh, progress }
+  }
+
+  it('exposes the gallery sections with the Custom section last', () => {
+    const { fresh } = customApp()
+    const sections = fresh.sections()
+    expect(sections).toHaveLength(TIERS.length + 1)
+    expect(sections.at(-1)).toMatchObject({ kind: 'custom' })
+    const custom = sections.at(-1)
+    if (custom === undefined || custom.kind !== 'custom') {
+      throw new Error('no Custom section')
+    }
+    expect(custom.cards.map((card) => card.name)).toEqual(['Spiral'])
+    expect(custom.cards[0]).toMatchObject({ unlocked: true, bestStars: 2 })
+  })
+
+  it('deletes a Custom Maze through the store — file and results together — and announces the change', () => {
+    const { fresh, progress } = customApp()
+    let changes = 0
+    fresh.onChange = () => {
+      changes += 1
+    }
+    fresh.deleteCustomMaze('abc12345')
+    expect(progress.customIds()).toEqual([])
+    expect(progress.bestStars('abc12345')).toBeNull()
+    expect(progress.bestSolveTimeMs('abc12345')).toBeNull()
+    expect(changes).toBe(1)
+  })
+
+  it('refuses to delete a Custom Maze it does not have', () => {
+    const { fresh } = customApp()
+    expect(() => fresh.deleteCustomMaze('nope0000')).toThrow(/no Custom Maze/)
+  })
+
+  it('keeps the lifetime total the played set’s: custom Stars add nothing', () => {
+    const { fresh } = customApp()
+    expect(fresh.lifetime()).toEqual({ earned: 0, total: mazes.length * 3 })
+  })
+
+  it('refuses the Custom actions whose handlers later tickets wire — loudly, through the app', () => {
+    const { fresh } = customApp()
+    expect(() => fresh.editCustom('abc12345')).toThrow(/#48/)
+    expect(() => fresh.shareCustom('abc12345')).toThrow(/#50/)
+    expect(() => fresh.newCustomMaze()).toThrow(/#48/)
+  })
+})
+
 /**
  * The app's Custom Maze flows (ticket #46): the save gate and the
  * import flow are the app's session-layer members, so every screen

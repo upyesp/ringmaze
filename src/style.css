@@ -39,34 +39,41 @@
 /* A Tier section carries its accent; every card inside inherits it
    (spec: "each Tier has its own accent palette within each theme"). The
    landing demo wears its reel's Tier's accent the same way, from the
-   data-tier the mount sets on the svg. */
+   data-tier the mount sets on the svg — and so does a Custom Maze's
+   card, from the Tier whose rules it inherited (ADR 0022). */
 .tier-section[data-tier='warm-up'],
-.maze-demo[data-tier='warm-up'] {
+.maze-demo[data-tier='warm-up'],
+.custom-card[data-tier='warm-up'] {
   --tier-accent: var(--tier-warm-up);
 }
 
 .tier-section[data-tier='traps'],
-.maze-demo[data-tier='traps'] {
+.maze-demo[data-tier='traps'],
+.custom-card[data-tier='traps'] {
   --tier-accent: var(--tier-traps);
 }
 
 .tier-section[data-tier='against-the-clock'],
-.maze-demo[data-tier='against-the-clock'] {
+.maze-demo[data-tier='against-the-clock'],
+.custom-card[data-tier='against-the-clock'] {
   --tier-accent: var(--tier-against-the-clock);
 }
 
 .tier-section[data-tier='dense'],
-.maze-demo[data-tier='dense'] {
+.maze-demo[data-tier='dense'],
+.custom-card[data-tier='dense'] {
   --tier-accent: var(--tier-dense);
 }
 
 .tier-section[data-tier='ramps'],
-.maze-demo[data-tier='ramps'] {
+.maze-demo[data-tier='ramps'],
+.custom-card[data-tier='ramps'] {
   --tier-accent: var(--tier-ramps);
 }
 
 .tier-section[data-tier='black-hole'],
-.maze-demo[data-tier='black-hole'] {
+.maze-demo[data-tier='black-hole'],
+.custom-card[data-tier='black-hole'] {
   --tier-accent: var(--tier-black-hole);
 }
 
@@ -502,7 +509,8 @@ h1 {
 /* The settings sheet: a real dialog over the gallery (spec: "a settings
    sheet from the gallery"). Its controls are real buttons; the native
    dialog gives focus trapping and Escape for free. */
-.settings-sheet {
+.settings-sheet,
+.custom-delete {
   width: min(92vw, 420px);
   max-height: min(80dvh, 640px);
   overflow-y: auto;
@@ -515,7 +523,8 @@ h1 {
   font: inherit;
 }
 
-.settings-sheet::backdrop {
+.settings-sheet::backdrop,
+.custom-delete::backdrop {
   background: rgb(0 0 0 / 55%);
 }
 
@@ -649,9 +658,126 @@ h1 {
 .settings-reset:focus-visible,
 .settings-close:focus-visible,
 .settings-cancel:focus-visible,
-.settings-confirm:focus-visible {
+.settings-confirm:focus-visible,
+.new-custom-card:focus-visible,
+.custom-action:focus-visible,
+.custom-delete-cancel:focus-visible,
+.custom-delete-confirm:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The gallery's Custom section (ADR 0022, ticket #47): below the Tier
+   sections — the player's Mazes under the campaign. Same layout idiom
+   as a Tier section; it always renders, even with nothing stored, so
+   authoring's entry point is always on the screen. */
+.custom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The New Custom Maze card: the one obvious entry point into authoring
+   (spec story 1). Reads like a card, but its dashed edge says "create",
+   not "play". */
+.new-custom-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 10px;
+  background: var(--surface);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* One Custom Maze's workbench card (spec story 34). The card is a
+   container — its actions are the real buttons, so no nested-interactive
+   trap — carrying its inherited Tier's accent in the same --tier-accent
+   variable the Tier sections map from data-tier. */
+.custom-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+/* The workbench's action row: four real buttons — Play, Edit, Share,
+   Delete — routing through the app, which owns every rule. */
+.custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.custom-action {
+  padding: 5px 10px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* The delete confirmation (spec story 35): the ask before the loss.
+   Shares the settings sheet's dialog chrome; its destructive button is
+   the reset button's danger styling. */
+.custom-delete h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.custom-delete-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.custom-delete-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.custom-delete-cancel,
+.custom-delete-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-delete-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.custom-delete-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: var(--on-fail);
 }
 
 /* Reduced motion: the scene honours the preference through its flag; the

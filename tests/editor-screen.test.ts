@@ -6,7 +6,8 @@ import { verifyMazeBounded, type VerificationOutcome } from '../src/content/veri
 import { RingMazeApp } from '../src/session/app'
 import { InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
 import { mountEditor } from '../src/presentation/editor-screen'
-import type { VerifyExecutor, VerifyHandle, VerifyRequest } from '../src/session/verify-runner'
+import type { VerifyRequest } from '../src/session/verify-runner'
+import { ScriptedExecutor } from './helpers/scripted-verify-executor'
 
 /**
  * The editor screen (spec #41 stories 7–24, 48; ticket #50): the
@@ -25,34 +26,6 @@ import type { VerifyExecutor, VerifyHandle, VerifyRequest } from '../src/session
  */
 
 const mazes = playedMazes()
-
-/** Let the runner's already-settled promise chains run their microtasks. */
-const flushTasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
-
-/** A scripted executor: holds runs until the test settles them. */
-class ScriptedExecutor implements VerifyExecutor {
-  readonly requests: VerifyRequest[] = []
-  #settlers: { resolve(value: VerificationOutcome): void }[] = []
-
-  run(request: VerifyRequest): VerifyHandle {
-    this.requests.push(request)
-    const outcome = new Promise<VerificationOutcome>((resolve) => {
-      this.#settlers.push({ resolve })
-    })
-    return { outcome, abandon: (): void => undefined }
-  }
-
-  /** A validated candidate observed by the run (the solver's trace idiom). */
-  emit(attempt: SolveAttempt): void {
-    this.requests.at(-1)?.onProgress?.(attempt)
-  }
-
-  settle(outcome: VerificationOutcome): Promise<void> {
-    const settle = this.#settlers.shift()
-    if (settle === undefined) throw new Error('no unsettled run')
-    return flushTasks().then(() => settle.resolve(outcome))
-  }
-}
 
 /** The failed-candidate diagnostic a no-route trace carries. */
 const failedAttempt = (stage: string): SolveAttempt =>

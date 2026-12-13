@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
 import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
-import type { VerificationOutcome, VerifiedMaze } from '../src/content/verify'
+import type { VerifiedMaze } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
 import { InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
-import type { VerifyExecutor, VerifyHandle, VerifyRequest } from '../src/session/verify-runner'
 import { mountGallery } from '../src/presentation/gallery-screen'
 import type { CopyOutcome } from '../src/presentation/clipboard'
+import { ScriptedExecutor, flushTasks } from './helpers/scripted-verify-executor'
 
 /**
  * The gallery screen's Share and Import wiring (spec #41 stories 37,
@@ -28,8 +28,6 @@ import type { CopyOutcome } from '../src/presentation/clipboard'
 
 const mazes = playedMazes()
 
-const flushTasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
-
 /** A fake clipboard: records what Share wrote, answers as asked. */
 const fakeClipboard = (answer: CopyOutcome = 'copied'): { readonly written: string[]; readonly copyText: (text: string) => Promise<CopyOutcome> } => {
   const written: string[] = []
@@ -39,31 +37,6 @@ const fakeClipboard = (answer: CopyOutcome = 'copied'): { readonly written: stri
       written.push(text)
       return answer
     },
-  }
-}
-
-/** A scripted executor: records requests, hands the test the settle control
- * (the dialog suite's double — here so no screen test waits a real solve). */
-class ScriptedExecutor implements VerifyExecutor {
-  readonly requests: VerifyRequest[] = []
-  #settlers: { resolve(value: VerificationOutcome): void }[] = []
-
-  run(request: VerifyRequest): VerifyHandle {
-    this.requests.push(request)
-    const outcome = new Promise<VerificationOutcome>((resolve) => {
-      this.#settlers.push({ resolve })
-    })
-    return {
-      outcome,
-      abandon: (): void => undefined,
-    }
-  }
-
-  /** The oldest unsettled run's end. */
-  settle(outcome: VerificationOutcome): Promise<void> {
-    const settle = this.#settlers.shift()
-    if (settle === undefined) throw new Error('no unsettled run')
-    return flushTasks().then(() => settle.resolve(outcome))
   }
 }
 
@@ -192,7 +165,7 @@ describe('the gallery screen\u2019s share and import (ticket #48)', () => {
   })
 })
 
-describe("the gallery screen's verify affordance (ticket #55)", () => {
+describe('the gallery screen\u2019s verify affordance (ticket #55)', () => {
   it('marks an Unverified card and offers Verify ahead of Play; a verified card carries neither', () => {
     const { root } = setup(fakeClipboard(), { verified: false })
     const card = root.querySelector('.custom-card')!

@@ -2,7 +2,7 @@ import type { MazeModel } from '../content/maze'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
 import { loadMazeFile } from '../content/maze-file'
-import { mazeStorageKey, type ProgressStore } from './progress'
+import { isUnverified, mazeStorageKey, type ProgressStore } from './progress'
 
 /**
  * The gallery's rules (spec: "Progression and persistence — Sequential
@@ -243,6 +243,7 @@ const customCard = (progress: ProgressStore, customId: string): CustomCard => {
     throw new Error(`no Custom Maze “${customId}” is stored`)
   }
   const file = loadMazeFile(entry.fileText)
+  const verified = !isUnverified(entry)
   return {
     customId,
     name: file.meta.name!,
@@ -251,10 +252,8 @@ const customCard = (progress: ProgressStore, customId: string): CustomCard => {
     unlocked: true,
     bestStars: progress.bestStars(customId),
     bestSolveTimeMs: progress.bestSolveTimeMs(customId),
-    // The play gate's own fact (the same test verifyStored applies):
-    // no Route in the store entry means Unverified.
-    verified: entry.route !== null,
-    actions: customCardActions(customId, file.meta.name!, entry.route !== null),
+    verified,
+    actions: customCardActions(customId, file.meta.name!, verified),
   }
 }
 

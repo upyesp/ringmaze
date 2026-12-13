@@ -225,6 +225,18 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
 }
 
 /**
+ * Whether a stored Custom Maze is Unverified (GLOSSARY): its entry
+ * carries no Route yet — an import kept the moment it parsed, awaiting
+ * its first-open verification (ticket #46). One owner of the gate
+ * fact, so the readers that act on it (the gallery card's Verify
+ * affordance, verifyStored's already-verified guard) cannot drift
+ * apart. A verified entry's Pars always rides with its Route (the pair,
+ * never one half — {@link parseStoredCustom}), so this one null is the
+ * whole state.
+ */
+export const isUnverified = (entry: StoredCustomMaze): boolean => entry.route === null
+
+/**
  * Parse stored data defensively (spec: "Unknown or corrupt data resets
  * gracefully to defaults rather than crashing"). A payload that is not
  * the expected shape — wrong version, wrong fields — resets wholly;

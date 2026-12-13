@@ -56,6 +56,14 @@ _Avoid_: quit, exit, leave
 One of six groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps, Against the Clock, Dense, Ramps and Black Hole. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**, then density — more **Gates**, **Pockets** and **Traps** — then **Ramps** over **Chasms**, then the **Black Hole**'s pull.
 _Avoid_: world, chapter, zone, difficulty level
 
+**Custom Maze**:
+A **Maze** the player authors: a copy of a **Template** with its parts rearranged on the board: the **Gates**, **Paddles**, **Coves**, the **Pocket**, the **Traps** and any **Ramp** over its **Chasm**. Its rules are the **Template**'s **Tier**'s — the **Timer** and the **Black Hole**'s pull where the **Tier** has them — fixed at creation, and it travels as a **Maze file** that the **Solver** verifies anew on whichever device opens it.
+_Avoid_: my maze, user maze, workshop maze, studio maze
+
+**Template**:
+The **Maze** a new **Custom Maze** starts as a copy of: any played **Maze** or existing **Custom Maze**. It lends the new **Maze** its rules and its initial parts.
+_Avoid_: base, source, original, parent
+
 **Gallery**:
 The game's home screen, outside any **Attempt**: one **Card** per loaded **Maze**, in progression order, each with a **Preview** rendered from the Maze model, the **Stars** earned, the best **Solve Time** and the lock state, under the lifetime total.
 _Avoid_: menu, level select, home page
@@ -280,7 +288,7 @@ A **Tier**'s named group of **Cards** in the **Gallery**, in progression order.
 _Avoid_: group, block
 
 **Maze name**:
-A **Maze**'s label — its **Tier** and number, "Warm-Up 1" — shown on its **Card** and as the game screen's title under the **HUD**.
+A **Maze**'s label — its **Tier** and number, "Warm-Up 1", or the author's name for a **Custom Maze** ("Custom 1" by default, kept in its **Maze file**) — shown on its **Card** and as the game screen's title under the **HUD**.
 _Avoid_: level name, heading
 
 **Lock mark**:
@@ -302,7 +310,7 @@ The name a generated **Maze** is made from. The same **Seed** in the same **Tier
 _Avoid_: level id, key, level name, identifier
 
 **Solver**:
-The automatic player that finds a generated **Maze**'s **Route** and **Pars** by playing it through the same physics as the game.
+The automatic player that finds a **Maze**'s **Route** and **Pars** by playing it through the same physics as the game — whether the **Maze** was generated from a **Seed** or authored by the player.
 _Avoid_: AI, bot, autoplay, simulator
 
 **Route**:
@@ -318,7 +326,7 @@ Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the *
 _Avoid_: review, approval, whitelist
 
 **Maze file**:
-The short text file that defines one **Maze** — every **Gate**, **Paddle**, **Trap**, **Cove**, **Pocket** and **Jump** placed at a position in degrees clockwise from 12 o'clock (clock-face words like "3 o'clock" are an alias for 90). The played set's definitive definition: the game builds each shipped **Maze** from its file, not from a **Seed**.
+The short text file that defines one **Maze** — every **Gate**, **Paddle**, **Trap**, **Cove**, **Pocket** and **Jump** placed at a position in degrees clockwise from 12 o'clock (clock-face words like "3 o'clock" are an alias for 90). A **Maze**'s definitive definition, played or **Custom**: the game builds each **Maze** from its file, not from a **Seed**.
 _Avoid_: level file, layout file, maze definition
 ## On-screen UI map
 

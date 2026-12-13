@@ -640,7 +640,7 @@ export function toMazeFileContent(maze: MazeModel): MazeFileContent {
  * A custom file's header reads identity → authorship → mechanics:
  * maze, tier, custom, name, then the Tier's flags (ADR 0022).
  */
-export function serializeMazeFile(file: MazeFile): string {
+export function serializeMazeFile(file: Pick<MazeFile, 'meta' | 'content'>): string {
   const { meta, content } = file
   const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`, `tier ${meta.tier}`]
   if (meta.customId !== undefined) {

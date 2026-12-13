@@ -88,7 +88,7 @@ const valid = (overrides: Partial<Record<'rim' | 'moatOuter' | 'moatInner' | 'ho
 const rewrite = (tier: string, number: number): string => {
   const text = textOf(tier, number)
   const file = loadMazeFile(text)
-  return serializeMazeFile({ meta: file.meta, content: toMazeFileContent(file.maze), maze: file.maze })
+  return serializeMazeFile({ meta: file.meta, content: toMazeFileContent(file.maze) })
 }
 
 describe('the shipped Maze files', () => {

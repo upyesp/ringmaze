@@ -85,7 +85,6 @@ function render(metaSeed: string, tier: Tier, number: number, content: MazeFileC
   return serializeMazeFile({
     meta: { tier, number, provenance },
     content,
-    maze: { centre: { x: 0, y: 0 } } as unknown as MazeModel,
   })
 }
 

@@ -7,6 +7,7 @@ import {
   type MazeFile,
   type MazeFileContent,
   type MazeFileMeta,
+  type WallWord,
 } from '../content/maze-file'
 import { deepFreeze } from '../content/maze'
 import { TIER_RULES, type GravityMode } from '../content/tiers'
@@ -154,5 +155,37 @@ export function moveGate(draft: EditorDraft, gate: GateEntry, toRadians: number)
       (gate.wall === 'moat-inner' && other.wall === 'moat-outer' && other.degree === gate.degree)
     return paired ? { ...other, degree: to } : other
   })
+  return apply(draft, { ...draft.file.content, gates })
+}
+
+/**
+ * Add a Gate to a wall at a whole degree (snapped from radians) with a
+ * whole-degree span. The loader's rules govern the outcome: a moat-inner
+ * Gate needs a moat-outer host on the same radial line (add the host
+ * first, or add the pair by two adds), the Spout keeps exactly one
+ * Entry Gate, spans run 1–90 degrees, and a wall holds one Gate per
+ * degree — each refusal carries the loader's own message.
+ */
+export function addGate(draft: EditorDraft, wall: WallWord, atRadians: number, spanDegrees: number): EditorMutation {
+  const gates = [
+    ...draft.file.content.gates,
+    { wall, degree: radiansToDegrees(atRadians), span: Math.round(spanDegrees), line: 0 },
+  ]
+  return apply(draft, { ...draft.file.content, gates })
+}
+
+/**
+ * Remove one Gate. Removing a Transfer passage's moat-inner Gate leaves
+ * its moat-outer host as a plain Gate; removing the host itself is
+ * refused — the loader demands a host for every moat-inner Gate — so a
+ * passage is taken apart by removing the moat-inner Gate first. The
+ * last Gate into Home and the Entry Gate are likewise loader-refused:
+ * a Maze that can never be solved is never kept.
+ */
+export function removeGate(draft: EditorDraft, gate: GateEntry): EditorMutation {
+  if (!isPartOf(draft.file.content.gates, gate)) {
+    return { ok: false, reason: 'that gate is not part of this draft' }
+  }
+  const gates = draft.file.content.gates.filter((other) => other !== gate)
   return apply(draft, { ...draft.file.content, gates })
 }

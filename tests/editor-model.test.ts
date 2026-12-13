@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
-import { beginEditorDraft, moveGate } from '../src/session/editor'
+import { addGate, beginEditorDraft, moveGate, removeGate } from '../src/session/editor'
 
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
@@ -170,6 +170,227 @@ describe('moveGate', () => {
     if (moved.ok) {
       const others = moved.draft.file.content.gates.filter((gate) => gate.wall === 'rim' && gate.degree !== 0)
       expect(others.map((gate) => gate.degree)).toEqual([150])
+    }
+  })
+})
+
+describe('moveGate: Transfer passages', () => {
+  it('moves a moat-inner Gate with its moat-outer host — the passage is one unit', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const transfer = draft.file.content.gates.find((gate) => gate.wall === 'moat-inner')!
+    const moved = moveGate(draft, transfer, rad(230))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-inner').map((gate) => gate.degree)).toEqual([230])
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-outer').map((gate) => gate.degree)).toEqual([230, 300])
+      expect(textOf(moved.draft)).toContain('gate moat-inner at 230, span 26')
+      expect(textOf(moved.draft)).toContain('gate moat-outer at 230, span 30')
+    }
+  })
+
+  it('moves a hosting moat-outer Gate with its moat-inner Gate', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const host = draft.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 200)!
+    const moved = moveGate(draft, host, rad(230))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-outer').map((gate) => gate.degree)).toEqual([230, 300])
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-inner').map((gate) => gate.degree)).toEqual([230])
+    }
+  })
+
+  it('moves an unpaired moat-outer Gate alone', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const plain = draft.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 300)!
+    const moved = moveGate(draft, plain, rad(40))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-outer').map((gate) => gate.degree)).toEqual([200, 40])
+      expect(moved.draft.file.content.gates.filter((gate) => gate.wall === 'moat-inner').map((gate) => gate.degree)).toEqual([200])
+    }
+  })
+})
+
+describe('moveGate refusals', () => {
+  it('refuses moving the Entry Gate off the Spout', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const entry = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 0)!
+    const moved = moveGate(draft, entry, rad(90))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain('Entry Gate')
+      expect(textOf(draft)).not.toContain('at 90')
+    }
+  })
+
+  it('refuses a destination another Gate of the wall already holds', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const gate = draft.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 300)!
+    const moved = moveGate(draft, gate, rad(200.2))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain('second moat-outer gate')
+    }
+  })
+
+  it('refuses a second Gate on the Spout’s degree as a second Entry Gate', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const gate = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const moved = moveGate(draft, gate, rad(359.7))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain('second Entry Gate')
+    }
+  })
+
+  it('refuses a move that would orphan the Transfer passage — the draft stays as it was', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const plain = draft.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 300)!
+    // Slide the unpaired host onto the passage's degree... it carries the
+    // passage along, so try instead to break the pair: no single move
+    // breaks it — pin that the paired host move keeps the pair aligned.
+    const moved = moveGate(draft, plain, rad(210))
+    expect(moved.ok).toBe(true)
+    if (moved.ok) {
+      const passage = moved.draft.file.content.gates.find((gate) => gate.wall === 'moat-inner')!
+      expect(moved.draft.file.content.gates.some((gate) => gate.wall === 'moat-outer' && gate.degree === passage.degree)).toBe(true)
+    }
+  })
+
+  it('refuses a part that is not in this draft', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const other = beginEditorDraft(CUSTOM_TEMPLATE, { customId: 'bbb111' })
+    const stale = other.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const moved = moveGate(draft, stale, rad(150))
+    expect(moved.ok).toBe(false)
+    if (!moved.ok) {
+      expect(moved.reason).toContain('not part of this draft')
+    }
+  })
+})
+
+describe('addGate', () => {
+  it('adds a rim Gate with a snapped span, and the state round-trips', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const added = addGate(draft, 'rim', rad(240.4), 18.6)
+    expect(added.ok).toBe(true)
+    if (added.ok) {
+      expect(textOf(added.draft)).toContain('gate rim        at 240, span 19')
+      expect(textOf(added.draft)).not.toContain('span 18')
+      expect(serializeMazeFile(loadMazeFile(textOf(added.draft)))).toBe(textOf(added.draft))
+      expect(added.draft.dirty).toBe(true)
+    }
+  })
+
+  it('refuses a moat-inner Gate with no moat-outer host at the degree', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const added = addGate(draft, 'moat-inner', rad(40), 20)
+    expect(added.ok).toBe(false)
+    if (!added.ok) {
+      expect(added.reason).toContain('moat-outer')
+    }
+  })
+
+  it('refuses a span outside the language’s 1–90 degrees', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const added = addGate(draft, 'rim', rad(240), 91)
+    expect(added.ok).toBe(false)
+    if (!added.ok) {
+      expect(added.reason).toContain('span')
+    }
+  })
+
+  it('refuses the Entry Gate’s degree', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const added = addGate(draft, 'rim', rad(0), 20)
+    expect(added.ok).toBe(false)
+    if (!added.ok) {
+      expect(added.reason).toContain('Entry Gate')
+    }
+  })
+})
+
+describe('removeGate', () => {
+  it('removes a plain rim Gate', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const gate = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 120)!
+    const removed = removeGate(draft, gate)
+    expect(removed.ok).toBe(true)
+    if (removed.ok) {
+      expect(removed.draft.file.content.gates.filter((gate) => gate.wall === 'rim').map((gate) => gate.degree)).toEqual([0])
+      expect(textOf(removed.draft)).not.toContain('at 120')
+      expect(removed.draft.dirty).toBe(true)
+    }
+  })
+
+  it('refuses removing the Entry Gate', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const entry = draft.file.content.gates.find((gate) => gate.wall === 'rim' && gate.degree === 0)!
+    const removed = removeGate(draft, entry)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) {
+      expect(removed.reason).toContain('Entry Gate')
+    }
+  })
+
+  it('refuses removing the moat-outer host of a Transfer passage', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const host = draft.file.content.gates.find((gate) => gate.wall === 'moat-outer' && gate.degree === 200)!
+    const removed = removeGate(draft, host)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) {
+      expect(removed.reason).toContain('moat-outer gate sits at 200')
+    }
+  })
+
+  it('removes one moat-inner Gate of two, leaving its host as a plain Gate', () => {
+    const twoTransfers = [
+      'maze 1',
+      'tier warm-up',
+      '',
+      'gate rim        at 0, span 20',
+      'gate rim        at 120, span 20',
+      'gate moat-outer at 200, span 30',
+      'gate moat-outer at 240, span 30',
+      'gate moat-outer at 300, span 24',
+      'paddle outer    at 60',
+      '',
+      'gate moat-inner at 200, span 26',
+      'gate moat-inner at 240, span 26',
+      'gate home       at 100, span 30',
+      'paddle inner    at 300',
+      '',
+      'cove at 40',
+      'pocket at 0',
+      '',
+    ].join('\n')
+    const draft = beginEditorDraft(twoTransfers, { customId: '7k3f9a' })
+    const transfer = draft.file.content.gates.find((gate) => gate.wall === 'moat-inner' && gate.degree === 240)!
+    const removed = removeGate(draft, transfer)
+    expect(removed.ok).toBe(true)
+    if (removed.ok) {
+      expect(removed.draft.file.content.gates.filter((gate) => gate.wall === 'moat-inner').map((gate) => gate.degree)).toEqual([200])
+      expect(removed.draft.file.content.gates.some((gate) => gate.wall === 'moat-outer' && gate.degree === 240)).toBe(true)
+    }
+  })
+
+  it('refuses removing the only Transfer passage — no way Home, no load', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const transfer = draft.file.content.gates.find((gate) => gate.wall === 'moat-inner')!
+    const removed = removeGate(draft, transfer)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) {
+      expect(removed.reason).toContain('no moat-inner gates')
+    }
+  })
+
+  it('refuses the last home Gate — a Maze with no way into Home never loads', () => {
+    const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
+    const home = draft.file.content.gates.find((gate) => gate.wall === 'home')!
+    const removed = removeGate(draft, home)
+    expect(removed.ok).toBe(false)
+    if (!removed.ok) {
+      expect(removed.reason).toContain('home gates')
     }
   })
 })

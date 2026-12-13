@@ -31,6 +31,8 @@ export interface RingMazeDebugHook {
   getOpenIndex(): number | null
   /** The HUD's Hint button, first-use dialog, theme and motion flag (read-only). */
   getUiState(): RingMazeDebugUiState
+  /** Where Phaser maps pointers through, in page coordinates (read-only). */
+  getCanvasBounds(): { x: number; y: number; width: number; height: number }
 }
 
 declare global {
@@ -108,6 +110,10 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     getPhase: () => app.phase,
     getOpenIndex: () => app.openIndex,
     getUiState: () => scene.uiDebugState(),
+    getCanvasBounds: () => {
+      const bounds = scene.scale.canvasBounds
+      return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+    },
   }
 
   return new Phaser.Game({

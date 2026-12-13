@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { GENERATOR_VERSION } from '../src/content/generator'
 import { TIMER_PAR_MULTIPLE, timerFor, withinTierBand } from '../src/content/pars'
 import { playedMazes, PLAYED_MAZES } from '../src/content/played-mazes'
+import { PAR_PIN_DIGITS, TIME_PIN_TICKS } from './helpers/platform'
+import { TICK_MS } from './helpers/drive'
 import type { Route } from '../src/content/solver'
 import { verifySeed, type CuratedMaze } from '../src/content/verify'
 import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
@@ -13,55 +15,10 @@ import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
 const SOLVING_MS = 420_000
 
 /**
- * Decimal places for pins on computed physics floats (libm-sensitive:
- * Math.atan2/sin/cos/exp/hypot rounding legitimately differs per
- * platform). Five places — a 5×10⁻⁶ window — sits comfortably above
- * the worst cross-platform drift the pipeline has produced while
- * staying orders of magnitude below real content drift.
- *
- * Observed drift (ubuntu/node 22 vs macOS/node 26, byte-identical
- * solver code): CI run 47717410960 failed the old 12-decimals pin on
- * warm-up:sassafras — rotationPar solved to 6.2052790510715745 against
- * the checked-in 6.205279020602305, a 3.05×10⁻⁸ difference — and its
- * route step 4 rotation at 2.65×10⁻⁸. The earlier run 47715130070 had
- * failed exact equality on warm-up:t-1000 at only 2 ULPs (≈4×10⁻¹⁵).
- * The route rotations are simulation-derived: the solver's validated
- * driver turns Rings until the simulated Ball crosses each target on a
- * tick boundary, so the driver's feedback suppresses libm noise rather
- * than integrating it freely — but how much residual survives at those
- * crossings is chaotic and seed-dependent (observed deltas span seven
- * orders of magnitude), and 22 of the 30 Mazes have never been
- * pin-checked on CI (both failing loops stopped at warm-up:sassafras,
- * the eighth entry). Five decimals clears the observed worst ≈164×,
- * leaving headroom for a seed that amplifies worse than any seen.
- *
- * What the pin must still catch — real content drift, orders of
- * magnitude above the window: any human edit to a checked-in par or
- * route rotation is ≥10⁻³ (200× the window); a solver change that
- * turns one tick more moves a rotation ≈0.033 rad (2 rad/s × one
- * 1/60 s tick); route restructuring (step count, Ring, Wall, Gate,
- * role) is caught by exact pins; a generator change bumps
- * GENERATOR_VERSION, pinned exactly. Negative proof: perturbing one
- * checked-in rotationPar by +0.001 and by +10⁻⁴ both still fail the
- * pin below (ticket #19).
- *
- * The ms pins share this constant safely: solveTimeParMs is
- * tick-quantised — (ticks − releaseTick) × (1000/60) × (1+PAR_MARGIN)
- * — so two platforms either produce a bit-identical float (same tick
- * counts, IEEE-754 multiply is exactly rounded) or differ by a whole
- * tick ≈19.2 ms, which would blow the rotation pin up by ≈0.038 rad
- * at the same time. No ms pin has ever failed on CI (run 47715130070
- * checked entries 1–4 and run 47717410960 entries 1–8, all exact —
- * both failures were rotation-only); the 5×10⁻⁶ window is ~4 million×
- * tighter than one tick of ms drift, so it stays an exact-ticks pin.
- */
-const FLOAT_PIN_DIGITS = 5
-
-/**
  * A fresh solve must reproduce the checked-in Route: its structure
  * exactly (step count, Ring, Wall, Gate and role are content
- * identities), its rotations to {@link FLOAT_PIN_DIGITS} decimals
- * (computed physics — see the constant above).
+ * identities), its rotations at the game's display precision (computed
+ * physics — see tests/helpers/platform.ts).
  */
 const expectRouteMatches = (entry: CuratedMaze, checkedIn: Route, fresh: Route): void => {
   const label = `${entry.tier} ${entry.seed}`
@@ -72,9 +29,9 @@ const expectRouteMatches = (entry: CuratedMaze, checkedIn: Route, fresh: Route):
     expect(replayed.wall, `${label} step ${index} wall`).toBe(step.wall)
     expect(replayed.gateIndex, `${label} step ${index} gateIndex`).toBe(step.gateIndex)
     expect(replayed.role, `${label} step ${index} role`).toBe(step.role)
-    expect(replayed.rotation, `${label} step ${index} rotation`).toBeCloseTo(step.rotation, FLOAT_PIN_DIGITS)
+    expect(replayed.rotation, `${label} step ${index} rotation`).toBeCloseTo(step.rotation, PAR_PIN_DIGITS)
   })
-  expect(fresh.rotation, `${label} route rotation`).toBeCloseTo(checkedIn.rotation, FLOAT_PIN_DIGITS)
+  expect(fresh.rotation, `${label} route rotation`).toBeCloseTo(checkedIn.rotation, PAR_PIN_DIGITS)
 }
 
 describe('the played set of Mazes', () => {
@@ -141,14 +98,14 @@ describe('the played set of Mazes', () => {
     for (const entry of PLAYED_MAZES) {
       const verdict = verifySeed(entry.seed, entry.tier as Tier)
       expect(verdict, `${entry.tier} ${entry.seed} must still curate`).not.toBeNull()
-      // Both pars are computed physics: the Rotation par is a
-      // libm-sensitive float, the Solve Time par a tick-quantised one
-      // (cross-platform it is either bit-identical or a whole ≈19.2 ms
-      // tick apart — never ULPs of drift). Both are pinned to
-      // FLOAT_PIN_DIGITS decimals — wide enough for platform drift,
-      // narrow enough that a real content edit fails (see the constant).
-      expect(verdict?.pars.rotationPar).toBeCloseTo(entry.pars.rotationPar, FLOAT_PIN_DIGITS)
-      expect(verdict?.pars.solveTimeParMs).toBeCloseTo(entry.pars.solveTimeParMs, FLOAT_PIN_DIGITS)
+      // Both pars are computed physics, pinned at the game's display
+      // precision: the Rotation par is a libm-sensitive float, the Solve
+      // Time par a tick-quantised one (two ticks of cross-platform drift
+      // measured). See tests/helpers/platform.ts for the numbers.
+      expect(verdict?.pars.rotationPar).toBeCloseTo(entry.pars.rotationPar, PAR_PIN_DIGITS)
+      expect(Math.abs(verdict!.pars.solveTimeParMs - entry.pars.solveTimeParMs)).toBeLessThanOrEqual(
+        TIME_PIN_TICKS * TICK_MS,
+      )
     }
   })
 
@@ -157,11 +114,10 @@ describe('the played set of Mazes', () => {
     // Maze's Pars and its Hints); this pin keeps the checked-in steps
     // what the solver verifies, so a Hint can never point at a step the
     // solver did not play. Identities are compared exactly; rotations
-    // are computed physics and pinned to FLOAT_PIN_DIGITS decimals,
-    // because JSON-string equality of the floats is not a portable
-    // invariant: ubuntu solved warm-up:sassafras step 4 to 2.65×10⁻⁸
-    // off the checked-in rotation, and its par to 3.05×10⁻⁸ (CI run
-    // 47717410960; see the constant for the full drift history).
+    // are computed physics and pinned at display precision, because
+    // JSON-string equality of the floats is not a portable invariant:
+    // ubuntu solved warm-up:sassafras 1.26×10⁻³ rad off the checked-in
+    // rotation (issue #33; see tests/helpers/platform.ts).
     for (const played of playedMazes()) {
       const solved = verifySeed(played.curated.seed, played.curated.tier as Tier)
       expect(solved, `${played.curated.tier} ${played.curated.seed} must still solve`).not.toBeNull()

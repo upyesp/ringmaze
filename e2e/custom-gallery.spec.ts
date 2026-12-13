@@ -51,6 +51,38 @@ const pageWithCustom = async (page: Page): Promise<Page> => {
   return page
 }
 
+/** The same device, but the stored Custom has never verified (ticket
+ * #55): imported whole, no Route and Pars yet — the Unverified card. */
+const seededUnverifiedProgress = (): string => {
+  const first = PLAYED_MAZES[0]!
+  return JSON.stringify({
+    version: 5,
+    bestStars: {},
+    bestSolveTimeMs: {},
+    hintConfirmed: true,
+    coachSeen: true,
+    tierUnlocksSeen: 0,
+    customs: {
+      [CUSTOM_ID]: {
+        fileText: cloneCustomText(serializeMazeFile(mazeFileFor(first)), CUSTOM_ID, 'Spiral'),
+        route: null,
+        pars: null,
+      },
+    },
+  })
+}
+
+const pageWithUnverifiedCustom = async (page: Page): Promise<Page> => {
+  await page.addInitScript(({ stored, key }) => {
+    if (window.localStorage.getItem('ringmaze.e2e.custom-seed') === null) {
+      window.localStorage.setItem(key, stored)
+      window.localStorage.setItem('ringmaze.e2e.custom-seed', 'planted')
+    }
+  }, { key: PROGRESS_STORAGE_KEY, stored: seededUnverifiedProgress() })
+  await page.goto('/')
+  return page
+}
+
 test('the Custom section sits below every Tier section, with the New Custom Maze card', async ({ page }) => {
   await pageWithCustom(page)
 
@@ -247,4 +279,98 @@ test('a duplicate identity asks Replace or Keep both; Escape declines and stores
   await expect(dialog).not.toBeVisible()
   await expect(driven.locator('#gallery .custom-card')).toHaveCount(1)
   await expect(driven.locator('#gallery .custom-card .maze-name')).toHaveText('Spiral')
+})
+
+test('an Unverified Custom Card is marked, and offers Verify ahead of Play (ticket #55)', async ({ page }) => {
+  await pageWithUnverifiedCustom(page)
+
+  // The one stored card, still Unverified (GLOSSARY): marked with the
+  // honest term, its workbench leading with Verify — the action that
+  // gates Play.
+  const card = page.locator('#gallery .custom-card')
+  await expect(card).toHaveCount(1)
+  await expect(card).toHaveAttribute('data-custom-id', CUSTOM_ID)
+  await expect(card.locator('.maze-name')).toHaveText('Spiral')
+  await expect(card.locator('[data-unverified]')).toHaveText('Unverified')
+  const kinds = await card
+    .locator('[data-custom-action]')
+    .evaluateAll((els) => els.map((el) => (el instanceof HTMLElement ? el.dataset.customAction : '')))
+  expect(kinds).toEqual(['verify', 'play', 'edit', 'share', 'delete'])
+  await expect(card.locator('[data-custom-action="verify"]')).toBeEnabled()
+  await expect(card.locator('[data-custom-action="verify"]')).toHaveAttribute('aria-label', 'Verify Spiral')
+})
+
+test('cancel mid-verify keeps the card Unverified; Verify from the card verifies it and Play opens the Maze (ticket #55)', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  // A device that has played before (coach and Hint dialogs done), no
+  // Customs yet: the journey a real importer rides.
+  await page.addInitScript(({ key, stored }) => {
+    window.localStorage.setItem(key, stored)
+  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 5, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
+  await page.goto('/')
+
+  const dialog = importDialog(page)
+  // A Dense 1 clone (index 30: warm-up, traps, against-the-clock, then
+  // dense): heavy enough that its real Worker verification stays in
+  // flight for seconds, so the cancel below lands mid-run
+  // deterministically (Warm-Up clones verify near-instantly).
+  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[30]!)))
+  const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'p3nding1', name: 'Pending' } })
+
+  // --- Import, cancelled mid-verify ----------------------------------
+  await page.locator('#gallery [data-custom-import-open]').click()
+  await dialog.locator('[data-custom-import-paste]').fill(paste)
+  await dialog.locator('[data-custom-import-action="import"]').click()
+  // Escape is the dialog's native cancel (the duplicate test's idiom):
+  // the run stops, the received Maze stays stored unverified, and the
+  // dialog closes itself (the native cancel event's default).
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('[data-custom-import-status]')).toContainText('Pending')
+  await expect(dialog.locator('[data-custom-import-status]')).toContainText('unverified')
+  await expect(dialog).not.toBeVisible()
+
+  // The card is stored Unverified: marked, Verify ahead of Play.
+  const card = page.locator('#gallery .custom-card').filter({ hasText: 'Pending' })
+  await expect(card).toHaveCount(1)
+  await expect(card.locator('[data-unverified]')).toHaveText('Unverified')
+  await expect(card.locator('[data-custom-action]').first()).toHaveAttribute('data-custom-action', 'verify')
+  const storedRoute = await page.evaluate(
+    ({ key, id }) => JSON.parse(window.localStorage.getItem(key) ?? '{}').customs[id]?.route ?? null,
+    { key: PROGRESS_STORAGE_KEY, id: 'p3nding1' },
+  )
+  expect(storedRoute).toBeNull()
+
+  // --- Verify from the card: the first-open ladder, in the dialog ----
+  await card.locator('[data-custom-action="verify"]').click()
+  const status = dialog.locator('[data-custom-import-status]')
+  await expect(status).toContainText('Verifying', { timeout: 30_000 })
+  await expect(status).toContainText('ready to play', { timeout: 30_000 })
+  await dialog.locator('[data-custom-import-action="close"]').click()
+  await expect(dialog).toBeHidden()
+
+  // Verified: marker and Verify gone, Play leads the workbench.
+  await expect(card.locator('[data-unverified]')).toHaveCount(0)
+  await expect(card.locator('[data-custom-action="verify"]')).toHaveCount(0)
+  await expect(card.locator('[data-custom-action]').first()).toHaveAttribute('data-custom-action', 'play')
+
+  // And the Maze plays (spec story 39): the app opens it, named as the
+  // card names it.
+  await card.locator('[data-custom-action="play"]').click()
+  await expect.poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 5000 }).toBe('ready')
+  await expect
+    .poll(async () => page.evaluate(() => window.__ringmazeDebug!.getUiState().mazeTitle))
+    .toBe('Pending')
+
+  // The verified Route landed in the store under the custom id.
+  const route = await page.evaluate(
+    ({ key, id }) => JSON.parse(window.localStorage.getItem(key) ?? '{}').customs[id]?.route ?? null,
+    { key: PROGRESS_STORAGE_KEY, id: 'p3nding1' },
+  )
+  expect(route).not.toBeNull()
+  expect(consoleErrors).toEqual([])
 })

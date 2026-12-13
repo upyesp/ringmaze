@@ -250,6 +250,22 @@ describe('the Custom section', () => {
     expect(actions.map((action) => action.label)).toEqual(['Play', 'Edit', 'Share', 'Delete'])
   })
 
+  it('offers Verify ahead of Play only while the Custom is Unverified (ticket #55)', () => {
+    const progress = store()
+    // An imported, never-verified Custom: stored whole, no Route yet.
+    progress.importCustomMaze(cloneCustomText(serializeMazeFile(mazeFileFor(mazes[0]!.curated)), 'unver123', 'Pending'))
+    const unverified = customOf(gallerySections(progress, mazes).at(-1)).cards[0]!
+    expect(unverified.verified).toBe(false)
+    expect(unverified.actions.map((action) => action.kind)).toEqual(['verify', 'play', 'edit', 'share', 'delete'])
+    expect(unverified.actions.map((action) => action.label)).toEqual(['Verify', 'Play', 'Edit', 'Share', 'Delete'])
+
+    // Verified (the gate's Route and Pars saved): the affordance is gone.
+    saveCustom(progress, 'unver123', 'Pending', mazes[0]!)
+    const verified = customOf(gallerySections(progress, mazes).at(-1)).cards[0]!
+    expect(verified.verified).toBe(true)
+    expect(verified.actions.map((action) => action.kind)).toEqual(['play', 'edit', 'share', 'delete'])
+  })
+
   it("makes Delete carry its confirmation's decision data: the id and the Maze name", () => {
     const progress = store()
     saveCustom(progress, 'abc12345', 'Spiral', mazes[0]!)

@@ -189,7 +189,13 @@ export interface CustomCard {
   readonly unlocked: true
   readonly bestStars: number | null
   readonly bestSolveTimeMs: number | null
-  /** The card's actions, in render order: Play, Edit, Share, Delete. */
+  /** False while the stored Custom is Unverified (GLOSSARY): its
+   * first-open verification has not succeeded — no Route and Pars yet,
+   * so it cannot play. The card says so, and its Verify action is how
+   * the gate gets another go (ticket #55). */
+  readonly verified: boolean
+  /** The card's actions, in render order: Verify (only while
+   * Unverified — it gates Play), then Play, Edit, Share, Delete. */
   readonly actions: readonly CustomCardAction[]
 }
 
@@ -203,18 +209,24 @@ export interface DeleteConfirmation {
 }
 
 /** One Custom Card's actions (spec story 34 — "a Card is a small
- * workbench"). Delete is the destructive one: it carries the confirm
- * data, and the screen must render its confirmation before any delete
- * happens. */
+ * workbench"). Verify (ticket #55) is the Unverified card's path back
+ * to its first-open verification — the gate Play waits behind — so it
+ * leads the row while it is offered. Delete is the destructive one: it
+ * carries the confirm data, and the screen must render its confirmation
+ * before any delete happens. */
 export type CustomCardAction =
+  | { readonly kind: 'verify'; readonly label: string }
   | { readonly kind: 'play'; readonly label: string }
   | { readonly kind: 'edit'; readonly label: string }
   | { readonly kind: 'share'; readonly label: string }
   | { readonly kind: 'delete'; readonly label: string; readonly confirm: DeleteConfirmation }
 
 /** The Custom Card's actions in render order, Delete carrying its
- * confirmation's decision data. */
-const customCardActions = (customId: string, mazeName: string): readonly CustomCardAction[] => [
+ * confirmation's decision data. An Unverified Custom (no Route yet)
+ * leads with Verify — the same first-open ladder an import starts
+ * (ticket #55); a verified one has no gate, so no Verify. */
+const customCardActions = (customId: string, mazeName: string, verified: boolean): readonly CustomCardAction[] => [
+  ...(verified ? [] : [{ kind: 'verify', label: 'Verify' } as const]),
   { kind: 'play', label: 'Play' },
   { kind: 'edit', label: 'Edit' },
   { kind: 'share', label: 'Share' },
@@ -239,7 +251,10 @@ const customCard = (progress: ProgressStore, customId: string): CustomCard => {
     unlocked: true,
     bestStars: progress.bestStars(customId),
     bestSolveTimeMs: progress.bestSolveTimeMs(customId),
-    actions: customCardActions(customId, file.meta.name!),
+    // The play gate's own fact (the same test verifyStored applies):
+    // no Route in the store entry means Unverified.
+    verified: entry.route !== null,
+    actions: customCardActions(customId, file.meta.name!, entry.route !== null),
   }
 }
 

@@ -1,7 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { CoachController } from './coach'
-import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
+import { galleryCards, gallerySections, isUnlocked, lifetimeStars, mazeLabel, type CustomSection, type GalleryCard, type GallerySection, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
 import { mazeStorageKey, type ProgressStore } from './progress'
 import type { Phase } from './snapshot'
@@ -86,6 +86,23 @@ export class RingMazeApp {
   /** The gallery's cards (unlock state and bests included), in order. */
   cards(): GalleryCard[] {
     return galleryCards(this.#progress, this.#mazes)
+  }
+
+  /** Every gallery section in display order: the Tier sections, then
+   * the Custom section last (ADR 0022 — the player's Mazes live below
+   * the campaign). */
+  sections(): readonly GallerySection[] {
+    return gallerySections(this.#progress, this.#mazes)
+  }
+
+  /** The Custom section alone — the editor flow's entry data (the New
+   * card's Template picker rides inside it). */
+  customSection(): CustomSection {
+    const section = this.sections().at(-1)
+    if (section === undefined || section.kind !== 'custom') {
+      throw new Error('the Custom section is always the last gallery section')
+    }
+    return section
   }
 
   /** The header's lifetime total over the loaded set. */
@@ -232,6 +249,42 @@ export class RingMazeApp {
   resetProgress(): void {
     this.#progress.resetProgress()
     this.#emitChange()
+  }
+
+  /**
+   * Delete a Custom Maze from its Gallery card (spec story 34), after
+   * the screen's confirmation (story 35 — the ask is the screen's to
+   * render, the deletion is the app's to do): the store removes the
+   * file, Route, Pars and the results keyed by the custom id in one
+   * stroke, and the announcement re-renders the gallery without it.
+   */
+  deleteCustomMaze(customId: string): void {
+    this.#progress.deleteCustomMaze(customId)
+    this.#emitChange()
+  }
+
+  /**
+   * The Custom card actions whose handlers later tickets wire (ADR
+   * 0022's build order: gallery view-model first, then the share and
+   * editor flows). Until each lands, the app refuses loudly — never
+   * silently: a dead button that did nothing would hide the missing
+   * wiring. The cards emit these actions; the screens route them here,
+   * so each ticket extends the app instead of the DOM.
+   */
+  playCustom(customId: string): void {
+    throw new Error(`playing Custom Maze “${customId}” is wired by ticket #52 — the app refuses until then`)
+  }
+
+  editCustom(customId: string): void {
+    throw new Error(`editing Custom Maze “${customId}” is wired by ticket #48 (the editor screen) — the app refuses until then`)
+  }
+
+  shareCustom(customId: string): void {
+    throw new Error(`sharing Custom Maze “${customId}” is wired by ticket #50 (the Share dialog) — the app refuses until then`)
+  }
+
+  newCustomMaze(): void {
+    throw new Error('authoring a new Custom Maze is wired by ticket #48 (the editor screen, with the Template picker) — the app refuses until then')
   }
 
   #emitChange(): void {

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { playedContent } from './played-content'
 
 const { PLAYED_MAZES, mazeFileFor, routeFor } = playedContent()
@@ -40,12 +41,12 @@ const seededProgress = (): string => {
  * reload or a second page reads the same device storage as it lies,
  * which is the point of the persistence assertions. */
 const pageWithCustom = async (page: Page): Promise<Page> => {
-  await page.addInitScript((stored) => {
+  await page.addInitScript(({ stored, key }) => {
     if (window.localStorage.getItem('ringmaze.e2e.custom-seed') === null) {
-      window.localStorage.setItem('ringmaze.progress.v5', stored)
+      window.localStorage.setItem(key, stored)
       window.localStorage.setItem('ringmaze.e2e.custom-seed', 'planted')
     }
-  }, seededProgress())
+  }, { key: PROGRESS_STORAGE_KEY, stored: seededProgress() })
   await page.goto('/')
   return page
 }
@@ -135,7 +136,7 @@ test('deleting a Custom Maze asks first, and deletes only after the confirmation
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('h2')).toHaveText('Delete "Spiral"?')
   await expect(card).toHaveCount(1)
-  let stored = await page.evaluate(() => window.localStorage.getItem('ringmaze.progress.v5') ?? '')
+  let stored = await page.evaluate((key) => window.localStorage.getItem(key) ?? '', PROGRESS_STORAGE_KEY)
   expect(stored).toContain(CUSTOM_ID)
 
   // Cancel destroys nothing.
@@ -153,7 +154,7 @@ test('deleting a Custom Maze asks first, and deletes only after the confirmation
   await expect(page.locator('#gallery .new-custom-card')).toBeVisible()
 
   // The deletion persisted: the payload keeps no trace of the id.
-  stored = await page.evaluate(() => window.localStorage.getItem('ringmaze.progress.v5') ?? '')
+  stored = await page.evaluate((key) => window.localStorage.getItem(key) ?? '', PROGRESS_STORAGE_KEY)
   expect(stored).not.toContain(CUSTOM_ID)
 
   // And it stays deleted across a session (spec story 36): a fresh page

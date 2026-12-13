@@ -1,9 +1,12 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { CoachController } from './coach'
+import { ImportFlow } from './import-flow'
 import { galleryCards, isUnlocked, lifetimeStars, mazeLabel, type GalleryCard, type LifetimeTotal } from './gallery'
 import { GameSession } from './game-session'
+import { SaveGate } from './save-gate'
 import { mazeStorageKey, type ProgressStore } from './progress'
+import { inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
 import type { Phase } from './snapshot'
 
 /** How many Mazes make a Tier in the played set (GLOSSARY: Tier — ten
@@ -34,6 +37,13 @@ export class RingMazeApp {
    * and the device has not completed it yet (ticket #15). Null at the
    * Gallery, on every other Maze, and once the flag is recorded. */
   #coach: CoachController | null = null
+  /** The Custom Mazes' flows (ADR 0022; tickets #45/#46): save
+   * (verify → persist) and import (parse → decision → stored unverified
+   * → first-open verification). Members, not friends: every screen
+   * drives them through the app, and they write through the same store
+   * the gallery data reads. */
+  readonly #saveGate: SaveGate
+  readonly #importFlow: ImportFlow
   /** Fired after every navigation so the presentation can sync its screens. */
   onChange: (() => void) | null = null
 
@@ -41,10 +51,27 @@ export class RingMazeApp {
    * @param mazes the played set in progression order (content data)
    * @param progress the device's progress store — the same store the
    * opened Attempts record bests into, and the one the unlock rule reads
+   * @param options composition knobs; everything defaults for tests.
+   * `verifyExecutor` decides where a Custom Maze's verification actually
+   * runs — the browser composition passes a Worker executor (the pinned
+   * "Verifying… is cancelable and the UI stays responsive"); tests keep
+   * the inline default.
    */
-  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore) {
+  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor } = {}) {
     this.#mazes = mazes
     this.#progress = progress
+    this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+    this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+  }
+
+  /** The Custom Mazes' solve-to-save gate (the editor screen's flow, ticket T9). */
+  get saveGate(): SaveGate {
+    return this.#saveGate
+  }
+
+  /** The Custom Mazes' import flow (the gallery's import dialog's flow, ticket T7). */
+  get importFlow(): ImportFlow {
+    return this.#importFlow
   }
 
   /** 'gallery' while no Attempt is open; the open Attempt's phase otherwise. */

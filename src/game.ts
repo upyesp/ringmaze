@@ -5,6 +5,7 @@ import { mountCoach } from './presentation/coach-screen'
 import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
 import { createBrowserProgressAdapter } from './presentation/browser-progress'
+import { createBrowserVerifyExecutor } from './presentation/browser-verify-executor'
 import { createBrowserThemeDom } from './presentation/browser-theme'
 import { createWebAudioBackend } from './presentation/browser-audio'
 import { ThemeController } from './presentation/theme'
@@ -48,7 +49,13 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   // versioned key (ADR 0011), and the theme controller applies the
   // palette to the DOM and the scene before anything renders.
   const adapter = createBrowserProgressAdapter()
-  const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter))
+  // The Custom Mazes' flows (ADR 0022) verify in a Worker: the solver is
+  // a synchronous CPU-bound search, so off the main thread is how
+  // "Verifying…" stays cancelable with a responsive UI (spec #41).
+  // The session layer stays DOM-free — this is its one composition knob.
+  const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter), {
+    verifyExecutor: createBrowserVerifyExecutor(),
+  })
   const preferences = new PreferencesStore(adapter)
   const theme = new ThemeController(preferences, createBrowserThemeDom())
   // The audio engine (ticket #14): presentation-side, driven by the

@@ -250,6 +250,64 @@ const dragOuterBand = async (page: Page, box: CanvasBox, from: number, to: numbe
   await page.mouse.up()
 }
 
+/** Half a CSS pixel: the tolerance between a measured box and Phaser's. */
+const BOUNDS_TOLERANCE = 0.5
+
+/** The canvas's own rect and the place Phaser maps pointers through, read
+ * together: two reads would race a canvas that is still moving. */
+const canvasPlace = async (page: Page): Promise<{ box: CanvasBox; offBy: number }> =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('#game canvas') as HTMLCanvasElement | null
+    if (canvas === null) {
+      throw new Error('the canvas is not drawn')
+    }
+    const rect = canvas.getBoundingClientRect()
+    const bounds = window.__ringmazeDebug!.getCanvasBounds()
+    return {
+      box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      offBy: Math.max(
+        Math.abs(bounds.x - rect.x),
+        Math.abs(bounds.y - rect.y),
+        Math.abs(bounds.width - rect.width),
+        Math.abs(bounds.height - rect.height),
+      ),
+    }
+  })
+
+/**
+ * The canvas's box once it has stopped moving and Phaser maps pointers
+ * through it. A transition outlives any fixed wait — it starts when the
+ * style first applies, and every resize of the canvas restarts it — so
+ * this waits for the transitions that can move the canvas to finish,
+ * then for Phaser to believe the place measured. A mapping that never
+ * catches up is this test's precondition failing, not a wrong angle
+ * (issue #35).
+ */
+const stillCanvasBox = async (page: Page): Promise<CanvasBox> => {
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector('#game canvas')
+      if (canvas === null) {
+        return false
+      }
+      return document.getAnimations().every((animation) => {
+        // A CSSAnimation's effect is a KeyframeEffect, which has a target.
+        const target = (animation.effect as KeyframeEffect | null)?.target
+        if (!(target instanceof Element) || (target !== canvas && !target.contains(canvas))) {
+          return true
+        }
+        return animation.playState === 'finished' || animation.playState === 'idle'
+      })
+    },
+    undefined,
+    { timeout: 5000, polling: 100 },
+  )
+  await expect
+    .poll(async () => (await canvasPlace(page)).offBy, { timeout: 5000, intervals: [50] })
+    .toBeLessThanOrEqual(BOUNDS_TOLERANCE)
+  return (await canvasPlace(page)).box
+}
+
 /** Shortest signed angular difference, in [-π, π). */
 const wrapToPi = (angle: number): number => {
   const wrapped = angle % (2 * Math.PI)
@@ -1015,10 +1073,11 @@ test('a gesture lands where the canvas is drawn, even after a style moved it und
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await openMazeFromGallery(page)
-  // The canvas has finished moving; its place is what the pointer must
-  // be mapped through.
-  await page.waitForTimeout(900)
-  const box = (await page.locator('#game canvas').boundingBox()) as CanvasBox
+  // The canvas keeps moving well past the 900 ms a fixed wait allowed —
+  // dragging it while it moves sweeps less than the chord's angle, which
+  // is the flake this replaces (issue #35). Wait for the place instead,
+  // and for Phaser to believe it.
+  const box = await stillCanvasBox(page)
   const from = -Math.PI / 4
   const to = Math.PI / 4
   await dragOuterBand(page, box, from, to)

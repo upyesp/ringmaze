@@ -69,6 +69,22 @@ export class RingMazeApp {
     this.#progress = progress
     this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
+    // The import flow's store changes are the gallery's to show (ticket
+    // #48): the arrival is announced when it is stored unverified — a
+    // card exists from then on — and again at the verified verdict,
+    // when Route and Pars land. The runner's per-candidate ticks stay
+    // unannounced: they change nothing the gallery shows, and a full
+    // re-render per solver tick would be the solver's cost times the
+    // gallery's. The dialog listens to the flow directly (the slot is
+    // chained at its mount); this is the app-level announcement.
+    let announcedPhase = this.#importFlow.state.phase
+    this.#importFlow.onChange = () => {
+      const phase = this.#importFlow.state.phase
+      if (phase !== announcedPhase && (phase === 'verifying' || phase === 'verified')) {
+        this.#emitChange()
+      }
+      announcedPhase = phase
+    }
   }
 
   /** The Custom Mazes' solve-to-save gate (the editor screen's flow, ticket T9). */
@@ -380,17 +396,27 @@ export class RingMazeApp {
    * The Custom card actions whose handlers later tickets wire (ADR
    * 0022's build order: gallery view-model first, then the share and
    * editor flows — play already went this way, landing as
-   * {@link openCustomMaze}). Until each lands, the app refuses loudly —
-   * never silently: a dead button that did nothing would hide the
-   * missing wiring. The cards emit these actions; the screens route
-   * them here, so each ticket extends the app instead of the DOM.
+   * {@link openCustomMaze}, and share as {@link shareCustomText}).
+   * Until each lands, the app refuses loudly — never silently: a dead
+   * button that did nothing would hide the missing wiring. The cards
+   * emit these actions; the screens route them here, so each ticket
+   * extends the app instead of the DOM.
    */
   editCustom(customId: string): void {
     throw new Error(`editing Custom Maze “${customId}” is wired by ticket #48 (the editor screen) — the app refuses until then`)
   }
 
-  shareCustom(customId: string): void {
-    throw new Error(`sharing Custom Maze “${customId}” is wired by ticket #50 (the Share dialog) — the app refuses until then`)
+  /**
+   * The Share action's text (spec story 37; ADR 0022 "Sharing"): the
+   * stored Custom Maze's raw Maze file text, exactly as stored — the
+   * same human-readable format the played set ships, carrying the
+   * `custom` line that re-identifies it on a friend's device. The
+   * clipboard is the screen's to write (the session layer stays
+   * DOM-free): this hands over exactly what Copy must write, and the
+   * screen's copy feedback reports how the write went.
+   */
+  shareCustomText(customId: string): string {
+    return this.#progress.shareCustomText(customId)
   }
 
   newCustomMaze(): void {

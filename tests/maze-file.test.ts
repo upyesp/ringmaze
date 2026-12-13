@@ -247,6 +247,17 @@ describe('the loader is strict but friendly', () => {
     expect(block![1]!).toBe(textOf('warm-up', 1))
   })
 
+  it('quotes a custom Maze example that parses and round-trips (ADR 0022)', () => {
+    const spec = readFileSync('docs/maze-language.md', 'utf8')
+    const block = spec.match(/## Custom Mazes[\s\S]*?```\n([\s\S]*?)```/)
+    expect(block, 'the spec has a custom example block').not.toBeNull()
+    const text = block![1]!
+    const file = loadMazeFile(text)
+    expect(file.meta.customId).toBe('7k3f9a')
+    expect(file.meta.name).toBe('My Gentle Warm-Up')
+    expect(serializeMazeFile(file)).toBe(text)
+  })
+
   it('rejects a Tier it does not know, suggesting the near miss', () => {
     const error = errorOf(valid().replace('tier warm-up', 'tier warmups'))
     expect(error.message).toContain('warmups')

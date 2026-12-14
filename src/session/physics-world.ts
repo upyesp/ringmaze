@@ -33,18 +33,22 @@ const PIECE_LENGTH = 4
 const LIP_THICKNESS = 5
 const PADDLE_THICKNESS = 6
 /**
- * The squeeze's pop threshold (GLOSSARY: Squeeze; ADR 0024): the ring
- * radians of grinding a Paddle does past the pin before the squeezed
- * Ball pops. Sized to Pete's deliberate-squeeze ruling — about 17°, so
- * an accidental brush (which pins for an instant) never pops, while
- * keeping the Paddle turned against the Ball does. Backing off stops
- * the accumulation — a reversal neither adds to nor subtracts from the
+ * The squeeze's pop threshold (GLOSSARY: Squeeze; ADR 0024): the arc
+ * distance a Paddle face travels past the pin before the squeezed Ball
+ * pops — one third of the Ball's diameter (14u / 3 ≈ 4.67u). The face
+ * first touches the Ball's trailing surface when its centre-line is a
+ * Ball radius plus half the Paddle's thickness behind the Ball's
+ * centre, so a third of the way across the Ball the face is still
+ * short of the centre. Ring turn accumulates as radians and is
+ * converted at the Ball's pinned radius, so the band is the same
+ * physical distance at either Cove lip. Backing off stops the
+ * accumulation — a reversal neither adds to nor subtracts from the
  * depth; only the furthest net forward progress past the pin counts —
  * and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP); it is not
- * forgiven instantly, but it never carries into a fresh deliberate
- * squeeze moments later.
+ * forgiven instantly, but it never carries into a fresh squeeze
+ * moments later.
  */
-const POP_SQUEEZE_RAD = 0.3
+const POP_SQUEEZE_DISTANCE = (2 * BALL_RADIUS) / 3
 /** Substeps a squeeze survives without Ring movement — a pause, not a
  * grind. A pinned Ball can rattle or take a solver kick; the grace rides
  * those out, and also covers the short tail while the face is leaving
@@ -63,10 +67,12 @@ const SQUEEZE_GRACE_SUBSTEPS = 40
  * A slow deliberate retreat still rescues — the face leaves the hold
  * window and the grace expires. */
 const SQUEEZE_RESCUE_TURN_RAD = 0.01
-/** Ring radians the squeeze's depth heals per contact-less substep
- * after the grace expires: a forgotten half-squeeze fades in about a
- * second instead of haunting the next touch of the same lip. */
-const SQUEEZE_HEAL_PER_SUBSTEP = 0.003
+/** Stage units of Paddle-face travel the squeeze's depth heals per
+ * contact-less substep after the grace expires: a forgotten half-squeeze
+ * fades in about a second instead of haunting the next touch of the
+ * same lip. 0.047u per substep runs the 4.67u band out in ~100 substeps
+ * (~0.8 s at two substeps per tick). */
+const SQUEEZE_HEAL_PER_SUBSTEP = 0.047
 
 /** Collision categories. The Ball owns its own bit so a squeezing
  * Paddle can stop colliding with it for the length of the squeeze (the
@@ -246,19 +252,20 @@ export class PhysicsWorld {
    * passes the face over it instead of shoving the Ball off the lip,
    * while a free Ball can never roll through a ghosted Paddle. */
   #ghostFaces = new Map<Matter.Body, GhostFace>()
-  /** Ring radians ground past the pin so far (ADR 0024): it grows
-   * while the squeeze grinds net forward past its furthest point,
-   * never shrinks on a sub-threshold reversal, freezes through the
-   * grace's coast, heals away while the squeeze is released, and
-   * survives a re-engagement of the same Cove — a grind interrupted by
-   * a wiggle resumes where it left off rather than counting from zero
-   * again. */
+  /** Stage units the Paddle face has moved past the pin so far (ADR
+   * 0024): it grows while the squeeze grinds net forward past its
+   * furthest point, never shrinks on a sub-threshold reversal, freezes
+   * through the grace's coast, heals away while the squeeze is
+   * released, and survives a re-engagement of the same Cove — a grind
+   * interrupted by a wiggle resumes where it left off rather than
+   * counting from zero again. */
   #squeezeDepth = 0
-  /** Net signed grind progress since the current squeeze engaged (Ring
-   * turn × grindSign), and its high-water mark. Only the amount by
-   * which the net exceeds the high-water mark adds to the depth, so a
-   * correction wave neither adds to nor subtracts from the count. Both
-   * reset on release and on a new engagement (ADR 0024). */
+  /** Net signed face travel since the current squeeze engaged (Ring
+   * turn × the Ball's radius × grindSign, in stage units), and its
+   * high-water mark. Only the amount by which the net exceeds the
+   * high-water mark adds to the depth, so a correction wave neither
+   * adds to nor subtracts from the count. Both reset on release and on
+   * a new engagement (ADR 0024). */
   #squeezeNet = 0
   #squeezeNetHigh = 0
   /** Substeps of contact-less life the squeeze still tolerates. */
@@ -842,18 +849,19 @@ export class PhysicsWorld {
   }
 
   /** Account one substep of Ring turn to the live squeeze, returning
-   * whether the pop threshold was reached. A sub-threshold reversal
-   * neither adds to nor subtracts from the depth: the net signed
-   * progress past the pin is tracked against its high-water mark, and
-   * only the amount by which it exceeds that mark adds to the count
-   * (ADR 0024). */
+   * whether the pop threshold was reached. Turn is converted to the
+   * arc distance the Paddle face moved at the Ball's pinned radius. A
+   * sub-threshold reversal neither adds to nor subtracts from the
+   * depth: the net signed progress past the pin is tracked against its
+   * high-water mark, and only the amount by which it exceeds that mark
+   * adds to the count (ADR 0024). */
   #advanceSqueezeDepth(turn: number, squeeze: ActiveSqueeze): boolean {
-    this.#squeezeNet += turn * squeeze.grindSign
+    this.#squeezeNet += turn * squeeze.radius * squeeze.grindSign
     if (this.#squeezeNet > this.#squeezeNetHigh) {
       this.#squeezeDepth += this.#squeezeNet - this.#squeezeNetHigh
       this.#squeezeNetHigh = this.#squeezeNet
     }
-    if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
+    if (this.#squeezeDepth >= POP_SQUEEZE_DISTANCE) {
       this.#releaseSqueeze()
       return true
     }
@@ -1029,7 +1037,25 @@ export class PhysicsWorld {
     const kept = sameCove && previous.body === engagement.body
     if (!kept) {
       // A new engagement starts its net forward-progress tracker over.
-      this.#squeezeNet = 0
+      // The substep that first reaches the Ball may have jumped past
+      // the edge-touch line (the face's centre-line 10u behind the
+      // Ball's centre): count only the distance actually travelled past
+      // that touch, not the whole Ring step, so a fast face cannot pop
+      // the Ball a third of the way across before it has really got
+      // there. A re-engagement already inside the window counts this
+      // substep's turn as before — its earlier travel was already
+      // accounted for in the surviving (healing) depth.
+      const face =
+        wrapToPi(engagement.paddleAngle + this.#ringBodyAngles[engagement.ring] - this.#polarOfBall()) *
+        engagement.radius
+      const offset = face * engagement.grindSign
+      const deltaUnits = Math.abs(applied[engagement.ring]) * engagement.radius
+      const previousOffset = offset - deltaUnits
+      const progress =
+        previousOffset < -SQUEEZE_FACE_WINDOW
+          ? Math.max(0, Math.min(deltaUnits, offset + SQUEEZE_FACE_WINDOW))
+          : deltaUnits
+      this.#squeezeNet = progress - deltaUnits
       this.#squeezeNetHigh = 0
     }
     this.#activeSqueeze = kept

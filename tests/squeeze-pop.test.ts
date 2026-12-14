@@ -81,10 +81,15 @@ const clockwiseSqueezeMaze: MazeModel = deepFreeze({
   hasTimer: squeezeMaze.hasTimer,
 })
 
-// Worked geometry bound, independent of the source's own formula:
+// Worked geometry bounds, independent of the source's own formulas:
 // half the lip's 5u thickness (2.5) + the Ball's 7u radius + 3u hug
-// slack = 12.5u along the arc.
+// slack = 12.5u along the arc. The Ball's 7u radius gives a 14u
+// diameter, so one third of the distance across it is 14/3 u; the
+// Paddle's 6u thickness puts its face's centre-line 3u + 7u = 10u
+// behind the Ball's centre when its leading edge first touches.
 const SQUEEZE_HUG_LIMIT = 12.5
+const POP_BAND_UNITS = 14 / 3
+const TOUCH_OFFSET_UNITS = 10
 const CW_LIP = COVE_ANGLE + 0.09
 const ENTRY_LIP = COVE_ANGLE - 0.09
 
@@ -195,16 +200,21 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(before.polar).toBeLessThan(-0.39)
     expect(speedOf(session.snapshot)).toBeLessThan(5)
 
+    const restRing = session.snapshot.rings.outer.angle
     const swept = grindClockwise(session, 2.6)
     expect(session.snapshot.ball.state).toBe('popped')
     expect(session.snapshot.phase).toBe('results')
     expect(session.snapshot.result).toBe('failed')
-    // A deliberate grind: the Paddle sweeps most of a radian up to the
-    // resting Ball before the override even begins, and the pop lands
-    // about POP_SQUEEZE_RAD of grinding later — no accidental pop from
-    // the approach or a light touch.
-    expect(swept).toBeGreaterThan(2.05)
-    expect(swept).toBeLessThan(2.6)
+    // The Paddle sweeps most of a radian up to the resting Ball; the
+    // squeeze then pops when the face has moved one third of the Ball's
+    // diameter across it toward the Cove — still short of its centre.
+    const touchSweep = wrapToPi(
+      before.polar - TOUCH_OFFSET_UNITS / before.radius - (-2.5) - restRing,
+    )
+    const bandSweep = POP_BAND_UNITS / before.radius
+    expect(swept).toBeGreaterThan(touchSweep + bandSweep * 0.8)
+    expect(swept).toBeLessThan(touchSweep + bandSweep * 1.5)
+    expect(swept - touchSweep).toBeLessThan(TOUCH_OFFSET_UNITS / before.radius)
     // The Ball popped where it stood, at the lip — not swept around
     // the whole Ring.
     const after = polarOf(session.snapshot)
@@ -226,13 +236,59 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.ball.region).toBe('spout')
   })
 
+  it('a fast face pops only after the band, not at first touch', () => {
+    const session = new GameSession(squeezeMaze)
+    restAtTheLip(session)
+    const before = polarOf(session.snapshot)
+    const restRing = session.snapshot.rings.outer.angle
+    const touchSweep = wrapToPi(
+      before.polar - TOUCH_OFFSET_UNITS / before.radius - (-2.5) - restRing,
+    )
+    const bandSweep = POP_BAND_UNITS / before.radius
+    // Step at the Ring chase's maximum (0.03 rad/substep) so the face
+    // can jump into the window by nearly the whole band in one tick.
+    session.pointerDown({ ...pointAt(185, -2.5), timestampMs: 0 })
+    let swept = 0
+    let i = 0
+    let contactSweep = 0
+    while (contactSweep === 0) {
+      i++
+      swept += 0.03
+      session.pointerMove({
+        ...pointAt(185, -2.5 + swept),
+        timestampMs: 100 * i,
+      })
+      runFor(session, 17)
+      if (swept >= touchSweep) {
+        contactSweep = swept
+      }
+    }
+    expect(contactSweep).toBeLessThan(touchSweep + bandSweep)
+    // The whole Ring step that crossed the touch line was wider than the
+    // band, yet the squeeze counts only the distance actually past touch:
+    // the Ball must not pop on the contact tick.
+    expect((contactSweep - touchSweep) * before.radius).toBeLessThan(
+      POP_BAND_UNITS,
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    i++
+    swept += 0.03
+    session.pointerMove({
+      ...pointAt(185, -2.5 + swept),
+      timestampMs: 100 * i,
+    })
+    runFor(session, 17)
+    session.pointerUp({ ...pointAt(185, -2.5 + swept), timestampMs: 100 })
+    expect(session.snapshot.ball.state).toBe('popped')
+  })
+
   it('backing off a squeeze releases the Ball unharmed', () => {
     const session = new GameSession(squeezeMaze)
     restAtTheLip(session)
     // Grind just to the pin — the face reaches the Ball and the squeeze
     // engages, but stop short of the pop band.
-    const toThePin = grindClockwise(session, 2.02)
-    expect(toThePin).toBeLessThan(2.03)
+    const toThePin = grindClockwise(session, 1.95)
+    expect(toThePin).toBeCloseTo(1.95, 2)
     expect(session.snapshot.ball.state).toBe('free')
     expect(session.snapshot.phase).toBe('running')
     // Back the Paddle off a notch: the squeeze releases at once — the
@@ -240,8 +296,8 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     // drops, and the Ball stays at the lip. No pop.
     sweepRing(session, 'outer', -0.05)
     // Let the half-squeeze heal fully before the fresh grind: the
-    // released depth can be a whole pop band (0.3 rad) and the heal
-    // runs 0.003 rad/substep (~0.8 s to full), so 600 ms would leave a
+    // released depth can be a whole pop band (about 4.7u) and the heal
+    // runs 0.047u/substep (~0.8 s to full), so 600 ms would leave a
     // leftover that makes this assertion read the heal, not the
     // mechanic.
     runFor(session, 1500)
@@ -250,11 +306,11 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     )
     expect(session.snapshot.ball.state).toBe('free')
     expect(session.snapshot.phase).toBe('running')
-    // A fresh, deliberate grind still pops: the depth healed, the
-    // mechanic did not.
+    // A fresh grind still pops: the depth healed, the mechanic did not.
     const swept = grindClockwise(session, 2.6)
     expect(session.snapshot.ball.state).toBe('popped')
-    expect(swept).toBeGreaterThan(0.25)
+    expect(swept).toBeGreaterThan(0.04)
+    expect(swept).toBeLessThan(0.15)
   })
 
   it("holds a Ball at the Cove's clockwise lip and pops it at the lip", () => {
@@ -267,8 +323,8 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.ball.state).toBe('popped')
     expect(session.snapshot.phase).toBe('results')
     expect(session.snapshot.result).toBe('failed')
-    // A deliberate carry up to the clockwise lip, then the ~0.3 rad pop
-    // band of grinding at the lip.
+    // A deliberate carry up to the clockwise lip, then the one-third-of-
+    // the-Ball pop band of grinding at the lip.
     expect(swept).toBeGreaterThan(6.4)
     expect(swept).toBeLessThan(7.0)
     // The Ball stayed at the clockwise lip the whole time it was held:
@@ -276,7 +332,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     // along another radius. (It engages inside the hug limit and sits
     // on the lip's face from then on.)
     const heldSamples = samples.filter(
-      (sample) => sample.swept >= 6.5 && sample.snapshot.ball.state === 'free',
+      (sample) => sample.swept > 6.44 && sample.snapshot.ball.state === 'free',
     )
     expect(heldSamples.length).toBeGreaterThan(0)
     for (const sample of heldSamples) {
@@ -307,8 +363,8 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     restAtTheLip(session)
     // Carry anticlockwise to the clockwise lip and grind just past the
     // pin, short of the pop band.
-    const { swept } = carryAnticlockwise(session, 6.49)
-    expect(swept).toBeGreaterThanOrEqual(6.49)
+    const { swept } = carryAnticlockwise(session, 6.45)
+    expect(swept).toBeGreaterThanOrEqual(6.45)
     expect(session.snapshot.ball.state).toBe('free')
     const pinned = polarOf(session.snapshot)
     const pinnedHug = Math.abs(wrapToPi(pinned.polar - CW_LIP)) * pinned.radius
@@ -334,8 +390,8 @@ describe('Squeeze and Pop (ADR 0024)', () => {
   it('a squeeze ends when the Ball leaves the lip: no grip, no remote pop', () => {
     const session = new GameSession(clockwiseSqueezeMaze)
     restAtTheLip(session)
-    const { swept } = carryAnticlockwise(session, 6.49)
-    expect(swept).toBeGreaterThanOrEqual(6.49)
+    const { swept } = carryAnticlockwise(session, 6.455)
+    expect(swept).toBeGreaterThanOrEqual(6.455)
 
     // A short hesitation still holds the Ball at the lip (the grace).
     runFor(session, 200)
@@ -447,10 +503,11 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     const session = new GameSession(squeezeMaze)
     restAtTheLip(session)
     const resting = polarOf(session.snapshot)
-    // Mid-grind: the face has swept well past the Ball's centre, but the
-    // grind is still short of the pop band.
-    const swept = grindClockwise(session, 2.09)
-    expect(swept).toBeGreaterThan(2.08)
+    // Mid-grind: the face is grinding into the Ball, but the grind is
+    // still short of the one-third-diameter pop band.
+    const swept = grindClockwise(session, 1.96)
+    expect(swept).toBeGreaterThan(1.95)
+    expect(swept).toBeLessThan(1.97)
     expect(session.snapshot.ball.state).toBe('free')
 
     // Back off slowly — a sub-threshold reversal that must not add pop
@@ -471,23 +528,24 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(released.radius).toBeGreaterThan(145)
     expect(released.radius).toBeLessThan(175)
 
-    // Let the released depth heal and make a fresh deliberate grind: it
-    // still pops about one pop band of grinding after re-engaging.
+    // Let the released depth heal and make a fresh grind: it still pops
+    // about one pop band of face travel after re-engaging.
     runFor(session, 1500)
     const regrind = grindClockwise(session, 1.2)
     expect(session.snapshot.ball.state).toBe('popped')
-    expect(regrind).toBeGreaterThan(0.55)
-    expect(regrind).toBeLessThan(0.75)
+    expect(regrind).toBeGreaterThan(0.4)
+    expect(regrind).toBeLessThan(0.52)
   })
 
   it('a hard back-off from a deep squeeze leaves the Ball resting at the lip', () => {
     const session = new GameSession(squeezeMaze)
     restAtTheLip(session)
     const resting = polarOf(session.snapshot)
-    // Grind deep: the face sweeps well past the Ball's centre (about
-    // 20 units) but the grind stays under the pop band.
-    const swept = grindClockwise(session, 2.13)
-    expect(swept).toBeGreaterThan(2.12)
+    // Grind deep: the face is nearly a third of the way across the
+    // Ball, but the grind stays under the pop band.
+    const swept = grindClockwise(session, 1.96)
+    expect(swept).toBeGreaterThan(1.95)
+    expect(swept).toBeLessThan(1.97)
     expect(session.snapshot.ball.state).toBe('free')
 
     // Pull the Ring back hard: the squeeze releases at once (no pop), and
@@ -511,8 +569,9 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     restAtTheLip(session)
     const resting = polarOf(session.snapshot)
     // A nearly-full grind, still under the pop band.
-    const swept = grindClockwise(session, 2.18)
-    expect(swept).toBeGreaterThan(2.17)
+    const swept = grindClockwise(session, 1.96)
+    expect(swept).toBeGreaterThan(1.95)
+    expect(swept).toBeLessThan(1.97)
     expect(session.snapshot.ball.state).toBe('free')
 
     // A wave of tiny forward-and-back corrections: each step is below the
@@ -542,11 +601,12 @@ describe('Squeeze and Pop (ADR 0024)', () => {
       'ballPopped',
     )
 
-    // Pushing on deliberately finishes the last stretch of the nearly-full
-    // grind and pops: the wave left the accumulated depth intact.
+    // Pushing on deliberately finishes the last tiny stretch of the
+    // nearly-full grind and pops: the wave left the accumulated depth
+    // intact.
     let extra = 0
     for (let i = 1; extra < 0.3 && session.snapshot.ball.state !== 'popped'; i++) {
-      extra += 0.01
+      extra += 0.001
       session.pointerMove({
         ...pointAt(185, -2.5 + swept + extra),
         timestampMs: 1000 + 100 * i,
@@ -558,8 +618,8 @@ describe('Squeeze and Pop (ADR 0024)', () => {
       timestampMs: 100,
     })
     expect(session.snapshot.ball.state).toBe('popped')
-    expect(extra).toBeGreaterThan(0.02)
-    expect(extra).toBeLessThan(0.15)
+    expect(extra).toBeGreaterThan(0)
+    expect(extra).toBeLessThan(0.01)
   })
 
   it('holds a Ball at the entry lip face with a stable radius through the grind', () => {
@@ -567,12 +627,13 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     restAtTheLip(session)
     const radii: number[] = []
     const hugs: number[] = []
-    // Grind clockwise to just under the pop band, sampling every tick:
-    // the face sweeps past the resting Ball and pins it at the entry lip.
+    // Grind clockwise to just under the pop band in fine steps, sampling
+    // every tick: the face reaches the resting Ball and pins it at the
+    // entry lip through the squeeze.
     session.pointerDown({ ...pointAt(185, -2.5), timestampMs: 0 })
     let swept = 0
-    for (let i = 1; swept < 2.14; i++) {
-      swept += 0.01
+    for (let i = 1; swept < 1.96; i++) {
+      swept += 0.002
       session.pointerMove({
         ...pointAt(185, -2.5 + swept),
         timestampMs: 100 * i,
@@ -595,9 +656,9 @@ describe('Squeeze and Pop (ADR 0024)', () => {
   it('restores a ghosted face once the Ball leaves the lip, so it collides again', () => {
     const session = new GameSession(clockwiseSqueezeMaze)
     restAtTheLip(session)
-    // Deep anticlockwise grind just under the pop band: the squeezing
-    // face has swept past the Ball and is ghosted ahead of it.
-    carryAnticlockwise(session, 6.70)
+    // A just-engaged anticlockwise squeeze: the face has reached the
+    // Ball and is ghosted, with the squeeze still short of the pop band.
+    carryAnticlockwise(session, 6.455)
     expect(session.snapshot.ball.state).toBe('free')
     // Let the hesitation grace expire: the squeeze releases, the Ball
     // rolls away from the clockwise lip and settles at the bottom.
@@ -628,17 +689,17 @@ describe('Squeeze and Pop (ADR 0024)', () => {
   it('a back-heavy wave of sub-threshold corrections leaves the count intact', () => {
     const session = new GameSession(squeezeMaze)
     restAtTheLip(session)
-    // Grind nearly full, still short of the pop band.
-    const swept = grindClockwise(session, 2.14)
-    expect(swept).toBeGreaterThan(2.13)
-    expect(swept).toBeLessThan(2.16)
+    // Grind mid-band, short of the pop threshold.
+    const swept = grindClockwise(session, 1.95)
+    expect(swept).toBeGreaterThan(1.94)
+    expect(swept).toBeLessThan(1.96)
     expect(session.snapshot.ball.state).toBe('free')
 
-    // A back-heavy correction wave: one small forward peak (+0.03) sets
-    // the furthest point, then repeated deep reversals to -0.06 with
-    // forward corrections only back to +0.03, ending at the trough.
-    // Every step is 0.006 rad/tick, below the hard-rescue threshold, and
-    // the wave stays inside the hold window.
+    // A back-heavy correction wave: a small forward peak (+0.015 rad)
+    // sets the furthest point, then repeated deeper reversals to
+    // -0.024 rad with forward corrections only back to +0.015 rad,
+    // ending at the trough. Every step is 0.006 rad/tick, below the
+    // hard-rescue threshold, and the wave stays inside the hold window.
     session.pointerDown({
       ...pointAt(185, -2.5 + swept),
       timestampMs: 0,
@@ -659,11 +720,11 @@ describe('Squeeze and Pop (ADR 0024)', () => {
       }
     }
     for (let cycle = 0; cycle < 3; cycle++) {
-      moveTo(swept + 0.03)
-      moveTo(swept - 0.06)
+      moveTo(swept + 0.015)
+      moveTo(swept - 0.024)
     }
-    moveTo(swept + 0.03)
-    moveTo(swept - 0.06)
+    moveTo(swept + 0.015)
+    moveTo(swept - 0.024)
     session.pointerUp({
       ...pointAt(185, -2.5 + target),
       timestampMs: 100,
@@ -672,18 +733,21 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.phase).toBe('running')
 
     // Release cleanly (hard back-off), then regrind the same Cove before
-    // the depth has healed: the furthest point (+0.03) is still counted,
-    // not the signed dip (-0.06), so the deliberate push pops sooner.
-    sweepRing(session, 'outer', -0.4)
+    // the depth has healed: the furthest point (+0.015 rad) is still
+    // counted, not the signed dip (-0.024 rad), so the deliberate push
+    // pops sooner.
+    sweepRing(session, 'outer', -0.03)
+    runFor(session, 17)
     expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
     session.pointerDown({ ...pointAt(185, -2.5), timestampMs: 0 })
     let extra = 0
     for (
       let i = 1;
-      extra < 1.2 && session.snapshot.ball.state !== 'popped';
+      extra < 0.5 && session.snapshot.ball.state !== 'popped';
       i++
     ) {
-      extra += 0.02
+      extra += 0.01
       session.pointerMove({
         ...pointAt(185, -2.5 + extra),
         timestampMs: 100 * i,
@@ -692,9 +756,9 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     }
     session.pointerUp({ ...pointAt(185, -2.5 + extra), timestampMs: 100 })
     expect(session.snapshot.ball.state).toBe('popped')
-    expect(extra).toBeGreaterThan(0.25)
-    // A signed-back-down count would lose ~0.09 rad here and need ≥0.44.
-    expect(extra).toBeLessThan(0.41)
+    expect(extra).toBeGreaterThan(0.035)
+    // A signed-back-down count would lose ~0.039 rad here and need ~0.08.
+    expect(extra).toBeLessThan(0.07)
   })
 
 })

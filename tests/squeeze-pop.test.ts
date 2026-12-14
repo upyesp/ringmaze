@@ -8,6 +8,7 @@ import {
   CX,
   CY,
   pointAt,
+  recordFor,
   runFor,
   speedOf,
   sweepRing,
@@ -59,6 +60,56 @@ const squeezeMaze: MazeModel = deepFreeze({
   contentVersion: 0,
   hasTimer: false,
 })
+
+/** A variant of the fixture built to pinch at the Cove's clockwise
+ * lip: the Outer Paddle starts at 12 o'clock and the Ball is carried
+ * anticlockwise around the channel to the Cove while the Inner Ring's
+ * moat Gate parks out of the way. */
+const clockwiseSqueezeMaze: MazeModel = deepFreeze({
+  centre: squeezeMaze.centre,
+  inner: squeezeMaze.inner,
+  outer: {
+    innerWall: { radius: 150, gates: [{ angle: -2.0, halfAngle: 0.24 }] },
+    outerWall: squeezeMaze.outer.outerWall,
+    paddles: [{ ...squeezeMaze.outer.paddles[0]!, angle: 0.0 }],
+    traps: [],
+  },
+  spout: squeezeMaze.spout,
+  pockets: squeezeMaze.pockets,
+  homeRadius: squeezeMaze.homeRadius,
+  contentVersion: squeezeMaze.contentVersion,
+  hasTimer: squeezeMaze.hasTimer,
+})
+
+const SQUEEZE_HUG_LIMIT = 2.5 + 7 + 3
+const CW_LIP = COVE_ANGLE + 0.09
+
+/** Carry the Outer Ring anticlockwise from 12 o'clock — briskly first,
+ * then slowly as the Ball comes up the right side — either until the
+ * Ball pops or until `stopAtSweep` radians have been swept. Returns the
+ * sweep and the snapshots taken after each tick. */
+const carryAnticlockwise = (
+  session: GameSession,
+  stop: 'pop' | number,
+): { swept: number; samples: { swept: number; snapshot: SessionSnapshot }[] } => {
+  session.pointerDown({ ...pointAt(185, 0), timestampMs: 0 })
+  let swept = 0
+  const samples: { swept: number; snapshot: SessionSnapshot }[] = []
+  let i = 0
+  while (swept < 12 && !(stop === 'pop' && session.snapshot.ball.state === 'popped')) {
+    if (typeof stop === 'number' && swept >= stop) {
+      break
+    }
+    const step = i < 110 ? 0.04 : 0.0083
+    i++
+    swept += step
+    session.pointerMove({ ...pointAt(185, -swept), timestampMs: 100 * i })
+    runFor(session, 17)
+    samples.push({ swept, snapshot: session.snapshot })
+  }
+  session.pointerUp({ ...pointAt(185, -swept), timestampMs: 100 })
+  return { swept, samples }
+}
 
 const polarOf = (snapshot: SessionSnapshot): { radius: number; polar: number } => {
   const x = snapshot.ball.x - CX
@@ -173,6 +224,130 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     const swept = grindClockwise(session, 2.6)
     expect(session.snapshot.ball.state).toBe('popped')
     expect(swept).toBeGreaterThan(0.25)
+  })
+
+  it("holds a Ball pinched at the Cove's clockwise lip and pops it at the lip", () => {
+    const session = new GameSession(clockwiseSqueezeMaze)
+    restAtTheLip(session)
+    const before = polarOf(session.snapshot)
+    expect(before.polar).toBeLessThan(CW_LIP)
+
+    const { swept, samples } = carryAnticlockwise(session, 'pop')
+    expect(session.snapshot.ball.state).toBe('popped')
+    expect(session.snapshot.phase).toBe('results')
+    expect(session.snapshot.result).toBe('failed')
+    // A deliberate carry up to the clockwise lip, then the ~0.3 rad pop
+    // band of grinding at the lip.
+    expect(swept).toBeGreaterThan(6.4)
+    expect(swept).toBeLessThan(7.0)
+    // The Ball stayed at the clockwise lip the whole time it was held:
+    // it neither tunneled through the ghosted face nor was gripped away
+    // along another radius. (It engages inside the hug limit and sits
+    // on the lip's face from then on.)
+    const heldSamples = samples.filter(
+      (sample) => sample.swept >= 6.5 && sample.snapshot.ball.state === 'free',
+    )
+    expect(heldSamples.length).toBeGreaterThan(0)
+    for (const sample of heldSamples) {
+      const { radius, polar } = polarOf(sample.snapshot)
+      expect(Math.abs(wrapToPi(polar - CW_LIP)) * radius).toBeLessThan(
+        SQUEEZE_HUG_LIMIT,
+      )
+    }
+    // It popped at the lip, on the clockwise side, not remotely.
+    const after = polarOf(session.snapshot)
+    const hug = Math.abs(wrapToPi(after.polar - CW_LIP)) * after.radius
+    expect(wrapToPi(after.polar - CW_LIP)).toBeGreaterThan(0)
+    expect(hug).toBeLessThan(SQUEEZE_HUG_LIMIT)
+    expect(after.radius).toBeGreaterThan(180)
+
+    const events = session.takeEvents().map((event) => event.type)
+    const pop = events.indexOf('ballPopped')
+    const fail = events.indexOf('attemptFailed')
+    expect(pop).toBeGreaterThanOrEqual(0)
+    expect(fail).toBeGreaterThan(pop)
+    runFor(session, FAIL_RESTART_DELAY_MS + 120)
+    expect(session.snapshot.phase).toBe('ready')
+    expect(session.snapshot.ball.state).toBe('held')
+  })
+
+  it("backing off a squeeze at the clockwise lip releases the Ball without a pop", () => {
+    const session = new GameSession(clockwiseSqueezeMaze)
+    restAtTheLip(session)
+    // Carry anticlockwise to the clockwise lip and grind just past the
+    // pin, short of the pop band.
+    const { swept } = carryAnticlockwise(session, 6.49)
+    expect(swept).toBeGreaterThanOrEqual(6.49)
+    expect(session.snapshot.ball.state).toBe('free')
+    const pinned = polarOf(session.snapshot)
+    const pinnedHug = Math.abs(wrapToPi(pinned.polar - CW_LIP)) * pinned.radius
+    expect(pinnedHug).toBeLessThan(SQUEEZE_HUG_LIMIT)
+    expect(wrapToPi(pinned.polar - CW_LIP)).toBeGreaterThan(0)
+
+    // Back the Ring off hard: the squeeze releases at once, no pop, and
+    // gravity pulls the Ball clockwise away from the clockwise lip.
+    sweepRing(session, 'outer', 0.4)
+    runFor(session, 900)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
+    const fallen = polarOf(session.snapshot)
+    expect(wrapToPi(fallen.polar - CW_LIP)).toBeGreaterThan(0.3)
+    expect(Math.abs(wrapToPi(fallen.polar - CW_LIP)) * fallen.radius).toBeGreaterThan(
+      SQUEEZE_HUG_LIMIT,
+    )
+  })
+
+  it('a squeeze ends when the Ball leaves the lip: no grip, no remote pop', () => {
+    const session = new GameSession(clockwiseSqueezeMaze)
+    restAtTheLip(session)
+    const { swept } = carryAnticlockwise(session, 6.49)
+    expect(swept).toBeGreaterThanOrEqual(6.49)
+
+    // A short hesitation still holds the Ball at the lip (the grace).
+    runFor(session, 200)
+    expect(session.snapshot.ball.state).toBe('free')
+    const kept = polarOf(session.snapshot)
+    expect(Math.abs(wrapToPi(kept.polar - CW_LIP)) * kept.radius).toBeLessThan(
+      SQUEEZE_HUG_LIMIT,
+    )
+
+    // The grace runs out: the hold ends and the Ball rolls away from the
+    // clockwise lip under normal gravity (the Squeeze no longer owns it).
+    const awaySamples = recordFor(session, 900)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
+    const away = polarOf(session.snapshot)
+    expect(Math.abs(wrapToPi(away.polar - CW_LIP)) * away.radius).toBeGreaterThan(
+      SQUEEZE_HUG_LIMIT,
+    )
+    // No radius clamp holds the fallen Ball on the pinched circle: while
+    // it rolls down the right side its radius gives and recovers.
+    const radii = awaySamples.map((sample) => polarOf(sample).radius)
+    expect(Math.min(...radii)).toBeLessThan(kept.radius - 2)
+
+    // Turning the Ring at the Cove afterwards does nothing to the far
+    // Ball: no squeeze re-engages, no pop fires, no grip returns; it
+    // settles normally at the bottom.
+    sweepRing(session, 'outer', -0.1)
+    runFor(session, 1800)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'attemptFailed',
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
+    const settled = polarOf(session.snapshot)
+    expect(settled.polar).toBeGreaterThan(1.0)
+    expect(settled.polar).toBeLessThan(2.2)
+    expect(settled.radius).toBeGreaterThan(190)
   })
 
   it('a Ball resting at a Cove lip stays put while the Inner Paddle sweeps past', () => {

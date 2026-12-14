@@ -154,10 +154,15 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.ball.state).toBe('free')
     expect(session.snapshot.phase).toBe('running')
     // Back the Paddle off a notch: the squeeze releases at once — the
-    // Ring reversed — the seal drops, and the Ball stays at the lip.
-    // No pop.
+    // Ring reversed hard enough (SQUEEZE_RESCUE_TURN_RAD) — the seal
+    // drops, and the Ball stays at the lip. No pop.
     sweepRing(session, 'outer', -0.05)
-    runFor(session, 600)
+    // Let the half-squeeze heal fully before the fresh grind: the
+    // released depth can be a whole pop band (0.3 rad) and the heal
+    // runs 0.003 rad/substep (~0.8 s to full), so 600 ms would leave a
+    // leftover that makes this assertion read the heal, not the
+    // mechanic.
+    runFor(session, 1500)
     expect(session.takeEvents().map((event) => event.type)).not.toContain(
       'ballPopped',
     )

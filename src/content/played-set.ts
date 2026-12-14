@@ -100,7 +100,7 @@ const CURATED_PARS: ReadonlyMap<string, { rotationPar: number; solveTimeParMs: n
   ["black-hole:5", { rotationPar: 3.200194447360546, solveTimeParMs: 2798.3333333333335 }],
   ["black-hole:6", { rotationPar: 2.8024169118412243, solveTimeParMs: 1974.1666666666665 }],
   ["black-hole:7", { rotationPar: 3.0004219479618612, solveTimeParMs: 2760 }],
-  ["black-hole:8", { rotationPar: 3.54086652625324, solveTimeParMs: 2472.5 }],
+  ["black-hole:8", { rotationPar: 3.8159588831215236, solveTimeParMs: 3009.166666666667 }],
   ["black-hole:9", { rotationPar: 3.464625445120773, solveTimeParMs: 2779.166666666667 }],
   ["black-hole:10", { rotationPar: 2.7803671335212714, solveTimeParMs: 2070 }],
 ])
@@ -663,12 +663,12 @@ const CURATED_ROUTES: ReadonlyMap<string, Route> = new Map([
   }],
   ["black-hole:8", {
     steps: [
-        { ring: 'outer', wall: 'entry', gateIndex: 2, rotation: -1.5707963267948966, role: 'align' },
+        { ring: 'outer', wall: 'entry', gateIndex: 0, rotation: 0, role: 'align' },
         { ring: 'inner', wall: 'transfer', gateIndex: 0, rotation: -2.8214992386296798, role: 'align' },
-        { ring: 'outer', wall: 'moat', gateIndex: 1, rotation: 0.6000000000000001, role: 'align' },
-        { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.4790143706549914, role: 'align' },
+        { ring: 'outer', wall: 'moat', gateIndex: 2, rotation: 1.018225115757845, role: 'align' },
+        { ring: 'inner', wall: 'home', gateIndex: 0, rotation: -2.3000000000000016, role: 'align' },
     ],
-    rotation: 3.0790143706549915,
+    rotation: 3.318225115757847,
   }],
   ["black-hole:9", {
     steps: [

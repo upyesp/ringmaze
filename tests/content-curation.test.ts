@@ -140,7 +140,13 @@ describe('curation', () => {
   }, 60_000)
 
   it('accepts real seeds of every Tier', () => {
-    for (const [seed, tier] of [['bramble', 'warm-up'], ['spindle', 'traps'], ['bramble', 'against-the-clock']] as const) {
+    // Representatives re-picked when the Inner Paddle's reach moved
+    // (ADR 0023): under the longer face the solver's raw routes grow
+    // (more alignment sweep), and several former seeds — bramble and
+    // aldford warm-up, bramble against-the-clock — now land outside the
+    // Tier bands, correctly rejected. The played files re-transcribed
+    // within their bands; these raw seeds still clear curation whole.
+    for (const [seed, tier] of [['quiet-harbour', 'warm-up'], ['spindle', 'traps'], ['zephyr-42', 'against-the-clock']] as const) {
       const verdict = curateSeed(seed, tier)
       expect(verdict.rejection, `${tier} ${seed}`).toBeNull()
     }

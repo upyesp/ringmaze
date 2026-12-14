@@ -225,9 +225,9 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
-/* The settings entry in the gallery header: a real button, like every
-   control (spec: "buttons are real DOM buttons"). */
-.settings-button {
+/* The gallery menu button (the header's only control): a real button,
+   like every control (spec: "buttons are real DOM buttons"). */
+.menu-button {
   padding: 8px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -236,6 +236,40 @@ h1 {
   font: inherit;
   font-size: 15px;
   cursor: pointer;
+}
+
+/* The gallery menu (Settings · New Custom Maze · Import): the settings
+   sheet's dialog chrome, sized like the delete confirmation's. */
+.gallery-menu {
+  width: min(92vw, 320px);
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.gallery-menu-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gallery-menu-item {
+  min-height: 44px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gallery-menu-item:hover {
+  border-color: var(--accent);
 }
 
 /* Tier sections in order (spec: "Gallery — Tier sections in order, each
@@ -663,15 +697,14 @@ h1 {
 /* Every control is keyboard focusable with a visible focus (spec:
    "controls are real DOM buttons, keyboard focusable with visible focus
    styles"): the accent outline, same as the cards. */
-.settings-button:focus-visible,
+.menu-button:focus-visible,
 .theme-choice:focus-visible,
 .settings-sound-toggle:focus-visible,
 .settings-reset:focus-visible,
 .settings-close:focus-visible,
 .settings-cancel:focus-visible,
 .settings-confirm:focus-visible,
-.new-custom-card:focus-visible,
-.import-custom-card:focus-visible,
+.gallery-menu-item:focus-visible,
 .custom-action:focus-visible,
 .custom-delete-cancel:focus-visible,
 .custom-delete-confirm:focus-visible,
@@ -682,34 +715,13 @@ h1 {
 
 /* The gallery's Custom section (ADR 0022, ticket #47): below the Tier
    sections — the player's Mazes under the campaign. Same layout idiom
-   as a Tier section; it always renders, even with nothing stored, so
-   authoring's entry point is always on the screen. */
+   as a Tier section; it renders only while Custom Mazes exist
+   (hide-empty) — the menu carries the authoring entries, so an empty
+   section is a heading to nowhere. */
 .custom-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-/* The New Custom Maze card: the one obvious entry point into authoring
-   (spec story 1). Reads like a card, but its dashed edge says "create",
-   not "play". */
-.new-custom-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 96px;
-  padding: 12px 10px;
-  background: var(--surface);
-  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
-  border-radius: 14px;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
 }
 
 /* One Custom Maze's workbench card (spec story 34). The card is a
@@ -791,23 +803,6 @@ h1 {
   background: var(--fail);
   border: 1px solid var(--fail);
   color: var(--on-fail);
-}
-
-/* The import entry (spec story 38, ticket #48): beside the New card,
-   the one paste path — reads like a card button, like the New card. */
-.import-custom-card {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px;
-  background: var(--surface);
-  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
-  border-radius: 14px;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
 }
 
 /* What Share's copy announced (spec story 37): a live region under the
@@ -896,8 +891,7 @@ h1 {
 }
 
 .custom-import textarea:focus-visible,
-.custom-import-action:focus-visible,
-.import-custom-card:focus-visible {
+.custom-import-action:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }

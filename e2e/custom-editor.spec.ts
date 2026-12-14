@@ -48,7 +48,8 @@ const pageWithCustom = async (page: Page): Promise<Page> => {
 }
 
 const openPicker = async (page: Page): Promise<void> => {
-  await page.locator('#gallery .new-custom-card').click()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await page.locator('[data-gallery-menu] [data-menu-action="new"]').click()
   await expect(page.locator('#editor .editor-templates')).toBeVisible()
 }
 
@@ -91,7 +92,9 @@ test('the picker lists every template, and a clone defaults to its own name — 
   // Back returns to the gallery, draft discarded.
   await page.locator('#editor [data-editor-action="back"]').click()
   await expect(page.locator('#editor')).toBeHidden()
-  await expect(page.locator('#gallery .new-custom-card')).toBeVisible()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await expect(page.locator('[data-gallery-menu] [data-menu-action="new"]')).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('a dragged gate lands whole-degree-snapped and the draft stays parse-valid', async ({ page }) => {
@@ -174,7 +177,9 @@ test('saving runs the Solver, stores the Custom Maze, and returns to the gallery
   // The verified verdict closes the editor (story 22's payoff): back at
   // the gallery, the new Card carries the Maze name.
   await expect(page.locator('#editor')).toBeHidden({ timeout: 60_000 })
-  await expect(page.locator('#gallery .new-custom-card')).toBeVisible()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await expect(page.locator('[data-gallery-menu] [data-menu-action="new"]')).toBeVisible()
+  await page.keyboard.press('Escape')
   const card = page.locator('#gallery .custom-card', { hasText: 'My Variant' })
   await expect(card).toHaveCount(1)
   await expect(card.locator('.maze-name')).toHaveText('My Variant')

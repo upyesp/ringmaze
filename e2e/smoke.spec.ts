@@ -88,15 +88,15 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
   // The header lifetime total over the loaded set, three Stars each.
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
 
-  // Real buttons, keyboard operable: the header's settings button leads
+  // Real buttons, keyboard operable: the header's menu button leads
   // the Tab order (it sits at the top), the first unlocked card follows,
   // and focus is visible (the :focus-visible outline).
   await page.keyboard.press('Tab')
   const firstStop = await page.evaluate(() => {
     const el = document.activeElement
-    return el instanceof HTMLButtonElement ? { settings: el.dataset.settingsAction ?? null, maze: el.dataset.maze ?? null } : null
+    return el instanceof HTMLButtonElement ? { menu: el.dataset.galleryMenuOpen ?? null, maze: el.dataset.maze ?? null } : null
   })
-  expect(firstStop).toEqual({ settings: 'open', maze: null })
+  expect(firstStop).toEqual({ menu: '', maze: null })
   await page.keyboard.press('Tab')
   const focused = await page.evaluate(() => {
     const el = document.activeElement
@@ -695,8 +695,13 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
   expect(await page.evaluate(() => window.__ringmazeDebug?.getOpenIndex())).toBe(1)
 })
 
-/** The gallery header's settings button and the settings sheet. */
-const settingsButton = (page: Page) => page.locator('#gallery [data-settings-action="open"]')
+/** The gallery header's menu button, Settings one tap behind it, and
+ * the settings sheet. */
+const menuButton = (page: Page) => page.locator('#gallery [data-gallery-menu-open]')
+const openSettings = async (page: Page): Promise<void> => {
+  await menuButton(page).click()
+  await page.locator('[data-gallery-menu] [data-menu-action="settings"]').click()
+}
 const settingsSheet = (page: Page) => page.locator('dialog.settings-sheet')
 
 test('the built manifest serves the curated Ring Maze contract', async ({ page }) => {
@@ -774,7 +779,7 @@ test('the settings sheet switches themes live and remembers the choice', async (
   expect(theme.tabColour).toBe('#f1f5f6')
 
   // The sheet opens from the gallery header, as a real dialog.
-  await settingsButton(page).click()
+  await openSettings(page)
   const sheet = settingsSheet(page)
   await expect(sheet).toBeVisible()
   // Three choices; System is the picked one on a fresh device.
@@ -818,7 +823,7 @@ test('the settings sheet switches themes live and remembers the choice', async (
   theme = await domTheme(page)
   expect(theme.attr).toBe('dark')
   expect(theme.tabColour).toBe('#0b1317')
-  await settingsButton(page).click()
+  await openSettings(page)
   await expect(themeChoice(page, 'dark')).toHaveAttribute('aria-pressed', 'true')
 
   // Back to System: it follows the OS, live — flipping the OS scheme
@@ -873,7 +878,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 3 / ${PLAYED_MAZES.length * 3}`)
 
   // Reset asks first: the confirmation view appears, nothing is wiped.
-  await settingsButton(page).click()
+  await openSettings(page)
   const sheet = settingsSheet(page)
   await expect(sheet).toBeVisible()
   await sheet.locator('[data-settings-action="reset"]').click()
@@ -887,7 +892,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
   await expect(lifetimeTotal(page)).toHaveText(`★ 3 / ${PLAYED_MAZES.length * 3}`)
 
   // Confirming wipes the results and the device flags…
-  await settingsButton(page).click()
+  await openSettings(page)
   await sheet.locator('[data-settings-action="reset"]').click()
   await sheet.locator('[data-settings-action="reset-confirm"]').click()
   await expect(lifetimeTotal(page)).toHaveText(`★ 0 / ${PLAYED_MAZES.length * 3}`)
@@ -992,7 +997,7 @@ test('sound unlocks on the first gesture and the toggle persists', async ({ page
   await expect
     .poll(async () => page.evaluate(() => window.__ringmazeDebug?.getPhase()), { timeout: 3000 })
     .toBe('gallery')
-  await settingsButton(page).click()
+  await openSettings(page)
   await expect(soundToggle(page)).toBeVisible()
   await expect(soundToggle(page)).toHaveAttribute('aria-pressed', 'true')
   await soundToggle(page).click()

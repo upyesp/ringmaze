@@ -89,7 +89,7 @@ A **Theme**'s set of named colours, plus each **Tier**'s accent applied on top: 
 _Avoid_: colours, scheme, stylesheet
 
 **Settings**:
-The sheet opened from the **Gallery**'s header: the **Theme** picker, the **Sound** toggle, and the reset of progress — which asks for confirmation, then clears Mazes' results and the coach flag while keeping **Theme**, **Sound** and acknowledged prompts.
+The sheet opened from the **Gallery**'s menu: the **Theme** picker, the **Sound** toggle, and the reset of progress — which asks for confirmation, then clears Mazes' results and the coach flag while keeping **Theme**, **Sound** and acknowledged prompts.
 _Avoid_: options, preferences page, menu
 
 **Sound**:
@@ -139,11 +139,11 @@ The seat at the foot of the hub **Pocket**, between its two lips, where the **Ba
 _Avoid_: mouth, throat, well
 
 **Cove**:
-A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Cove** does not turn, a **Gate** can rotate underneath a held **Ball**.
+A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Cove** does not turn, a **Gate** can rotate underneath a held **Ball**. While a **Squeeze** holds, its rim **Gate**'s mouth is sealed — the **Ball** cannot slip in except by the **Entry Gate**.
 _Avoid_: pocket, bay, alcove, nook
 
-**Moat**:
-The annular gap between the **Rings**' facing **Walls**. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring**.
+**The Moat**:
+The annular gap between the **Rings**' facing **Walls**. The **Ball** reaches it through a **Transfer Gate**; a misaligned drop runs to the **Moat**'s bottom and waits for the return **Gate** to hand it back to the **Outer Ring** — or for the **Inner Paddle**, whose sweeping segment reaches across the full **Moat** to its far wall (ADR 0023): turning the **Inner Ring** sweeps a beached **Ball** back into play.
 _Avoid_: gap, trench, gutter
 
 **Paddle**:
@@ -161,6 +161,14 @@ _Avoid_: fence, outer wall, boundary
 **Lost**:
 Out of the **Maze** for good: fallen out of it — the **Ball**'s centre below the **Maze**'s lowest part, the bottom of the **Rim**, where no **Wall**, **Gate**, **Paddle** or **Pocket** can reach it. Every resting place on the board stays in play however long the **Ball** lies there: a **Channel**'s bottom, the **Moat**'s bottom waiting for a return **Gate**, or the lip of the rim **Pocket**. A Lost **Ball** fails the **Attempt**, as a **Trap** does. In a **Black Hole** **Maze** the test is distance alone — a **Ball** beyond the **Rim** is **Lost**, wherever it sits.
 _Avoid_: dropped out, escaped, drained, stuck
+
+**Squeeze**:
+A **Paddle** face pinning the **Ball** against a **Cove**'s lip: the face overrides gravity and holds the **Ball** kinematically at the lip while the **Ring** grinds on. The first turn of the **Ring** the other way releases it, and the hold heals — only a deliberate grind (about 0.3 radians of it, ADR 0024) goes further. The hub **Pocket** is never a **Squeeze**'s wall: **Home** must stay reachable.
+_Avoid_: pinch, crush, clamp
+
+**Popped**:
+The **Squeeze**'s verdict: a **Ball** ground about 0.3 radians past its pin vanishes in a burst with a pop sound, the banner reads "Popped!", and the **Attempt** fails — the same fail path as **Lost**, automatic **Restart** included.
+_Avoid_: exploded, burst (the animation), squashed
 
 **Trap**:
 A **Hazard**: an annular sector in the floor of a **Ring**'s **Channel** that swallows the **Ball** and fails the **Attempt**.
@@ -283,9 +291,9 @@ _Avoid_: trailer, attract mode, preview (that is the **Card**'s still Maze)
 The **Gallery** header's count of **Stars** earned across the whole played set ("★ 12 / 180").
 _Avoid_: total score, progress bar
 
-**Settings button**:
-The **Gallery** header's button that opens **Settings**.
-_Avoid_: gear, options
+**Menu button**:
+The **Gallery** header's button. It opens the menu — **Settings**, New **Custom Maze**, and Import **Custom Maze**. With no **Custom Mazes** stored, the Gallery's Custom section hides and the menu is the one authoring entry point.
+_Avoid_: gear, hamburger, options
 
 **Tier section**:
 A **Tier**'s named group of **Cards** in the **Gallery**, in progression order.
@@ -426,7 +434,7 @@ its glossary entry, and a label whose entry lives under another term points ther
 | `structure` | 13 | Hub | **Hub** (see **Home**) |
 | `gallery` | 1 | Gallery header | **Gallery** |
 | `gallery` | 2 | Lifetime total | **Lifetime total** |
-| `gallery` | 3 | Settings button | **Settings button** |
+| `gallery` | 3 | Menu button | **Menu button** |
 | `gallery` | 4 | Tier section | **Tier section** |
 | `gallery` | 5 | Card | **Card** |
 | `gallery` | 6 | Preview | **Preview** |

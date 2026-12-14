@@ -148,8 +148,13 @@ describe('turning the Ring carries the Ball; a flick continues and damps', () =>
     tapSpout(session)
     runFor(session, 600)
     // Park the Inner Ring's only Gate behind the drop so the Ball cannot
-    // slip into the Inner Ring on its way down.
-    turnRingTo(session, 'inner', Math.PI)
+    // slip into the Inner Ring on its way down. The Inner Paddle now
+    // spans the Moat (ADR 0023), so it must also park OUT of the Ball's
+    // slide path down the moat's right side: the paddle rides the
+    // inner-ring-relative 2.2, so parking the Ring at π - 2.2 puts the
+    // tip at 9 o'clock, clear of the slide from the Cove to the moat's
+    // bottom.
+    turnRingTo(session, 'inner', Math.PI - 2.2)
     runFor(session, 400)
     turnRingTo(session, 'outer', dropAlignment)
     runFor(session, 2500)

@@ -3,8 +3,8 @@ import type { ThemeController } from './theme'
 
 /**
  * The settings sheet (spec: "a settings sheet from the gallery (theme,
- * sound, reset progress)"): a real dialog opened by the gallery header's
- * button. It owns no rules — the theme choice goes through the theme
+ * sound, reset progress)"): a real dialog opened from the gallery's
+ * menu. It owns no rules — the theme choice goes through the theme
  * controller (which persists and applies it) and the reset goes through
  * the app (whose store wipes exactly the right things). The sheet is
  * pure presentation: buttons, views and the confirmation sequencing.

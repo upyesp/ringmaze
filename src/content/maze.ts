@@ -450,7 +450,7 @@ export function createHandmadeMaze(): MazeModel {
         radius: 70,
         gates: [gate(0, 0.3)],
       },
-      paddles: [{ angle: 2.2, innerRadius: 74, outerRadius: 126 }],
+      paddles: [{ angle: 2.2, innerRadius: 74, outerRadius: 144 }],
       traps: [],
     },
     outer: {
@@ -465,7 +465,7 @@ export function createHandmadeMaze(): MazeModel {
         radius: 220,
         gates: [gate(-Math.PI / 2, 0.26), gate(Math.PI / 6, 0.24), gate(Math.PI * (5 / 6), 0.24)],
       },
-      paddles: [{ angle: (2 * Math.PI) / 3, innerRadius: 154, outerRadius: 240 }],
+      paddles: [{ angle: (2 * Math.PI) / 3, innerRadius: 152, outerRadius: 240 }],
       // A Trap in the Outer Ring's lower-left quadrant, clear of every
       // resting place and carry path the spike uses. The Trap scenario
       // itself runs against a dedicated Trap-only Maze (see the tests).

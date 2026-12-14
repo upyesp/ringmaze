@@ -435,7 +435,7 @@ export function replayRoute(
     // The Session's own Lost ruling (a Ball fallen out of the Maze, a
     // Black Hole escape past the rim's margin) fails the Attempt in the
     // stream: the route died with it.
-    if (isTrapped() || ball.state === 'lost' || ball.region === 'outer') {
+    if (isTrapped() || ball.state === 'lost' || ball.state === 'popped' || ball.region === 'outer') {
       return true
     }
     moatRestSamples = ball.region === 'moat' && speedOf(driver) < CALM_SPEED ? moatRestSamples + 1 : 0

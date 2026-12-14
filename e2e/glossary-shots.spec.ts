@@ -504,7 +504,7 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     }
     await markBox('Gallery header', '#gallery h1', 0, (b) => ({ x: b.x + b.width / 2, y: b.y - 4 }))
     await markBox('Lifetime total', '.gallery-total', 0, (b) => ({ x: b.x + b.width / 2 - 44, y: b.y - 6 }))
-    await markBox('Settings button', '#gallery [data-settings-action="open"]', 0, (b) => ({ x: b.x + b.width / 2, y: b.y - 8 }))
+    await markBox('Menu button', '#gallery [data-gallery-menu-open]', 0, (b) => ({ x: b.x + b.width / 2, y: b.y - 8 }))
     await markBox('Tier section', '.tier-name', 0, (b) => ({ x: b.x + 70, y: b.y + b.height / 2 }))
     await markBox('Card', '.maze-card', 0, (b) => ({ x: b.x + 22, y: b.y + 26 }))
     await markBox('Preview', '.maze-card svg.maze-preview', 0, (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }))
@@ -518,7 +518,8 @@ test('captures the UI glossary screenshots', async ({ page }) => {
   // ======================================================================
   // 2. The Settings sheet, then its reset confirmation
   // ======================================================================
-  await page.locator('#gallery [data-settings-action="open"]').click()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await page.locator('[data-gallery-menu] [data-menu-action="settings"]').click()
   await expect(page.locator('dialog.settings-sheet')).toBeVisible()
   {
     const marks: Mark[] = []

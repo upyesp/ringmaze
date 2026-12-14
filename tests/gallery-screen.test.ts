@@ -87,6 +87,13 @@ const setup = (
   return { root, app, gallery, clipboard, fileText, progress, executor: options.executor }
 }
 
+/** The import dialog opens from the gallery menu (two taps): open the
+ * menu, then click its Import item. */
+const openImportFromMenu = (root: HTMLElement): void => {
+  ;(root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement).click()
+  ;(root.querySelector('[data-menu-action="import"]') as HTMLButtonElement).click()
+}
+
 describe('the gallery screen\u2019s share and import (ticket #48)', () => {
   it('Share copies the Custom Maze\u2019s raw file text to the clipboard, and says so', async () => {
     const { root, clipboard, fileText } = setup()
@@ -114,22 +121,22 @@ describe('the gallery screen\u2019s share and import (ticket #48)', () => {
     expect(status).toContain('Spiral')
   })
 
-  it('the Custom section\u2019s Import entry opens the import dialog', () => {
+  it('the gallery menu\u2019s Import entry opens the import dialog', () => {
     const { root } = setup()
-    const entry = root.querySelector('[data-custom-import-open]') as HTMLButtonElement
+    const entry = root.querySelector('[data-menu-action="import"]') as HTMLButtonElement
     expect(entry).not.toBeNull()
     expect(entry.textContent).toBe('Import Custom Maze')
     const dialog = root.querySelector('[data-custom-import]') as HTMLDialogElement
     expect(dialog.open).toBe(false)
 
-    entry.click()
+    openImportFromMenu(root)
     expect((root.querySelector('[data-custom-import]') as HTMLDialogElement).open).toBe(true)
     expect(root.querySelector('[data-custom-import-paste]')).not.toBeNull()
   })
 
   it('the mounted dialog drives the app\u2019s own import flow', () => {
     const { root } = setup()
-    ;(root.querySelector('[data-custom-import-open]') as HTMLButtonElement).click()
+    openImportFromMenu(root)
     const paste = root.querySelector('[data-custom-import-paste]') as HTMLTextAreaElement
     paste.value = 'this is not a maze file at all'
     ;(root.querySelector('[data-custom-import-action="import"]') as HTMLButtonElement).click()
@@ -147,7 +154,7 @@ describe('the gallery screen\u2019s share and import (ticket #48)', () => {
     // changes the app announces end as a gallery re-render.
     app.onChange = () => gallery.refresh()
 
-    ;(root.querySelector('[data-custom-import-open]') as HTMLButtonElement).click()
+    openImportFromMenu(root)
     const paste = root.querySelector('[data-custom-import-paste]') as HTMLTextAreaElement
     const file = loadMazeFile(serializeMazeFile(mazeFileFor(mazes[0]!.curated)))
     paste.value = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })

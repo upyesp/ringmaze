@@ -21,9 +21,11 @@ export type BallRegion = 'spout' | 'outer' | 'moat' | 'inner' | 'home'
  * `free` is in play; `home` has solved the Attempt; `trapped` was
  * swallowed by a Trap; `lost` is out of the Maze for good (GLOSSARY:
  * Lost) — below the Maze's lowest part, where the Enclosure holds it in
- * view until the Attempt restarts (ADR 0021).
+ * view until the Attempt restarts (ADR 0021); `popped` burst under a
+ * squeeze between a Paddle and a Cove (GLOSSARY: Popped; ADR 0024) —
+ * it is gone, and the burst plays where it stood until the restart.
  */
-export type BallState = 'held' | 'free' | 'home' | 'trapped' | 'lost'
+export type BallState = 'held' | 'free' | 'home' | 'trapped' | 'lost' | 'popped'
 
 export interface BallSnapshot {
   readonly x: number

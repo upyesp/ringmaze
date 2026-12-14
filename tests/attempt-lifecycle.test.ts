@@ -40,9 +40,10 @@ const solvedSession = (): GameSession => {
 /**
  * A lifecycle variant of the hand-made Maze: the Outer Ring's Trap is
  * widened so it reaches the Ball resting in the rim Pocket (centre radius
- * ≈ 159). It stays clear of the Moat (radius < 156) and of the Inner Ring
- * (radius < 126), so it can only ever swallow a Ball in the Outer Ring's
- * channel — the retry solve below is unaffected.
+ * ≈ 159). It stays clear of the Moat (radius < 156) and of the Inner
+ * Ring's reach (radius < 150, the Inner Paddle's tip), so it can only
+ * ever swallow a Ball in the Outer Ring's channel — the retry solve
+ * below is unaffected.
  */
 const trapMaze: MazeModel = {
   ...createHandmadeMaze(),

@@ -1,4 +1,5 @@
 # Maze 2 · Black Hole · transcribed from seed "quasar" (generator v4)
+# nudged: paddle outer 352 → 353
 
 maze 2
 tier black-hole
@@ -14,7 +15,7 @@ gate moat-outer at 169, span 27
 gate moat-outer at 312, span 27
 gate moat-outer at 122, span 28
 gate moat-outer at 67, span 29
-paddle outer    at 352
+paddle outer    at 353
 trap at 250, span 18
 trap at 209, span 26
 trap at 152, span 21

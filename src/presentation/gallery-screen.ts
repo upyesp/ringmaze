@@ -194,9 +194,11 @@ function buildCustomCard(app: RingMazeApp, card: CustomCard, showDeleteConfirmat
 }
 
 /**
- * The Custom section (ADR 0022): its heading, the New Custom Maze card,
- * and one card per stored Custom. The section always renders — like the
- * Tier sections — so authoring's entry point is always on the screen.
+ * The Custom section (ADR 0022): its heading and one card per stored
+ * Custom. The section renders only when a Custom exists (hide-empty) —
+ * the authoring entries (New Custom Maze, Import) live in the gallery's
+ * menu, so the empty state hides the whole section instead of showing
+ * an empty workbench.
  */
 function buildCustomSection(app: RingMazeApp, section: CustomSection, showDeleteConfirmation: (confirm: DeleteConfirmation) => void, share: (card: CustomCard) => void, openImport: () => void): HTMLElement {
   const sectionEl = document.createElement('section')
@@ -209,35 +211,6 @@ function buildCustomSection(app: RingMazeApp, section: CustomSection, showDelete
 
   const cards = document.createElement('ul')
   cards.className = 'maze-list'
-  const newCard = document.createElement('button')
-  newCard.type = 'button'
-  newCard.className = 'new-custom-card'
-  newCard.dataset.customAction = 'new'
-  newCard.setAttribute('aria-label', section.newCard.label)
-  newCard.textContent = section.newCard.label
-  // The authoring flow is the editor screen's (ticket T9): the card's
-  // click routes through the app like every other Custom action.
-  newCard.addEventListener('click', () => {
-    app.newCustomMaze()
-  })
-  const newItem = document.createElement('li')
-  newItem.appendChild(newCard)
-  cards.appendChild(newItem)
-  // The Import entry (spec story 38, ticket #48): the one paste path,
-  // identical on iOS and Android (ADR 0022 — no file handlers). Its
-  // click opens the dialog the gallery mounted; the flow behind it is
-  // the app's.
-  const importEntry = document.createElement('button')
-  importEntry.type = 'button'
-  importEntry.className = 'import-custom-card'
-  importEntry.dataset.customImportOpen = ''
-  importEntry.setAttribute('aria-haspopup', 'dialog')
-  importEntry.setAttribute('aria-label', section.importEntry.label)
-  importEntry.textContent = section.importEntry.label
-  importEntry.addEventListener('click', openImport)
-  const importItem = document.createElement('li')
-  importItem.appendChild(importEntry)
-  cards.appendChild(importItem)
   for (const card of section.cards) {
     const item = document.createElement('li')
     item.appendChild(buildCustomCard(app, card, showDeleteConfirmation, share, openImport))
@@ -251,6 +224,25 @@ function buildCustomSection(app: RingMazeApp, section: CustomSection, showDelete
 export interface GalleryScreen {
   /** Re-render from the app's current state (cards, unlock, total). */
   refresh(): void
+}
+
+/** jsdom does not implement <dialog>'s methods; every real browser does
+ * (the import dialog's idiom). */
+const showDialog = (dialog: HTMLDialogElement): void => {
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal()
+  } else {
+    dialog.open = true
+  }
+}
+
+/** See {@link showDialog}. */
+const closeDialog = (dialog: HTMLDialogElement): void => {
+  if (typeof dialog.close === 'function') {
+    dialog.close()
+  } else {
+    dialog.open = false
+  }
 }
 
 /**
@@ -270,18 +262,58 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   total.dataset.lifetimeTotal = ''
   header.appendChild(total)
 
-  const settingsButton = document.createElement('button')
-  settingsButton.type = 'button'
-  settingsButton.className = 'settings-button'
-  settingsButton.dataset.settingsAction = 'open'
-  settingsButton.setAttribute('aria-haspopup', 'dialog')
-  settingsButton.setAttribute('aria-label', 'Settings')
-  settingsButton.textContent = '⚙ Settings'
-  settingsButton.addEventListener('click', () => {
+  // The menu button (the header's only control): Settings, New Custom
+  // Maze and Import live behind it, so the header stays one tap deep
+  // and the Custom section can hide when it has nothing to show.
+  const menuButton = document.createElement('button')
+  menuButton.type = 'button'
+  menuButton.className = 'menu-button'
+  menuButton.dataset.galleryMenuOpen = ''
+  menuButton.setAttribute('aria-haspopup', 'dialog')
+  menuButton.setAttribute('aria-label', 'Menu')
+  menuButton.textContent = '☰ Menu'
+  header.appendChild(menuButton)
+  root.appendChild(header)
+
+  // The Custom section's authoring labels are session data (the same
+  // strings the section used to render); the menu reuses them so the
+  // wording lives in one place.
+  const customSection = app.sections().find((section) => section.kind === 'custom')
+  const newCustomLabel = customSection?.kind === 'custom' ? customSection.newCard.label : 'New Custom Maze'
+  const importLabel = customSection?.kind === 'custom' ? customSection.importEntry.label : 'Import Custom Maze'
+
+  const menu = document.createElement('dialog')
+  menu.className = 'gallery-menu'
+  menu.dataset.galleryMenu = ''
+  menu.setAttribute('aria-label', 'Menu')
+  const menuItems = document.createElement('div')
+  menuItems.className = 'gallery-menu-items'
+  menu.appendChild(menuItems)
+  const menuItem = (label: string, action: string): HTMLButtonElement => {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'gallery-menu-item'
+    item.dataset.menuAction = action
+    item.textContent = label
+    menuItems.appendChild(item)
+    return item
+  }
+  menuItem('Settings', 'settings').addEventListener('click', () => {
+    closeDialog(menu)
     deps.settings.open()
   })
-  header.appendChild(settingsButton)
-  root.appendChild(header)
+  menuItem(newCustomLabel, 'new').addEventListener('click', () => {
+    closeDialog(menu)
+    app.newCustomMaze()
+  })
+  menuItem(importLabel, 'import').addEventListener('click', () => {
+    closeDialog(menu)
+    importDialog.open()
+  })
+  menuButton.addEventListener('click', () => {
+    showDialog(menu)
+  })
+  root.appendChild(menu)
 
   const list = document.createElement('div')
   list.className = 'tier-sections'
@@ -372,9 +404,16 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     // the Tier's accent (--tier-accent, mapped from data-tier in CSS);
     // a Custom card carries its inherited Tier's the same way.
     list.replaceChildren(
-      ...app.sections().map((section) => {
+      ...app.sections().flatMap((section) => {
         if (section.kind === 'custom') {
-          return buildCustomSection(app, section, showDeleteConfirmation, share, () => importDialog.open())
+          // Hide-empty: with no Custom Mazes stored the section would
+          // be a heading and nothing else — the menu carries the
+          // authoring entries, so the section stays off the screen
+          // until it has a card to show.
+          if (section.cards.length === 0) {
+            return []
+          }
+          return [buildCustomSection(app, section, showDeleteConfirmation, share, () => importDialog.open())]
         }
         const sectionEl = document.createElement('section')
         sectionEl.className = 'tier-section'
@@ -393,7 +432,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
           }),
         )
         sectionEl.appendChild(cards)
-        return sectionEl
+        return [sectionEl]
       }),
     )
   }

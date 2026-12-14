@@ -18,6 +18,8 @@ import type { AudioBackend, AudioContextState, SoundCue } from './sound-engine'
  * - release — a soft descending plop (sine 520→190 Hz, 0.12 s)
  * - gate — a bright two-partial blip (triangle 880 Hz + sine 1760 Hz, 0.09 s)
  * - trap — a dark thunk (sine 180→55 Hz, 0.28 s, over a lowpassed noise burst)
+ * - pop — the Ball bursting (GLOSSARY: Popped): a quick bright blip dropping
+ *   to nothing (sine 660→90 Hz, 0.1 s) over a snappy noise click (0.05 s)
  * - fail — a descending two-note sting (E4 then B3 triangles, 0.32 s)
  * - solve — a rising major arpeggio (C5-E5-G5 triangles, 0.6 s)
  */
@@ -119,6 +121,12 @@ const RECIPES: Record<SoundCue, (ctx: AudioContext, destination: AudioNode, nois
   jump: (ctx, out, noise) => {
     note(ctx, out, { type: 'sine', from: 240, to: 720, duration: 0.16, gain: 0.12 })
     noiseBurst(ctx, out, noise, { duration: 0.12, gain: 0.1, filterHz: 1400 })
+  },
+  // The pop (GLOSSARY: Popped; ADR 0024): the Ball bursts — a quick,
+  // bright blip dropping to nothing over a snappy noise click.
+  pop: (ctx, out, noise) => {
+    note(ctx, out, { type: 'sine', from: 660, to: 90, duration: 0.1, gain: 0.26 })
+    noiseBurst(ctx, out, noise, { duration: 0.05, gain: 0.22, filterHz: 1200 })
   },
 }
 

@@ -83,7 +83,7 @@ const pageWithUnverifiedCustom = async (page: Page): Promise<Page> => {
   return page
 }
 
-test('the Custom section sits below every Tier section, with the New Custom Maze card', async ({ page }) => {
+test('the Custom section sits below every Tier section; the menu carries the authoring entries', async ({ page }) => {
   await pageWithCustom(page)
 
   // Six Tier sections, then the Custom section last (spec story 33 —
@@ -95,13 +95,14 @@ test('the Custom section sits below every Tier section, with the New Custom Maze
   }
   const custom = page.locator('#gallery .custom-section')
   await expect(custom.locator('.tier-name')).toHaveText('Custom Mazes')
-  await expect(custom.locator('.tier-name')).toHaveText('Custom Mazes')
 
-  // The New Custom Maze card: the one obvious entry point (story 1).
-  const newCard = page.locator('#gallery .new-custom-card')
-  await expect(newCard).toBeVisible()
-  await expect(newCard).toBeEnabled()
-  await expect(newCard).toHaveText('New Custom Maze')
+  // The menu carries the authoring entries (story 1's entry point, plus
+  // Import): one obvious place, independent of whether a Custom exists.
+  const menu = page.locator('[data-gallery-menu]')
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await expect(menu.locator('[data-menu-action="new"]')).toHaveText('New Custom Maze')
+  await expect(menu.locator('[data-menu-action="import"]')).toHaveText('Import Custom Maze')
+  await page.keyboard.press('Escape')
 })
 
 test('a Custom Card is unlocked and offers Play, Edit, Share and Delete as real buttons', async ({ page }) => {
@@ -183,7 +184,9 @@ test('deleting a Custom Maze asks first, and deletes only after the confirmation
   await dialog.locator('[data-custom-delete-action="confirm"]').click()
   await expect(dialog).not.toBeVisible()
   await expect(card).toHaveCount(0)
-  await expect(page.locator('#gallery .new-custom-card')).toBeVisible()
+  // Hide-empty: with the last Custom gone the section goes with it; the
+  // menu stays as the authoring entry point.
+  await expect(page.locator('#gallery .custom-section')).toHaveCount(0)
 
   // The deletion persisted: the payload keeps no trace of the id.
   stored = await page.evaluate((key) => window.localStorage.getItem(key) ?? '', PROGRESS_STORAGE_KEY)
@@ -194,12 +197,18 @@ test('deleting a Custom Maze asks first, and deletes only after the confirmation
   const second = await page.context().newPage()
   await second.goto('/')
   await expect(second.locator('#gallery .custom-card')).toHaveCount(0)
-  await expect(second.locator('#gallery .custom-section .tier-name')).toHaveText('Custom Mazes')
+  await expect(second.locator('#gallery .custom-section')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 
 /** The import dialog, addressed the way the unit suite addresses it. */
 const importDialog = (page: Page): Locator => page.locator('#gallery [data-custom-import]')
+
+/** The import dialog opens from the gallery menu (two taps). */
+const openImport = async (page: Page): Promise<void> => {
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await page.locator('[data-gallery-menu] [data-menu-action="import"]').click()
+}
 
 test('Share copies the Maze file text to the clipboard, and says so (story 37)', async ({ browser }) => {
   const context = await browser.newContext()
@@ -221,7 +230,7 @@ test('Share copies the Maze file text to the clipboard, and says so (story 37)',
 
 test('the Import dialog takes a pasted Maze from parse to verified to its card (stories 38, 39)', async ({ page }) => {
   const driven = await pageWithCustom(page)
-  await driven.locator('#gallery [data-custom-import-open]').click()
+  await openImport(driven)
   const dialog = importDialog(driven)
   await expect(dialog).toBeVisible()
 
@@ -247,7 +256,7 @@ test('the Import dialog takes a pasted Maze from parse to verified to its card (
 
 test('a garbage paste fails as a readable parse error, storing nothing (story 42)', async ({ page }) => {
   const driven = await pageWithCustom(page)
-  await driven.locator('#gallery [data-custom-import-open]').click()
+  await openImport(driven)
   const dialog = importDialog(driven)
   await dialog.locator('[data-custom-import-paste]').fill('this is not a maze file at all\njust hostile paste')
   await dialog.locator('[data-custom-import-action="import"]').click()
@@ -259,7 +268,7 @@ test('a garbage paste fails as a readable parse error, storing nothing (story 42
 
 test('a duplicate identity asks Replace or Keep both; Escape declines and stores nothing (story 43)', async ({ page }) => {
   const driven = await pageWithCustom(page)
-  await driven.locator('#gallery [data-custom-import-open]').click()
+  await openImport(driven)
   const dialog = importDialog(driven)
   const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
   await dialog.locator('[data-custom-import-paste]').fill(
@@ -323,7 +332,7 @@ test('cancel mid-verify keeps the card Unverified; Verify from the card verifies
   const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'p3nding1', name: 'Pending' } })
 
   // --- Import, cancelled mid-verify ----------------------------------
-  await page.locator('#gallery [data-custom-import-open]').click()
+  await openImport(page)
   await dialog.locator('[data-custom-import-paste]').fill(paste)
   await dialog.locator('[data-custom-import-action="import"]').click()
   // Escape is the dialog's native cancel (the duplicate test's idiom):

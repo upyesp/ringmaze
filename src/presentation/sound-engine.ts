@@ -23,12 +23,9 @@ export interface AudioBackend {
 }
 
 /** The one-shot moments: the Ball's release, passing a Gate, a Trap, a
- * fail and a solve. The Ball's motion between them is silent — there is
- * no rolling loop. */
-/** The one-shot moments: the Ball's release, passing a Gate, a Trap, a
- * Jump, a fail and a solve. The Ball's motion between them is silent —
- * there is no rolling loop. */
-export type SoundCue = 'release' | 'gate' | 'trap' | 'jump' | 'fail' | 'solve'
+ * Jump, a pop, a fail and a solve. The Ball's motion between them is
+ * silent — there is no rolling loop. */
+export type SoundCue = 'release' | 'gate' | 'trap' | 'jump' | 'pop' | 'fail' | 'solve'
 
 /** The underlying context's state ('interrupted' is Safari's, for a context paused by the OS). */
 export type AudioContextState = 'running' | 'suspended' | 'closed' | 'interrupted' | 'unavailable'
@@ -130,6 +127,11 @@ export class SoundEngine {
           break
         case 'trapEntered':
           this.#backend.play('trap')
+          break
+        case 'ballPopped':
+          // The pop's own cue (GLOSSARY: Popped; ADR 0024): the burst is
+          // the moment, the fail sting follows with `attemptFailed`.
+          this.#backend.play('pop')
           break
         case 'ballJumped':
           this.#backend.play('jump')

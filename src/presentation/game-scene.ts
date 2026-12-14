@@ -109,6 +109,10 @@ const CELEBRATION_BURST_INNER_RADIUS = 26
 const CELEBRATION_BURST_OUTER_RADIUS = 150
 const CELEBRATION_BURST_MS = 900
 const CELEBRATION_BURST_STARS = 8
+/** The pop burst's span and shape (GLOSSARY: Popped; ADR 0024). */
+const POP_BURST_MS = 450
+const POP_BURST_DROPS = 8
+const POP_BURST_REACH = 26
 /** Where the celebration banner sits, in the Maze's own coordinates: over
  * the Maze's lower half, above the results card (which keeps its own
  * Stars and Pars). It moves with the Maze. */
@@ -214,6 +218,8 @@ export class GameScene extends Phaser.Scene {
    * scene-fx, headless-tested; the scene only feeds and draws them.
    * Reduced motion (ADR 0011) clears both instead of feeding them. */
   readonly #trail = new BallTrail()
+  /** When the current pop burst began (scene time), or null. */
+  #popAtMs: number | null = null
   readonly #gateGlow = new GateGlow()
 
   constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine) {
@@ -666,6 +672,7 @@ export class GameScene extends Phaser.Scene {
     this.#drawSpout(snapshot, timeMs)
     this.#drawTrail(snapshot)
     this.#drawBall(snapshot)
+    this.#drawPopBurst(snapshot, timeMs)
 
     // The stage's chrome around it, then what overlays the Maze.
     this.#drawHud(snapshot, timeMs)
@@ -874,10 +881,12 @@ export class GameScene extends Phaser.Scene {
       // keeps the banner steady — the red text itself is the feedback,
       // its oscillation is the non-essential part (ADR 0011). The banner
       // names what happened where the snapshot can tell: a Lost Ball
-      // (ADR 0014) slipped out of the Maze; the Trap (and, today, an
-      // expired Timer, which leaves the Ball free) swallowed it.
+      // (ADR 0014) slipped out of the Maze; a popped Ball (ADR 0024)
+      // burst under a squeeze; the Trap (and, today, an expired Timer,
+      // which leaves the Ball free) swallowed it.
       const pulse = this.#controller.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin((timeMs / 160) * TAU)
-      this.#failText?.setText(snapshot.ball.state === 'lost' ? 'Lost!' : 'Swallowed!').setAlpha(pulse)
+      const word = snapshot.ball.state === 'lost' ? 'Lost!' : snapshot.ball.state === 'popped' ? 'Popped!' : 'Swallowed!'
+      this.#failText?.setText(word).setAlpha(pulse)
     }
     this.#drawHintDialog()
   }
@@ -1264,6 +1273,11 @@ export class GameScene extends Phaser.Scene {
       return
     }
     const ball = snapshot.ball
+    if (ball.state === 'popped') {
+      // A popped Ball is gone (GLOSSARY: Popped; ADR 0024) — the burst
+      // marks the spot; nothing of the Ball remains.
+      return
+    }
     const palette = this.#palette
     const gone = ball.state === 'trapped' || ball.state === 'lost'
     const color = ball.state === 'home' ? hexToInt(palette.home) : gone ? hexToInt(palette.trap) : hexToInt(palette.ball)
@@ -1273,6 +1287,42 @@ export class GameScene extends Phaser.Scene {
     g.fillCircle(ball.x, ball.y, ball.radius)
     g.lineStyle(1.5, hexToInt(palette.ballStroke), 0.9)
     g.strokeCircle(ball.x, ball.y, ball.radius)
+  }
+
+  /**
+   * The pop's burst (GLOSSARY: Popped; ADR 0024): an expanding ring and
+   * a ring of droplets at the Ball's last position — where it stood —
+   * during the fail window, in the Ball's own colours. Decorative and
+   * redundant (the pop sound and the "Popped!" banner carry the
+   * meaning), so reduced motion draws the settled final frame instead
+   * of the expansion (ADR 0011).
+   */
+  #drawPopBurst(snapshot: SessionSnapshot, timeMs: number): void {
+    const g = this.#mazeGraphics
+    if (g === undefined) {
+      return
+    }
+    if (snapshot.ball.state !== 'popped') {
+      this.#popAtMs = null
+      return
+    }
+    if (this.#popAtMs === null) {
+      this.#popAtMs = timeMs
+    }
+    const elapsed = this.#controller.reducedMotion ? POP_BURST_MS : Math.min(POP_BURST_MS, timeMs - this.#popAtMs)
+    const progress = elapsed / POP_BURST_MS
+    const alpha = 1 - progress
+    const radius = 4 + progress * POP_BURST_REACH
+    const { x, y } = snapshot.ball
+    const color = hexToInt(this.#palette.ball)
+    for (let i = 0; i < POP_BURST_DROPS; i++) {
+      const angle = (i / POP_BURST_DROPS) * TAU + Math.PI / POP_BURST_DROPS
+      const reach = radius + 5
+      g.fillStyle(color, alpha)
+      g.fillCircle(x + reach * Math.cos(angle), y + reach * Math.sin(angle), 2.2)
+    }
+    g.lineStyle(2, hexToInt(this.#palette.fail), alpha)
+    g.strokeCircle(x, y, radius * 0.8)
   }
 
   /**

@@ -71,12 +71,14 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
     await expect(playedCards.nth(1)).toBeDisabled()
   }
   await expect(playedCards).toHaveCount(PLAYED_MAZES.length)
-  await expect(page.locator('#gallery .new-custom-card')).toBeVisible()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  const newItem = page.locator('[data-gallery-menu] [data-menu-action="new"]')
+  await expect(newItem).toBeVisible()
   await expect(page.locator('#gallery .custom-card')).toHaveCount(0)
   await guardPlayedSet()
 
   // --- Author: New Custom Maze → Template picker → Warm-Up 1 -----------
-  await page.locator('#gallery .new-custom-card').click()
+  await newItem.click()
   await expect(page.locator('#editor .editor-templates')).toBeVisible()
   await page.locator('#editor .editor-template[data-template-id="warm-up:1"]').click()
   await expect(page.locator('#editor [data-editor-board]')).toBeVisible()
@@ -203,7 +205,8 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
   await expect(page.locator('#gallery [data-share-status]')).toContainText('Loop Test')
 
   // --- Import the paste back: duplicate → Replace (stories 38, 43) -----
-  await page.locator('#gallery [data-custom-import-open]').click()
+  await page.locator('#gallery [data-gallery-menu-open]').click()
+  await page.locator('[data-gallery-menu] [data-menu-action="import"]').click()
   const importDialog = page.locator('#gallery [data-custom-import]')
   await expect(importDialog).toBeVisible()
   await expect(importDialog.locator('[data-custom-import-paste]')).toBeFocused()

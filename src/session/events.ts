@@ -16,6 +16,12 @@ export type SessionEvent =
    * of the Maze for good and the Attempt fails — like `trapEntered`, it
    * names the cause right before `attemptFailed` (ADR 0021). */
   | { readonly type: 'ballLost' }
+  /** The Ball popped (GLOSSARY: Popped; ADR 0024): squeezed between a
+   * Paddle and a Cove past the deliberate threshold, it burst where it
+   * stood. Like `trapEntered` and `ballLost`, it names the cause right
+   * before `attemptFailed` — the pop sound plays from it, and the burst
+   * animation draws at the Ball's last position. */
+  | { readonly type: 'ballPopped' }
   /** The Ball took a Ramp — it climbed the cliff and is airborne over a
    * Chasm (GLOSSARY: Jump; ADR 0017). Fires the Jump's sound cue; it
    * names no rule of its own. */

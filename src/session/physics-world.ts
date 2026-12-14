@@ -32,6 +32,52 @@ const WALL_THICKNESS = 4
 const PIECE_LENGTH = 4
 const LIP_THICKNESS = 5
 const PADDLE_THICKNESS = 6
+/**
+ * The squeeze's pop threshold (GLOSSARY: Squeeze; ADR 0024): the ring
+ * radians of grinding a Paddle does past the pin before the squeezed
+ * Ball pops. Sized to Pete's deliberate-squeeze ruling — about 17°, so
+ * an accidental brush (which pins for an instant) never pops, while
+ * keeping the Paddle turned against the Ball does. Backing off stops
+ * the accumulation and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP);
+ * it is not forgiven instantly, but it never carries into a fresh
+ * deliberate squeeze moments later.
+ */
+const POP_SQUEEZE_RAD = 0.3
+/** Substeps a squeeze survives without feeling its Paddle's contact.
+ * A pinned Ball is not glued to the Paddle face: as it grinds it climbs
+ * the lip and coasts ahead of the face, breaking contact for dozens of
+ * substeps before the face catches up and re-presses (the wedge cycle).
+ * The grace must cover that whole coast, or a slow deliberate grind
+ * never accumulates its depth. A real back-off — the face receding
+ * while the Ball settles away — outlasts it easily. */
+const SQUEEZE_GRACE_SUBSTEPS = 40
+/** Ring radians the squeeze's depth heals per contact-less substep
+ * after the grace expires: a forgotten half-squeeze fades in about a
+ * second instead of haunting the next touch of the same lip. */
+const SQUEEZE_HEAL_PER_SUBSTEP = 0.003
+/** How close the Ball must hug a Cove's lip face for the squeeze, in
+ * units along the arc: touching it or sliding along it. The natural
+ * hug is half the lip's thickness plus the Ball's radius (~9.5); the
+ * slack covers the climb along the face once the grind presses. */
+const SQUEEZE_HUG_SLACK = 3
+/** How far the Paddle face's centre-line may sit behind the Ball's
+ * centre (units along the arc) for the face to count as overriding it:
+ * the face's centre-line must be PAST the Ball's centre (the body
+ * covering it), never merely approaching. During any normal carry the
+ * Ball rides ahead of the centre-line by half the Paddle's thickness
+ * plus the Ball's radius (~10 units); a Ball the face merely sweeps
+ * past (the entry rest — every Maze begins with one) slides inward
+ * along the lip's face and escapes through the mouth's inner end
+ * before the centre-line reaches it. Only a Ball truly wedged — face
+ * behind, lip ahead, no way out — is still there when the centre-line
+ * crosses. */
+const SQUEEZE_FACE_OVERRIDE = 2
+/** How far past (or before) a squeezed lip the engaging face may travel
+ * while the squeeze keeps counting (radians). A pinch is violent: the
+ * solver kicks the Ball, it climbs the lip, it settles — but as long as
+ * the face is still grinding at that lip the player is still squeezing.
+ * Beyond the window the face has clearly moved on. */
+const SQUEEZE_HOLD_WINDOW_RAD = 0.35
 /** Largest rotation the Ring bodies take per substep (anti-tunnelling). */
 const MAX_RING_STEP_RAD = 0.03
 /** Substeps of wobble: the Ball sways in its cup and settles. */
@@ -76,6 +122,19 @@ interface PieceSpec {
   readonly length: number
 }
 
+/** One Cove (GLOSSARY: Cove): a fixed Pocket spanning the Outer Ring's
+ * channel out to the Rim, with its two lips and the seal body that
+ * closes the rim Gate's mouth while a squeeze holds (ADR 0024). */
+interface Cove {
+  /** Absolute angle of the Cove's centre, radians. */
+  readonly angle: number
+  readonly halfAngle: number
+  readonly lips: readonly [Matter.Body, Matter.Body]
+  /** The missing rim wall, raised across the mouth only while the
+   * squeeze holds. Never in the world otherwise. */
+  readonly seal: Matter.Body
+}
+
 export interface StepOutcome {
   readonly trapHit: boolean
   readonly homeReached: boolean
@@ -87,6 +146,11 @@ export interface StepOutcome {
    * this substep: it took the Ramp (GLOSSARY: Jump). A raw geometric
    * fact; the Session turns it into the Jump's moment. */
   readonly jumped: boolean
+  /** A squeeze popped the Ball: it was pinned between a turning Paddle
+   * and a Cove's lip, the Ring kept grinding past the deliberate
+   * threshold, and the Ball gave up (GLOSSARY: Popped; ADR 0024). A raw
+   * fact; the Session rules the Attempt failed. */
+  readonly popped: boolean
 }
 
 export interface BallReading {
@@ -108,6 +172,28 @@ export class PhysicsWorld {
   readonly #paddles: { body: Matter.Body; ring: RingId; innerRadius: number; outerRadius: number; angle: number }[] = []
   readonly #traps: readonly { ring: RingId; angle: number; halfAngle: number; innerRadius: number; outerRadius: number }[]
   readonly #jumps: readonly JumpModel[]
+  /** The Mazes' Coves, in model order (ADR 0024). */
+  readonly #coves: Cove[] = []
+  /** Every Paddle body, mapped to its Ring (the squeeze counts the
+   * squeezing Ring's own turn). */
+  readonly #ringOfPaddle = new Map<Matter.Body, RingId>()
+  /** The Cove whose seal is in the world, or null. */
+  #sealRaised: number | null = null
+  /** The live squeeze: the Cove being squeezed, by whose face and Ring,
+   * grinding in which direction. */
+  #activeSqueeze: {
+    readonly cove: number
+    readonly ring: RingId
+    readonly lipAngle: number
+    readonly paddleAngle: number
+    readonly grindSign: number
+  } | null = null
+  /** Ring radians ground past the pin so far (ADR 0024): it grows
+   * while the squeeze holds, freezes through the grace's coast, and
+   * heals away once the squeeze releases. */
+  #squeezeDepth = 0
+  /** Substeps of contact-less life the squeeze still tolerates. */
+  #squeezeGrace = 0
   readonly #radialGravity: boolean
   readonly #ringBodyAngles: Record<RingId, number> = { inner: 0, outer: 0 }
   #targets: Record<RingId, number> = { inner: 0, outer: 0 }
@@ -157,11 +243,34 @@ export class PhysicsWorld {
 
     const statics: Matter.Body[] = []
 
-    // Fixed Pockets: two radial lips each, at absolute angles.
+    // Fixed Pockets: two radial lips each, at absolute angles. A Pocket
+    // spanning out to the Rim is a Cove (GLOSSARY: Cove) — the squeeze
+    // rule (ADR 0024) owns its rim Gate's mouth. The hub Pocket is no
+    // Cove: the Ball must always be able to enter it, or no Maze could
+    // be solved.
     for (const pocket of maze.pockets) {
+      const lips: Matter.Body[] = []
       for (const side of [-1, 1]) {
         const angle = pocket.angle + side * pocket.halfAngle
-        statics.push(this.#radialWall(polarPoint(maze.centre, (pocket.innerRadius + pocket.outerRadius) / 2, angle), pocket.outerRadius - pocket.innerRadius, LIP_THICKNESS, angle))
+        const lip = this.#radialWall(polarPoint(maze.centre, (pocket.innerRadius + pocket.outerRadius) / 2, angle), pocket.outerRadius - pocket.innerRadius, LIP_THICKNESS, angle)
+        lips.push(lip)
+        statics.push(lip)
+      }
+      if (pocket.outerRadius === maze.outer.outerWall.radius) {
+        // The seal: the wall the rim Gate's mouth is missing. The Rim's
+        // own radius and thickness, wide enough to overlap both lips'
+        // backs. It joins the world only while a squeeze holds (ADR
+        // 0024), so the entry drop through an open Cove always works.
+        const rim = maze.outer.outerWall.radius
+        const sealSpan = 2 * rim * Math.sin(pocket.halfAngle) + LIP_THICKNESS + 6
+        const seal = Matter.Bodies.rectangle(
+          polarPoint(maze.centre, rim, pocket.angle).x,
+          polarPoint(maze.centre, rim, pocket.angle).y,
+          sealSpan,
+          WALL_THICKNESS,
+          { isStatic: true, angle: pocket.angle + Math.PI / 2, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC },
+        )
+        this.#coves.push({ angle: pocket.angle, halfAngle: pocket.halfAngle, lips: [lips[0]!, lips[1]!], seal })
       }
     }
 
@@ -209,15 +318,45 @@ export class PhysicsWorld {
         this.#addWallPieces(ring, wall.radius, wall.gates, jumpBands(this.#jumps, wall.radius))
       }
       for (const paddle of maze[ring].paddles) {
-        const midRadius = (paddle.innerRadius + paddle.outerRadius) / 2
-        this.#paddles.push({
-          body: this.#radialWall(polarPoint(maze.centre, midRadius, paddle.angle), paddle.outerRadius - paddle.innerRadius, PADDLE_THICKNESS, paddle.angle),
-          ring,
-          innerRadius: paddle.innerRadius,
-          outerRadius: paddle.outerRadius,
-          angle: paddle.angle,
-        })
-        this.#placePaddle(this.#paddles[this.#paddles.length - 1]!, 0)
+        // The face's body as radial segments: the span is cut at every
+        // wall band it crosses (± the band's half-thickness and one
+        // unit of clearance), so a Moat-spanning face passes behind its
+        // own Ring's wall through a slot instead of ploughing the
+        // band — a face that reaches into a wall band forms a wedge
+        // corner with the wall, and the Ball's ride wedges in it (ADR
+        // 0023). Bands no Ball can reach anyway, because the wall
+        // itself blocks it.
+        // The slot is cut only where the face crosses a wall band from
+        // the inside out — the Moat-spanning inner face's new crossing.
+        // The Outer Paddle's span starts at its own wall's outer face
+        // and has always crossed the Rim band as one piece; slotting it
+        // would change cove-area carries that shipped (ADR 0023).
+        const bands = ring === 'inner'
+          ? [maze[ring].innerWall.radius, maze[ring].outerWall.radius]
+          : []
+        const segments: Array<[number, number]> = []
+        let start = paddle.innerRadius
+        for (const wallRadius of bands.sort((a, b) => a - b)) {
+          // Two units of clearance on the channel side: the carrying
+          // segment keeps the recipe's original tip (126), because the
+          // Ball's ride is a wedge of face and wall — extending the
+          // face's end-cap into the band holds the ride ~1 rad longer
+          // and breaks the carry's timing (ADR 0023).
+          const bandStart = wallRadius - WALL_THICKNESS / 2 - 2
+          const bandEnd = wallRadius + WALL_THICKNESS / 2 + 1
+          if (start < bandStart && paddle.outerRadius > bandEnd) {
+            segments.push([start, bandStart])
+            start = bandEnd
+          }
+        }
+        segments.push([start, paddle.outerRadius])
+        for (const [segmentStart, segmentEnd] of segments) {
+          const midRadius = (segmentStart + segmentEnd) / 2
+          const body = this.#radialWall(polarPoint(maze.centre, midRadius, paddle.angle), segmentEnd - segmentStart, PADDLE_THICKNESS, paddle.angle)
+          this.#paddles.push({ body, ring, innerRadius: segmentStart, outerRadius: segmentEnd, angle: paddle.angle })
+          this.#ringOfPaddle.set(body, ring)
+          this.#placePaddle(this.#paddles[this.#paddles.length - 1]!, 0)
+        }
       }
     }
 
@@ -400,12 +539,14 @@ export class PhysicsWorld {
   /** One fixed physics substep: chase Ring targets, update, sense. */
   step(dtMs: number): StepOutcome {
     this.#stepMs = dtMs
+    const applied: Record<RingId, number> = { inner: 0, outer: 0 }
     for (const ring of ['inner', 'outer'] as const) {
       // No wrapping: the logical Ring angle accumulates continuously, so
       // the raw delta is the true remaining sweep (a long drag must not
       // collapse into the short way round).
       const delta = this.#targets[ring] - this.#ringBodyAngles[ring]
       const move = Math.max(-MAX_RING_STEP_RAD, Math.min(MAX_RING_STEP_RAD, delta))
+      applied[ring] = move
       this.#ringBodyAngles[ring] += move
     }
     for (const piece of this.#pieces) {
@@ -442,7 +583,13 @@ export class PhysicsWorld {
       this.#jumped = this.#jumpTaken(before)
       this.#rememberBall()
     }
-    return { trapHit: this.#trapHit(), homeReached: this.#homeReached(), fellOut: this.#fellOut(), jumped: this.#jumped }
+    return {
+      trapHit: this.#trapHit(),
+      homeReached: this.#homeReached(),
+      fellOut: this.#fellOut(),
+      jumped: this.#jumped,
+      popped: this.#senseSqueeze(applied),
+    }
   }
 
   /** The Ball's radius, for snapshots and rendering. */
@@ -495,8 +642,195 @@ export class PhysicsWorld {
     Matter.Composite.remove(this.#engine.world, this.#ball)
   }
 
+  /** Remove the Ball (it popped under a squeeze, ADR 0024). Its reading
+   * freezes, exactly as a swallowed Ball's does. */
+  popBall(): void {
+    this.swallowBall()
+  }
+
   #rememberBall(): void {
     this.#lastBall = this.#readBall()
+  }
+
+  /**
+   * The squeeze (GLOSSARY: Squeeze; ADR 0024). While the Ball is pinned
+   * between a Paddle and a Cove lip it stands still, and the Cove's rim
+   * Gate mouth stays sealed: the Ball cannot slip into the Cove. Each
+   * substep the squeezing Ring keeps grinding, the depth grows by that
+   * substep's turn; past the deliberate threshold the Ball pops and the
+   * seal drops.
+   *
+   * Engaging is strict (see #findEngagement) but holding is loose and
+   * kinematic: a pinned Ball rattles, climbs the lip and takes solver
+   * kicks, so after the pinch is found the squeeze keeps counting while
+   * the same face keeps grinding at the same lip in the same direction.
+   * The Ring reversing — the Paddle backing off — releases at once, the
+   * seal drops, and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP):
+   * backing off always rescues the Ball.
+   */
+  #senseSqueeze(applied: Record<RingId, number>): boolean {
+    const engagement = this.#findEngagement(applied)
+    if (engagement !== null) {
+      this.#squeezeGrace = SQUEEZE_GRACE_SUBSTEPS
+      const previous = this.#activeSqueeze
+      if (previous === null || previous.cove !== engagement.cove) {
+        // A new pin on a different Cove: the grind counts from zero.
+        this.#squeezeDepth = 0
+        this.#activeSqueeze = engagement
+      } else {
+        // The same pinch again after a flicker: keep the original
+        // grind direction — re-firing mid-override (the Ball dropped
+        // back under the face's centre-line) must not flip the sign
+        // and read the ongoing grind as a back-off.
+        this.#activeSqueeze = { ...engagement, grindSign: previous.grindSign }
+      }
+      this.#raiseSeal(engagement.cove)
+      this.#squeezeDepth += Math.abs(applied[engagement.ring])
+      if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
+        this.#releaseSqueeze()
+        return true
+      }
+      return false
+    }
+    if (this.#activeSqueeze !== null) {
+      const squeeze = this.#activeSqueeze
+      const turn = applied[squeeze.ring]
+      if (turn * squeeze.grindSign < 0) {
+        // The Ring reversed: the Paddle is backing off — rescue.
+        this.#releaseSqueeze()
+      } else if (
+        Math.abs(
+          wrapToPi(squeeze.paddleAngle + this.#ringBodyAngles[squeeze.ring] - squeeze.lipAngle),
+        ) <= SQUEEZE_HOLD_WINDOW_RAD
+      ) {
+        // The same face is still grinding at the same lip. The pinned
+        // Ball may be rattling, climbing the lip or mid solver kick —
+        // the grind counts through all of it.
+        this.#squeezeGrace = SQUEEZE_GRACE_SUBSTEPS
+        this.#squeezeDepth += Math.abs(turn)
+        if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
+          this.#releaseSqueeze()
+          return true
+        }
+      } else if (this.#squeezeGrace > 0) {
+        // The face has left the lip: a short tail before releasing.
+        this.#squeezeGrace--
+      } else {
+        this.#releaseSqueeze()
+      }
+      return false
+    }
+    if (this.#squeezeDepth > 0) {
+      // Released and past the grace: the half-squeeze heals.
+      this.#squeezeDepth = Math.max(0, this.#squeezeDepth - SQUEEZE_HEAL_PER_SUBSTEP)
+    }
+    return false
+  }
+
+  /** The Cove lip the Ball is squeezed against, and the Ring whose
+   * Paddle is grinding it, or null when the Ball is not squeezed. Pure
+   * geometry, re-evaluated every substep — no contact events, no speed
+   * guards: a real pinch kicks the Ball hard in its very first
+   * substep, so velocity can never be the discriminator. The geometry
+   * is:
+   *
+   *  - the Ball sits just beyond one of a Cove's lip angles (outside
+   *    the Cove, hugging that lip's face — within a lip thickness plus
+   *    a radius of the face line);
+   *  - a Paddle of some Ring spans the Ball's radius, and its face's
+   *    centre-line has passed the Ball's centre (SQUEEZE_FACE_OVERRIDE)
+   *    without yet clearing past it. During normal carry the Ball rides
+   *    ~10 units ahead of the centre-line, and a Ball the face merely
+   *    sweeps past escapes inward along the lip's face before the
+   *    centre-line reaches it — only a Ball blocked by the lip is still
+   *    there when it does.
+   *
+   * A Ball resting in the Cove (between the lips) never engages, and a
+   * Ball in transit past a lip rides ahead of any face by the carry
+   * offset, so neither raises a seal under its feet. */
+  #findEngagement(applied: Record<RingId, number>): {
+    readonly cove: number
+    readonly ring: RingId
+    readonly lipAngle: number
+    readonly paddleAngle: number
+    readonly grindSign: number
+  } | null {
+    if (this.#ballRemoved) {
+      return null
+    }
+    const polar = this.#polarOfBall()
+    const radius = this.#radiusOfBall()
+    if (radius <= this.#maze.outer.innerWall.radius || radius >= this.#maze.outer.outerWall.radius + 4) {
+      return null
+    }
+    for (const [index, cove] of this.#coves.entries()) {
+      const rel = wrapToPi(polar - cove.angle)
+      for (const side of [-1, 1] as const) {
+        if (rel * side <= 0 || Math.abs(rel) <= cove.halfAngle) {
+          continue
+        }
+        const lipAngle = cove.angle + side * cove.halfAngle
+        const hug = Math.abs(wrapToPi(polar - lipAngle)) * radius
+        if (hug > LIP_THICKNESS / 2 + this.ballRadius + SQUEEZE_HUG_SLACK) {
+          continue
+        }
+        for (const paddle of this.#paddles) {
+          if (radius < paddle.innerRadius - this.ballRadius || radius > paddle.outerRadius + this.ballRadius) {
+            continue
+          }
+          const ring = paddle.ring
+          const face = wrapToPi(paddle.angle + this.#ringBodyAngles[ring] - polar) * radius
+          if (face >= SQUEEZE_FACE_OVERRIDE && face <= this.ballRadius + PADDLE_THICKNESS / 2) {
+            const grindSign = Math.sign(applied[ring]) || (face < 0 ? 1 : -1)
+            // The lip must lie AHEAD of the Ball along the face's push:
+            // only that geometry pins (the face and the lip's face
+            // close on the Ball). A face sweeping past a resting Ball
+            // the other way pushes it along the lip's face — the
+            // entry rest, where every Maze begins — and no squeeze
+            // exists (ADR 0024).
+            if (wrapToPi(lipAngle - polar) * grindSign <= 0) {
+              continue
+            }
+            return { cove: index, ring, lipAngle, paddleAngle: paddle.angle, grindSign }
+          }
+        }
+        return null
+      }
+    }
+    return null
+  }
+
+  /** Raise one Cove's seal (dropping any other's first). */
+  #raiseSeal(cove: number): void {
+    if (this.#sealRaised === cove) {
+      return
+    }
+    this.#dropSeal()
+    const target = this.#coves[cove]
+    if (target !== undefined) {
+      Matter.Composite.add(this.#engine.world, target.seal)
+      this.#sealRaised = cove
+    }
+  }
+
+  #dropSeal(): void {
+    if (this.#sealRaised === null) {
+      return
+    }
+    const raised = this.#coves[this.#sealRaised]
+    if (raised !== undefined) {
+      Matter.Composite.remove(this.#engine.world, raised.seal)
+    }
+    this.#sealRaised = null
+  }
+
+  #releaseSqueeze(): void {
+    this.#activeSqueeze = null
+    this.#squeezeGrace = 0
+    // The depth is deliberately kept: it heals away through
+    // SQUEEZE_HEAL_PER_SUBSTEP, so a resumed grind continues where it
+    // left off but a later, separate touch starts (nearly) fresh.
+    this.#dropSeal()
   }
 
   #polarOfBall(): number {

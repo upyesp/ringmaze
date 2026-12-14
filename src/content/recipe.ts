@@ -16,8 +16,25 @@ export const RECIPE = {
   homeRadius: 20,
   rimPocket: { halfAngle: 0.09, innerRadius: 150, outerRadius: 220 },
   hubPocket: { halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
-  outerPaddle: { innerRadius: 154, outerRadius: 240 },
-  innerPaddle: { innerRadius: 74, outerRadius: 126 },
+  // The Outer Paddle likewise spans the channel's full radial width:
+  // its inner end (at radius 152) buries into the Inner Ring's outer
+  // wall face, so a Ball pressed against a Cove's lip by the turning
+  // Paddle has nowhere to slip — not under the end, not past the tip
+  // (ADR 0024's squeeze needs a Paddle that can actually pin).
+  outerPaddle: { innerRadius: 152, outerRadius: 240 },
+  // The Inner Paddle reaches across the Moat's full width. The tip end
+  // (at radius 144, its body spanning 141–147) stops one unit short of
+  // the Outer Ring's inner wall body (148–152) — a Moat Ball rests no
+  // deeper than the wall's moat face (148), so its centre never passes
+  // 141 and the sweep reaches every Moat rest. The physics body skips
+  // the one wall band the face crosses — the Inner Ring's own outer
+  // wall (128–132) is cut out of the body as a slot — because a face
+  // that reaches into a wall band wedges the Ball in the corner the
+  // face and wall form, and the carry's seat breaks (ADR 0023). A Ball
+  // resting in a Cove (against the same wall's channel face, 152) stays
+  // beyond the tip's reach: the sweep rescues the Moat, never the
+  // Channel.
+  innerPaddle: { innerRadius: 74, outerRadius: 144 },
   trap: { innerRadius: 160, outerRadius: 210 },
 } as const
 

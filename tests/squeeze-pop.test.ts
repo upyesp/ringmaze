@@ -142,6 +142,33 @@ const grindClockwise = (session: GameSession, maxSweep: number): number => {
   return swept
 }
 
+/** Back the Outer Ring off from a clockwise grind at a slow, sub-threshold
+ * pace — 0.005 rad per tick, well below the rescue threshold — ticking the
+ * simulation between pointer moves so the Ring really creeps backwards. */
+const backOffSlowly = (
+  session: GameSession,
+  fromSweep: number,
+  total: number,
+): { back: number; popped: boolean } => {
+  session.pointerDown({ ...pointAt(185, -2.5 + fromSweep), timestampMs: 0 })
+  let back = 0
+  let popped = false
+  for (let i = 1; back < total; i++) {
+    back += 0.005
+    session.pointerMove({
+      ...pointAt(185, -2.5 + fromSweep - back),
+      timestampMs: 100 * i,
+    })
+    runFor(session, 17)
+    popped ||= session.snapshot.ball.state === 'popped'
+  }
+  session.pointerUp({
+    ...pointAt(185, -2.5 + fromSweep - back),
+    timestampMs: 100,
+  })
+  return { back, popped }
+}
+
 describe('Squeeze and Pop (ADR 0024)', () => {
   it('the Inner Paddle reaches across the Moat (recipe pin)', () => {
     expect(RECIPE.innerPaddle.innerRadius).toBe(74)
@@ -412,4 +439,123 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(wrapToPi(swept.polar - dammed.polar)).toBeGreaterThan(0.5)
     expect(session.snapshot.ball.region).toBe('moat')
   })
+  it('a slow back-off holds the squeeze without adding depth and releases the Ball at the lip', () => {
+    const session = new GameSession(squeezeMaze)
+    restAtTheLip(session)
+    const resting = polarOf(session.snapshot)
+    // Mid-grind: the face has swept well past the Ball's centre, but the
+    // grind is still short of the pop band.
+    const swept = grindClockwise(session, 2.09)
+    expect(swept).toBeGreaterThan(2.08)
+    expect(session.snapshot.ball.state).toBe('free')
+
+    // Back off slowly — a sub-threshold reversal that must not add pop
+    // depth. The retreat is longer than the 0.35 rad hold window, so the
+    // face leaves the window and the squeeze releases on its own.
+    const { back, popped } = backOffSlowly(session, swept, 0.45)
+    expect(back).toBeGreaterThanOrEqual(0.45)
+    expect(popped).toBe(false)
+    // Let the grace expire and the released Ball settle.
+    runFor(session, 900)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
+    const released = polarOf(session.snapshot)
+    expect(Math.abs(wrapToPi(released.polar - resting.polar))).toBeLessThan(0.05)
+    expect(released.radius).toBeGreaterThan(145)
+    expect(released.radius).toBeLessThan(175)
+
+    // Let the released depth heal and make a fresh deliberate grind: it
+    // still pops about one pop band of grinding after re-engaging.
+    runFor(session, 1500)
+    const regrind = grindClockwise(session, 1.2)
+    expect(session.snapshot.ball.state).toBe('popped')
+    expect(regrind).toBeGreaterThan(0.55)
+    expect(regrind).toBeLessThan(0.75)
+  })
+
+  it('a hard back-off from a deep pinch leaves the Ball resting at the lip', () => {
+    const session = new GameSession(squeezeMaze)
+    restAtTheLip(session)
+    const resting = polarOf(session.snapshot)
+    // Grind deep: the face sweeps well past the Ball's centre (about
+    // 20 units) but the grind stays under the pop band.
+    const swept = grindClockwise(session, 2.13)
+    expect(swept).toBeGreaterThan(2.12)
+    expect(session.snapshot.ball.state).toBe('free')
+
+    // Pull the Ring back hard: the squeeze releases at once (no pop), and
+    // the returning face must pass over the Ball rather than shove it off
+    // the lip along the channel.
+    sweepRing(session, 'outer', -0.4)
+    runFor(session, 900)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+    expect(session.snapshot.ball.state).toBe('free')
+    expect(session.snapshot.phase).toBe('running')
+    const after = polarOf(session.snapshot)
+    expect(Math.abs(wrapToPi(after.polar - resting.polar))).toBeLessThan(0.05)
+    expect(after.radius).toBeGreaterThan(145)
+    expect(after.radius).toBeLessThan(175)
+  })
+
+  it('a wave of sub-threshold corrections mid-grind neither pops nor unpicks a nearly-full grind', () => {
+    const session = new GameSession(squeezeMaze)
+    restAtTheLip(session)
+    const resting = polarOf(session.snapshot)
+    // A nearly-full grind, still under the pop band.
+    const swept = grindClockwise(session, 2.18)
+    expect(swept).toBeGreaterThan(2.17)
+    expect(session.snapshot.ball.state).toBe('free')
+
+    // A wave of tiny forward-and-back corrections: each step is below the
+    // hard-rescue threshold, and the wave nets to zero, so it must neither
+    // accumulate to a pop nor undo the held grind.
+    session.pointerDown({
+      ...pointAt(185, -2.5 + swept),
+      timestampMs: 0,
+    })
+    for (let cycle = 1; cycle <= 10; cycle++) {
+      session.pointerMove({
+        ...pointAt(185, -2.5 + swept + 0.005),
+        timestampMs: 100 * cycle,
+      })
+      runFor(session, 17)
+      expect(session.snapshot.ball.state).toBe('free')
+      session.pointerMove({
+        ...pointAt(185, -2.5 + swept),
+        timestampMs: 100 * cycle + 50,
+      })
+      runFor(session, 17)
+      expect(session.snapshot.ball.state).toBe('free')
+    }
+    const held = polarOf(session.snapshot)
+    expect(Math.abs(wrapToPi(held.polar - resting.polar))).toBeLessThan(0.05)
+    expect(session.takeEvents().map((event) => event.type)).not.toContain(
+      'ballPopped',
+    )
+
+    // Pushing on deliberately finishes the last stretch of the nearly-full
+    // grind and pops: the wave left the accumulated depth intact.
+    let extra = 0
+    for (let i = 1; extra < 0.3 && session.snapshot.ball.state !== 'popped'; i++) {
+      extra += 0.01
+      session.pointerMove({
+        ...pointAt(185, -2.5 + swept + extra),
+        timestampMs: 1000 + 100 * i,
+      })
+      runFor(session, 17)
+    }
+    session.pointerUp({
+      ...pointAt(185, -2.5 + swept + extra),
+      timestampMs: 100,
+    })
+    expect(session.snapshot.ball.state).toBe('popped')
+    expect(extra).toBeGreaterThan(0.02)
+    expect(extra).toBeLessThan(0.15)
+  })
+
 })

@@ -38,9 +38,10 @@ const PADDLE_THICKNESS = 6
  * Ball pops. Sized to Pete's deliberate-squeeze ruling — about 17°, so
  * an accidental brush (which pins for an instant) never pops, while
  * keeping the Paddle turned against the Ball does. Backing off stops
- * the accumulation and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP);
- * it is not forgiven instantly, but it never carries into a fresh
- * deliberate squeeze moments later.
+ * the accumulation (a reversal backs the count down without adding to
+ * it) and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP); it is not
+ * forgiven instantly, but it never carries into a fresh deliberate
+ * squeeze moments later.
  */
 const POP_SQUEEZE_RAD = 0.3
 /** Substeps a squeeze survives without Ring movement — a pause, not a
@@ -55,9 +56,10 @@ const SQUEEZE_GRACE_SUBSTEPS = 40
  * shows up as ≥ 0.01; a human's micro-correction mid-grind (a few
  * thousandths, jitter) does not. Below the threshold the squeeze
  * holds: the grip keeps the Ball out of the Cove mouth it teeters
- * beside, and a wave of corrections cannot unpick a nearly-full
- * grind. A slow deliberate retreat still rescues — the face leaves
- * the hold window and the grace expires. */
+ * beside, a wave of corrections nets out without unpicking a
+ * nearly-full grind, and the reversal never adds pop depth. A slow
+ * deliberate retreat still rescues — the face leaves the hold window
+ * and the grace expires. */
 const SQUEEZE_RESCUE_TURN_RAD = 0.01
 /** Ring radians the squeeze's depth heals per contact-less substep
  * after the grace expires: a forgotten half-squeeze fades in about a
@@ -215,13 +217,16 @@ export class PhysicsWorld {
     readonly radius: number
     readonly body: Matter.Body
   } | null = null
-  /** The Paddle faces currently passing through the Ball: every face
-   * while its squeeze holds, plus faces just released whose body would
-   * otherwise be switched back on while still overlapping the Ball —
-   * re-enabling that collision mid-overlap fires the Ball out
-   * explosively. Each ghosting face is restored the substep its
-   * centre-line has geometrically cleared the Ball. */
-  #ghostFaces = new Set<Matter.Body>()
+  /** The Paddle faces currently passing through the Ball, each mapped to
+   * the grind direction it crossed in: every face while its squeeze
+   * holds, plus faces just released whose body would otherwise be
+   * switched back on while still overlapping the Ball — re-enabling
+   * that collision mid-overlap fires the Ball out explosively. Each
+   * ghosting face is restored only once its centre-line has cleared the
+   * Ball on its approach side (behind the Ball relative to the grind),
+   * so a Ring reversing back across the Ball passes the face over it
+   * instead of shoving the Ball off the lip. */
+  #ghostFaces = new Map<Matter.Body, number>()
   /** Ring radians ground past the pin so far (ADR 0024): it grows
    * while the squeeze holds, freezes through the grace's coast, heals
    * away while the squeeze is released, and survives a re-engagement
@@ -748,9 +753,12 @@ export class PhysicsWorld {
    * (SQUEEZE_HEAL_PER_SUBSTEP): backing off always rescues the Ball.
    * A sub-threshold reversal (SQUEEZE_RESCUE_TURN_RAD) is a grind's
    * own jitter: the squeeze holds through it because the pin keeps the
-   * Ball at the lip. Re-grinding the same Cove before the depth has
-   * healed resumes the count rather than restarting it, so a wiggle
-   * cannot stall a deliberate grind forever.
+   * Ball at the lip, but the reversal never adds pop depth — it backs
+   * the count down instead, so a slow deliberate retreat leaves the
+   * window and releases without popping and a wave of corrections
+   * nets out. Re-grinding the same Cove before the depth has healed
+   * resumes the count rather than restarting it, so a wiggle cannot
+   * stall a deliberate grind forever.
    */
   #senseSqueeze(applied: Record<RingId, number>): boolean {
     const engaged = this.#maybeEngage(applied)
@@ -762,7 +770,10 @@ export class PhysicsWorld {
       return false
     }
     if (engaged && squeeze !== null) {
-      this.#squeezeDepth += Math.abs(applied[squeeze.ring])
+      // Engaged grinding progresses the count along the grind direction;
+      // a sub-threshold reversal backs it down rather than adding depth.
+      const progress = applied[squeeze.ring] * squeeze.grindSign
+      this.#squeezeDepth = Math.max(0, this.#squeezeDepth + progress)
       if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
         this.#releaseSqueeze()
         return true
@@ -793,10 +804,19 @@ export class PhysicsWorld {
             return false
           }
         }
-        this.#squeezeDepth += Math.abs(turn)
-        if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
-          this.#releaseSqueeze()
-          return true
+        const progress = turn * squeeze.grindSign
+        if (progress < 0) {
+          // A slow retreat (below the rescue threshold) holds the squeeze
+          // but never adds pop depth: it backs the grind's count down
+          // instead. A wave of jitter nets out; a slow deliberate
+          // retreat leaves the face's window without a pop.
+          this.#squeezeDepth = Math.max(0, this.#squeezeDepth + progress)
+        } else if (progress > 0) {
+          this.#squeezeDepth += progress
+          if (this.#squeezeDepth >= POP_SQUEEZE_RAD) {
+            this.#releaseSqueeze()
+            return true
+          }
         }
       } else if (this.#squeezeGrace > 0) {
         // The face has left the lip: a short tail before releasing.
@@ -996,23 +1016,28 @@ export class PhysicsWorld {
     return true
   }
 
-  /** Switch a face's body to pass through the Ball (and remember it
-   * until it has geometrically cleared the Ball again). */
-  #holdFace<T extends { radius: number; body: Matter.Body }>(engagement: T): T {
-    if (!this.#ghostFaces.has(engagement.body)) {
-      this.#ghostFaces.add(engagement.body)
-      engagement.body.collisionFilter.mask = (engagement.body.collisionFilter.mask ?? MASK_ALL) & ~CATEGORY_BALL
-    }
+  /** Switch a face's body to pass through the Ball (and remember it,
+   * with its grind direction, until it has cleared the Ball on the
+   * approach side again). */
+  #holdFace<T extends { radius: number; body: Matter.Body; grindSign: number }>(
+    engagement: T,
+  ): T {
+    this.#ghostFaces.set(engagement.body, engagement.grindSign)
+    engagement.body.collisionFilter.mask =
+      (engagement.body.collisionFilter.mask ?? MASK_ALL) & ~CATEGORY_BALL
     return engagement
   }
 
-  /** Restore every face whose centre-line has cleared the Ball — or
-   * every face, when there is no Ball to clear. */
+  /** Restore every face whose centre-line has cleared the Ball on its
+   * approach side — or every face, when there is no Ball to clear. A
+   * face ahead of the Ball (in its grind direction) stays passable: the
+   * Ring may reverse back across the Ball at any time, and the returning
+   * face must cross over the Ball rather than push it off the lip. */
   #settleGhostFaces(): void {
     if (this.#ghostFaces.size === 0) {
       return
     }
-    for (const body of [...this.#ghostFaces]) {
+    for (const body of [...this.#ghostFaces.keys()]) {
       if (this.#activeSqueeze !== null && body === this.#activeSqueeze.body) {
         // The squeezing face stays passable for the whole hold, even
         // when the kinematic pin puts the Ball a little clear of it:
@@ -1029,9 +1054,13 @@ export class PhysicsWorld {
         this.#unghost(body)
         continue
       }
+      const grindSign = this.#ghostFaces.get(body) ?? 1
       const face =
         wrapToPi(body.angle - this.#polarOfBall()) * this.#radiusOfBall()
-      if (Math.abs(face) >= this.ballRadius + PADDLE_THICKNESS / 2) {
+      // Negative in the grind direction means the face is behind the
+      // Ball — the side it approached from, moving away as it backs off.
+      const clearance = -(face * grindSign)
+      if (clearance >= this.ballRadius + PADDLE_THICKNESS / 2) {
         this.#unghost(body)
       }
     }
@@ -1044,9 +1073,10 @@ export class PhysicsWorld {
 
   #releaseSqueeze(): void {
     // The face's body keeps passing through the Ball until it has
-    // geometrically cleared it (#settleGhostFaces): re-enabling the
-    // collision while the face is still on the Ball's spot fires the
-    // Ball out explosively.
+    // cleared the Ball on its approach side (#settleGhostFaces) — so a
+    // reversal crossing back over the Ball never shoves it off the lip,
+    // and re-enabling the collision while the face is still on the
+    // Ball's spot never fires the Ball out explosively.
     this.#activeSqueeze = null
     this.#squeezeGrace = 0
     // The depth is deliberately kept: it heals away through

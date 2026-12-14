@@ -163,11 +163,11 @@ Out of the **Maze** for good: fallen out of it — the **Ball**'s centre below t
 _Avoid_: dropped out, escaped, drained, stuck
 
 **Squeeze**:
-A **Paddle** face pinning the **Ball** against a **Cove**'s lip: the face overrides gravity and holds the **Ball** kinematically at the lip while the **Ring** grinds on. A hard turn of the **Ring** the other way releases it (a grind's own micro-corrections do not), and the hold heals — only a deliberate grind (about 0.3 radians of it, ADR 0024) goes further. The hub **Pocket** is never a **Squeeze**'s wall: **Home** must stay reachable.
+A **Paddle** face pinning the **Ball** against either lip of a **Cove**: the face overrides gravity and holds the **Ball** kinematically at that lip while the **Ring** grinds on. The **Squeeze** belongs to the **Ball** — as soon as the **Ball** is no longer hugging the lip it ends, the grip stops, the seal drops and the depth heals. A hard turn of the **Ring** the other way releases it (a grind's own micro-corrections do not), and a released hold heals — only a deliberate grind (about 0.3 radians of it, ADR 0024) goes further. The hub **Pocket** is never a **Squeeze**'s wall: **Home** must stay reachable.
 _Avoid_: pinch, crush, clamp
 
 **Popped**:
-The **Squeeze**'s verdict: a **Ball** ground about 0.3 radians past its pin vanishes in a burst with a pop sound, the banner reads "Popped!", and the **Attempt** fails — the same fail path as **Lost**, automatic **Restart** included.
+The **Squeeze**'s verdict: a **Ball** ground about 0.3 radians past its pin vanishes at the lip in a burst with a pop sound, the banner reads "Popped!", and the **Attempt** fails — the same fail path as **Lost**, automatic **Restart** included.
 _Avoid_: exploded, burst (the animation), squashed
 
 **Trap**:

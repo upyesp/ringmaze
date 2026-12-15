@@ -35,4 +35,7 @@ export const dayFileFor = days.dayFileFor
 export const dayMazeOfKey = days.dayMazeOfKey
 /** All 366 Day Mazes, in day order. */
 export const dayMazes = days.dayMazes
+/** The Day registry as built: the content seam the session layer takes —
+ * today's Maze by the clock's instant (ADR 0025). */
+export const dayRegistry = days
 export type { DayMaze } from './day-registry'

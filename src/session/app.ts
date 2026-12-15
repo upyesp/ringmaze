@@ -1,5 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
+import { utcClock, type UtcClock } from '../content/day-calendar'
+import type { DayRegistry } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
 import { timerFor } from '../content/pars'
@@ -37,6 +39,13 @@ export class RingMazeApp {
   readonly #progress: ProgressStore
   #session: GameSession | null = null
   #openIndex: number | null = null
+  /** The Day registry, when composed (ADR 0025): today's Puzzle of the
+   * Day answers through it. Null in compositions without it — the
+   * gallery then shows the progression sections only. */
+  #day: DayRegistry | null
+  /** The clock the day section is dated and offered by (day-calendar's
+   * seam): read where the gallery's sections are built. */
+  #clock: UtcClock
   /** The first-run coach for the open Attempt, when it is the first Maze
    * and the device has not completed it yet (ticket #15). Null at the
    * Gallery, on every other Maze, and once the flag is recorded. */
@@ -65,11 +74,16 @@ export class RingMazeApp {
    * `verifyExecutor` decides where a Custom Maze's verification actually
    * runs — the browser composition passes a Worker executor (the pinned
    * "Verifying… is cancelable and the UI stays responsive"); tests keep
-   * the inline default.
+   * the inline default. `day` is the Day registry (ADR 0025): composed,
+   * the gallery leads with today's Puzzle of the Day, dated and offered
+   * by the `clock` — the injectable seam tests drive, the device's UTC
+   * clock at composition (the shipped app has no date override).
    */
-  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor } = {}) {
+  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor; readonly day?: DayRegistry; readonly clock?: UtcClock } = {}) {
     this.#mazes = mazes
     this.#progress = progress
+    this.#day = options.day ?? null
+    this.#clock = options.clock ?? utcClock
     this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#editorFlow = new EditorFlow({
@@ -190,11 +204,18 @@ export class RingMazeApp {
     return galleryCards(this.#progress, this.#mazes)
   }
 
-  /** Every gallery section in display order: the Tier sections, then
-   * the Custom section last (ADR 0022 — the player's Mazes live below
-   * the campaign). */
+  /** Every gallery section in display order: the Puzzle of the Day
+   * between the header and the progression Cards (ADR 0025) when the
+   * app is composed with the Day registry — the clock read once here,
+   * the same instant answering both the Maze and the date label —, then
+   * the Tier sections, then the Custom section last (ADR 0022 — the
+   * player's Mazes live below the campaign). */
   sections(): readonly GallerySection[] {
-    return gallerySections(this.#progress, this.#mazes)
+    if (this.#day === null) {
+      return gallerySections(this.#progress, this.#mazes)
+    }
+    const date = this.#clock()
+    return gallerySections(this.#progress, this.#mazes, this.#day.puzzleOfDay(date), date)
   }
 
   /** The Custom section alone — the editor flow's entry data (the New
@@ -351,6 +372,19 @@ export class RingMazeApp {
     this.#coach = null
     this.#emitChange()
     return true
+  }
+
+  /**
+   * The Puzzle of the Day card's activation (ADR 0025): the intent the
+   * gallery screen routes here — the day Maze opening at Ready, always
+   * unlocked, no unlock rule to enforce. The play path itself — the
+   * Attempt, back to the Gallery, the Results without Next — is ticket
+   * #80's; until it lands the app refuses loudly (the DOM decides
+   * nothing), exactly as the Custom actions refused before their
+   * tickets wired them.
+   */
+  openDayMaze(): void {
+    throw new Error('opening the day Maze is wired by ticket #80 (the day play path) — the app refuses until then')
   }
 
   /**

@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { RingMazeApp } from './session/app'
-import { playedMazes } from './content/played-mazes'
+import { dayRegistry, playedMazes } from './content/played-mazes'
 import { mountCoach } from './presentation/coach-screen'
 import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
@@ -61,6 +61,10 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   // The session layer stays DOM-free — this is its one composition knob.
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter), {
     verifyExecutor: createBrowserVerifyExecutor(),
+    // The Puzzle of the Day (ADR 0025): the gallery's day section leads
+    // with today's Maze, dated by the device's UTC clock — the shipped
+    // app has no date override (tests drive the injected clock).
+    day: dayRegistry,
   })
   const preferences = new PreferencesStore(adapter)
   const theme = new ThemeController(preferences, createBrowserThemeDom())

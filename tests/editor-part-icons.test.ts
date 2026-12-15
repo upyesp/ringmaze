@@ -8,10 +8,10 @@ import { partIconSvg } from '../src/presentation/editor-part-icons'
  * like on the board, in the theme's colours.
  */
 describe('the part-control miniatures', () => {
-  it('the gate shows the rim’s gap under the Spout — no lips (lips belong to the Cove’s pocket)', () => {
+  it('the gate shows the bare rim gap — no Spout, no lips', () => {
     const svg = partIconSvg('gate')
     expect(svg).toContain('class="wall wall-outer"')
-    expect(svg).toContain('class="spout"')
+    expect(svg).not.toContain('spout')
     expect(svg).not.toContain('pocket-lip')
   })
 
@@ -26,11 +26,12 @@ describe('the part-control miniatures', () => {
     expect(svg).toContain('class="trap"')
   })
 
-  it('the ramp shows floor either side of the dashed chasm and the rising ramp', () => {
+  it('the ramp shows floor either side of the dashed chasm and the rising ramp, drawn a half-turn', () => {
     const svg = partIconSvg('jump')
     expect(svg).toContain('class="fixed-floor floor-outer"')
     expect(svg).toContain('class="chasm"')
     expect(svg).toContain('class="ramp"')
+    expect(svg).toContain('transform="rotate(180 32 24)"')
   })
 
   it('every icon is a self-contained, hidden svg sized for its button', () => {

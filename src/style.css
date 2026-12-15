@@ -21,6 +21,7 @@
   --accent: #2dd4bf;
   --fail: #ef4444;
   --on-fail: #0b1317;
+  --notice: #fbbf24;
   --star: #fbbf24;
   --hint: #c084fc;
   --wall-outer: #526d78;
@@ -1266,8 +1267,11 @@ h1 {
   font-size: 12px;
 }
 
+/* The pane's refusals and warnings (the inline line the loader's
+   reasons render in): the theme's caution amber — noticeable, not the
+   alarming fail red, which stays for real failures. */
 .editor-error {
-  color: var(--fail);
+  color: var(--notice);
   font-size: 13px;
   margin: 0;
 }

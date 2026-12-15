@@ -37,6 +37,10 @@ export interface ThemePalette {
   readonly fail: string
   /** Text on the failure fill (the settings' reset confirmation reads in it). */
   readonly onFail: string
+  /** Cautions: the editor pane's refusals and warnings. Noticeable, not
+   * alarming — the amber says "the Maze's own rules said no", where the
+   * fail red stays for real failures (the fail banner, the countdown). */
+  readonly notice: string
   /** Stars. */
   readonly star: string
   /** The Hint reveal's highlight (distinct from walls, accent and stars). */
@@ -81,6 +85,7 @@ const DARK: ThemePalette = {
   accent: '#2dd4bf',
   fail: '#ef4444',
   onFail: '#0b1317',
+  notice: '#fbbf24',
   star: '#fbbf24',
   hint: '#c084fc',
   wallOuter: '#526d78',
@@ -114,6 +119,7 @@ const LIGHT: ThemePalette = {
   accent: '#0f766e',
   fail: '#b91c1c',
   onFail: '#ffffff',
+  notice: '#854d0e',
   star: '#854d0e',
   hint: '#9333ea',
   wallOuter: '#5b6f77',
@@ -178,6 +184,7 @@ export function cssVariables(palette: ThemePalette): Record<string, string> {
     '--accent': palette.accent,
     '--fail': palette.fail,
     '--on-fail': palette.onFail,
+    '--notice': palette.notice,
     '--star': palette.star,
     '--hint': palette.hint,
     // The gallery previews draw the Maze from the same named colours the

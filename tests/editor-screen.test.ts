@@ -218,4 +218,27 @@ describe('the save dialog renders the gate’s states', () => {
     expect(dialog.open).toBe(false)
     expect(root.querySelector('#editor .editor-board')).toBeNull()
   })
+
+  it('a refusal speaks the pane’s voice: the file’s line numbers stay in the file', () => {
+    const { app, screen, root } = editorFixture()
+    // The raw reason, straight from the model, quotes the file: a
+    // leading "Line N:" and the duplicate's "(line N)" — the loader
+    // speaking for a file the author never sees.
+    const probe = app.editor.addPart('gate')
+    screen.refresh()
+    expect(probe.ok).toBe(true)
+    const duplicate = app.editor.addPart('gate')
+    if (duplicate.ok) throw new Error('the second add should have been refused')
+    expect(duplicate.reason).toMatch(/^Line \d+:/)
+    expect(duplicate.reason).toMatch(/\(line \d+\)/)
+    // The pane's own button and its inline line drop both: the same
+    // refusal, minus the file's line numbers.
+    ;(root.querySelector('#editor [data-editor-action="add-gate"]') as HTMLButtonElement).click()
+    screen.refresh()
+    const line = root.querySelector('#editor [data-editor-error]')
+    expect(line).not.toBeNull()
+    expect(line!.textContent).not.toMatch(/\bline \d+/i)
+    expect(line!.textContent).not.toMatch(/^Line /)
+    expect(line!.textContent).toContain('the wall already has one')
+  })
 })

@@ -61,6 +61,15 @@ const stuckHint = (stuck: SolveAttempt | null): string =>
     ? 'the Solver found no Route to try — the Maze admits no path from the Spout to Home'
     : STUCK_HINTS[stuck.failure]
 
+/**
+ * The pane's voice for a refusal: the loader speaks for the file —
+ * "Line 7: …", "… (line 3)" — but the author edits on the board, where
+ * there are no lines to look at. The pane keeps the message and drops
+ * the file's line numbers.
+ */
+const authorMessage = (reason: string): string =>
+  reason.replace(/^Line \d+:\s*/, '').replace(/\s*\(lines? \d+(?:, \d+)*\)/g, '')
+
 /** The addable kinds and their controls, in render order. The button
  * wears the part's miniature (see editor-part-icons) beside the word;
  * "Add" lives in the accessible name, not the visible text. */
@@ -376,7 +385,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
     error.className = 'editor-error'
     error.dataset.editorError = ''
     error.setAttribute('role', 'alert')
-    error.textContent = refusalMessage
+    error.textContent = authorMessage(refusalMessage)
     panel.appendChild(error)
   }
 

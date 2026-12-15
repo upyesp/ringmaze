@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import { dayMazes, mazeFileFor, playedMazes } from '../src/content/played-mazes'
 import { serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
-import { formatLifetime, galleryCards, gallerySections, isUnlocked, lifetimeStars, tierSections, type CustomSection, type GallerySection } from '../src/session/gallery'
+import { formatLifetime, galleryCards, gallerySections, isUnlocked, lifetimeStars, tierSections, type CustomSection, type DaySection, type GallerySection } from '../src/session/gallery'
 import { TIERS } from '../src/content/tiers'
 import { progressionFixture } from './helpers/progression'
 
@@ -181,6 +181,21 @@ describe('the Tier sections', () => {
   })
 })
 
+/** Narrow a section to the Puzzle of the Day one (tests address it by kind). */
+const dayOf = (section: GallerySection | undefined): DaySection => {
+  if (section === undefined || section.kind !== 'day') {
+    throw new Error(`expected the day section, got ${String(section?.kind)}`)
+  }
+  return section
+}
+
+/** The ADR's example date: 15 June 2026 is ordinal day 166 (ADR 0025
+ * shares it — “Puzzle of the Day #166 (15 June)”), and 31 December 2028,
+ * a leap year's last day, is day 366. Two independent {date → day,
+ * label} pairs no implementation gets to recompute. */
+const JUNE_15_2026 = new Date(Date.UTC(2026, 5, 15))
+const DEC_31_2028 = new Date(Date.UTC(2028, 11, 31))
+
 /** The stored Custom Maze with this id, cloned from a played Maze's
  * file (the store demands a real file: it parses, and demands its name
  * and its own custom id). Route and pars ride from the same played
@@ -307,5 +322,66 @@ describe('the Custom section', () => {
     saveCustom(progress, 'abc12345', 'Spiral', mazes[0]!)
     progress.recordSolve('abc12345', 3, 100)
     expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('3 / 180')
+  })
+})
+
+describe('the Puzzle of the Day section', () => {
+  /** Day Maze 166 — the Maze 15 June 2026 offers (the ADR's example date). */
+  const today = dayMazes()[165]!
+  const sectionsWithDay = (progress = store()): readonly GallerySection[] =>
+    gallerySections(progress, mazes, today, JUNE_15_2026)
+
+  it('leads the gallery: named, dated in the fixed “15 June” style, carrying today’s Day Maze', () => {
+    const day = dayOf(sectionsWithDay()[0])
+    expect(day.label).toBe('Puzzle of the Day')
+    expect(day.dateLabel).toBe('15 June')
+    expect(day.card.day).toBe(166)
+    // The Preview renders from the model, as on every card (GLOSSARY:
+    // Preview) — the same object the registry built from the file.
+    expect(day.card.maze).toBe(today.maze)
+  })
+
+  it('sits between the header and the progression Cards: before every Tier, Custom still last', () => {
+    const sections = sectionsWithDay()
+    expect(sections.map((section) => section.kind)).toEqual(['day', ...Array<string>(TIERS.length).fill('tier'), 'custom'])
+    // The progression Cards are untouched: ten per Tier still, the day
+    // Maze in none of them — it is no progression Card.
+    const tiers = sections.slice(1, TIERS.length + 1)
+    expect(tiers.map((section) => (section as { cards: unknown[] }).cards.length)).toEqual([10, 10, 10, 10, 10, 10])
+    expect(galleryCards(store(), mazes)).toHaveLength(mazes.length)
+  })
+
+  it('is always unlocked, whatever the progression says', () => {
+    // A fresh device (nothing solved) sees it beside locked Tier cards.
+    expect(dayOf(sectionsWithDay()[0]).card.unlocked).toBe(true)
+    expect(dayOf(sectionsWithDay(store([{ key: mazeStorageKey('warm-up', 1), stars: 3 }]))[0]).card.unlocked).toBe(true)
+  })
+
+  it('shows the Stars earned on today’s Maze once solved; before a solve none', () => {
+    expect(dayOf(sectionsWithDay()[0]).card.bestStars).toBeNull()
+    // A solve of the offered day Maze lights its card — through the
+    // store's day reader, keyed by the day the section carries.
+    const solved = store()
+    solved.recordDaySolve(166, 2, 4000)
+    expect(dayOf(sectionsWithDay(solved)[0]).card.bestStars).toBe(2)
+    // Another day's solve is another Maze: this card stays dark.
+    const otherDay = store()
+    otherDay.recordDaySolve(60, 3, 4000)
+    expect(dayOf(sectionsWithDay(otherDay)[0]).card.bestStars).toBeNull()
+  })
+
+  it('answers the clock’s date with the day it names — both change together', () => {
+    // 31 December 2028, a leap year: day 366 — “31 December”. Literal
+    // expected values, not the calendar's functions re-run.
+    const leapEve = gallerySections(store(), mazes, dayMazes()[365]!, DEC_31_2028)
+    const newYearsEve = dayOf(leapEve[0])
+    expect(newYearsEve.card.day).toBe(366)
+    expect(newYearsEve.dateLabel).toBe('31 December')
+  })
+
+  it('appears only when the day data is given, and demands Maze and date together', () => {
+    expect(gallerySections(store(), mazes).map((section) => section.kind)).not.toContain('day')
+    expect(() => gallerySections(store(), mazes, today)).toThrow(/together/)
+    expect(() => gallerySections(store(), mazes, undefined, JUNE_15_2026)).toThrow(/together/)
   })
 })

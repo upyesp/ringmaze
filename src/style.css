@@ -1071,6 +1071,15 @@ h1 {
   gap: 6px;
 }
 
+/* Back and Save share one row below the board (the editing pane has
+   no read-only title above: the name field is the Maze's one name). */
+.editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
 /* The board: the Maze, square, at its viewBox reach — the markers sit
    in the same svg coordinate system, so what you can grab is exactly
    what you can see. */

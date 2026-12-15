@@ -1,0 +1,23 @@
+# Day Maze 101 · Puzzle of the Day · transcribed from seed "daily-101" (generator v4)
+# nudged: gate moat-outer 317 → 316
+
+maze 101
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 290, span 21
+gate rim        at 92, span 21
+gate moat-outer at 316, span 28
+gate moat-outer at 256, span 27
+gate moat-outer at 224, span 27
+paddle outer    at 311
+
+# --- Inner Ring ---
+gate moat-inner at 224, span 22
+gate home       at 16, span 31
+paddle inner    at 53
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

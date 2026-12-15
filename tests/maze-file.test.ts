@@ -101,7 +101,10 @@ describe('the shipped Maze files', () => {
         tier,
       ).toHaveLength(10)
     }
-    expect(Object.keys(TEXTS)).toHaveLength(60)
+    // The shipped inventory: the story sixty (ADR 0020) plus the Day
+    // collection's 366 (ADR 0025 — one file per ordinal day, identity
+    // and mechanics pinned exhaustively in content-day.test.ts).
+    expect(Object.keys(TEXTS)).toHaveLength(60 + 366)
   })
 
   it('is a fixed point of parse-then-write: every file rewrites byte for byte', () => {

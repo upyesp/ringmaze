@@ -56,12 +56,20 @@ _Avoid_: quit, exit, leave
 One of six groups of ten **Mazes** of increasing difficulty, named Warm-Up, Traps, Against the Clock, Dense, Ramps and Black Hole. Each **Tier** introduces a mechanic: none, then **Traps**, then the **Timer**, then density — more **Gates**, **Pockets** and **Traps** — then **Ramps** over **Chasms**, then the **Black Hole**'s pull.
 _Avoid_: world, chapter, zone, difficulty level
 
+**Day collection**:
+The 366 **Mazes** played as the **Puzzle of the Day**: built to the Warm-Up **Tier**'s rules without belonging to any **Tier**, and never shown as progression **Cards** or offered as **Templates**.
+_Avoid_: daily set, calendar Mazes, day tier
+
+**Puzzle of the Day**:
+The one **Maze** of the **Day collection** a day offers — the same for every player worldwide, shown on the **Gallery** in its own place above the progression **Cards**, always unlocked. Solving it offers a **Share**.
+_Avoid_: daily puzzle, today's maze, maze of the day
+
 **Custom Maze**:
 A **Maze** the player authors: a copy of a **Template** with its parts rearranged on the board: the **Gates**, **Paddles**, **Coves**, the **Pocket**, the **Traps** and any **Ramp** over its **Chasm**. Its rules are the **Template**'s **Tier**'s — the **Timer** and the **Black Hole**'s pull where the **Tier** has them — fixed at creation, and it travels as a **Maze file** that the **Solver** verifies anew on whichever device opens it.
 _Avoid_: my maze, user maze, workshop maze, studio maze
 
 **Template**:
-The **Maze** a new **Custom Maze** starts as a copy of: any played **Maze** or existing **Custom Maze**. It lends the new **Maze** its rules and its initial parts.
+The **Maze** a new **Custom Maze** starts as a copy of: any played **Maze** or existing **Custom Maze**, but never one from the **Day collection**. It lends the new **Maze** its rules and its initial parts.
 _Avoid_: base, source, original, parent
 
 **Unverified**:
@@ -237,6 +245,10 @@ _Avoid_: tutorial, onboarding, tooltip
 **Rotate prompt**:
 The full-screen overlay shown instead of the game while a phone is held landscape, asking to be turned portrait. Wider screens never see it; they letterbox.
 _Avoid_: orientation lock, landscape warning, rotate screen
+
+**Share**:
+Handing something to another player through the device's share sheet, falling back to copying where the sheet is unavailable: a **Custom Maze**'s **Maze file** text, or the **Puzzle of the Day** with its score and the game's address.
+_Avoid_: send, invite
 
 ### On the game screen
 

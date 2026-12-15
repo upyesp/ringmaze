@@ -116,6 +116,31 @@ describe('the lifetime total', () => {
     ])
     expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('5 / 180')
   })
+
+  it('stays the story’s X/180 however many day Stars are earned (ADR 0025)', () => {
+    // Day Attempts score normally, but their Stars live under `day:NNN`
+    // keys — outside the Tier keys the total reads — so the header's
+    // denominator stays the story's sixty × three, never 1278.
+    const progress = new ProgressStore(new InMemoryProgressAdapter())
+    for (const day of [1, 60, 166, 365, 366]) {
+      progress.recordDaySolve(day, 3, 4000)
+    }
+    expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('0 / 180')
+    // The same with story Stars earned alongside: the day Stars add
+    // nothing to either number.
+    progress.recordSolve(mazeStorageKey('warm-up', 1), 2, 3000)
+    expect(formatLifetime(lifetimeStars(progress, mazes))).toBe('2 / 180')
+  })
+
+  it('stays deaf to day solves when computing unlocks', () => {
+    // Unlock is the previous played Maze's best Stars (spec: sequential
+    // unlock); a day solve names no Tier Maze, so it unlocks nothing.
+    const progress = new ProgressStore(new InMemoryProgressAdapter())
+    progress.recordDaySolve(166, 3, 4000)
+    expect(isUnlocked(progress, mazes, 0)).toBe(true)
+    expect(isUnlocked(progress, mazes, 1)).toBe(false)
+    expect(isUnlocked(progress, mazes, 2)).toBe(false)
+  })
 })
 
 describe('the Tier sections', () => {

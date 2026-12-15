@@ -1,6 +1,6 @@
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
-import { CUSTOM_ID_PATTERN, loadMazeFile, MazeFileError, parseMazeFileContent, serializeMazeFile, type MazeFile } from '../content/maze-file'
+import { CUSTOM_ID_PATTERN, loadTierMazeFile, MazeFileError, parseMazeFileContent, serializeMazeFile, type MazeFile } from '../content/maze-file'
 
 /**
  * Custom Maze identity and file-text rules (ADR 0022; ticket #45): the
@@ -107,7 +107,7 @@ export function nextDefaultCustomName(existingNames: Iterable<string>): string {
  * empty or overlong name — one parser validates both kinds.
  */
 export function cloneCustomText(templateText: string, customId: string, name: string): string {
-  const file = loadMazeFile(templateText)
+  const file = loadTierMazeFile(templateText)
   return serializedAndValid({ ...file, meta: { ...file.meta, customId, name } })
 }
 
@@ -119,7 +119,7 @@ export function cloneCustomText(templateText: string, customId: string, name: st
  * knows: the rewritten file must parse.
  */
 export function renamedCustomText(fileText: string, name: string): string {
-  const file = loadMazeFile(fileText)
+  const file = loadTierMazeFile(fileText)
   return serializedAndValid({ ...file, meta: { ...file.meta, name } })
 }
 
@@ -133,7 +133,7 @@ export function renamedCustomText(fileText: string, name: string): string {
  */
 function serializedAndValid(file: MazeFile): string {
   const text = serializeMazeFile(file)
-  const reread = loadMazeFile(text)
+  const reread = loadTierMazeFile(text)
   if (reread.meta.customId !== file.meta.customId || reread.meta.name !== file.meta.name) {
     throw new MazeFileError(
       0,

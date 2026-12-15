@@ -1,6 +1,6 @@
 import { deepFreeze, MIN_GAP_UNITS, type GateModel, type JumpModel, type MazeModel, type PaddleModel, type PocketModel, type TrapModel } from './maze'
 import { JUMP_FLOOR_RADIUS, JUMP_RAMP_SPAN_RAD, JUMP_RISE_UNITS, RECIPE } from './recipe'
-import { TIER_RULES, TIERS, type Tier } from './tiers'
+import { TIER_RULES, TIERS, type Tier, type TierRules } from './tiers'
 import { wrapToPi } from '../session/geometry'
 
 /**
@@ -14,7 +14,10 @@ import { wrapToPi } from '../session/geometry'
  * opening visible — is Curation's job (the content tests pin it), not
  * the loader's. Custom Mazes use the same language (ADR 0022): a
  * `custom <id>` line marks a file player-authored and a `name` line
- * carries the author's name; one parser validates both kinds.
+ * carries the author's name. Day Mazes declare themselves with a
+ * `collection day` line (ADR 0025): a file's identity is one
+ * collection — a `tier` line or a `collection` line, never both — and
+ * one parser validates every kind.
  *
  * Degrees are whole numbers clockwise from 12 o'clock; the model's
  * radians are `wrapToPi((D − 90) × π / 180)` — exact in floating point
@@ -87,9 +90,14 @@ export interface MazeFileContent {
   readonly gravityLines: readonly number[]
 }
 
-/** A file's identity: its Tier, its number in the Tier, its header comments. */
-export interface MazeFileMeta {
+/** A non-Tier collection a Maze file may declare (ADR 0025). */
+export type MazeCollection = 'day'
+
+/** A Tier file's identity: its Tier, its number in the Tier, its header comments. */
+export interface TierMazeFileMeta {
   readonly tier: Tier
+  /** A Tier file declares no non-Tier collection — the union's discriminant. */
+  readonly collection?: never
   readonly number: number
   /** The header comment lines, verbatim (provenance, nudges). */
   readonly provenance: readonly string[]
@@ -99,11 +107,33 @@ export interface MazeFileMeta {
   readonly name?: string
 }
 
+/** A Day file's identity (ADR 0025): the Day collection, the day number, its header comments. */
+export interface DayMazeFileMeta {
+  /** A Day Maze belongs to no Tier — Warm-Up's ranges, none of a Tier's identity. */
+  readonly tier?: never
+  readonly collection: MazeCollection
+  readonly number: number
+  /** The header comment lines, verbatim (provenance, nudges). */
+  readonly provenance: readonly string[]
+  /** A Day Maze is not player-authored: the parser refuses a `custom` line on a Day file. */
+  readonly customId?: string
+  /** A Day Maze carries no `name` line — the parser refuses one. */
+  readonly name?: string
+}
+
+/** A Maze file's identity: whichever collection the file itself declares (ADR 0020). */
+export type MazeFileMeta = TierMazeFileMeta | DayMazeFileMeta
+
 /** One parsed Maze file: its identity, its placement, and the Maze it builds. */
 export interface MazeFile {
   readonly meta: MazeFileMeta
   readonly content: MazeFileContent
   readonly maze: MazeModel
+}
+
+/** A parsed file whose identity is a Tier: a played Maze's or a Custom Maze's. */
+export interface TierMazeFile extends MazeFile {
+  readonly meta: TierMazeFileMeta
 }
 
 /** A whole-degree position converted to the model's radians. */
@@ -143,7 +173,7 @@ export class MazeFileError extends Error {
 }
 
 /** The keywords a line may start with, for "did you mean" hints. */
-const KEYWORDS = ['maze', 'tier', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
+const KEYWORDS = ['maze', 'tier', 'collection', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
 
 /** A custom line's id: short lowercase alphanumeric (the Custom Maze's stable identity, ADR 0022).
  * Exported for the Session layer's id minter, which must emit ids inside this very grammar. */
@@ -213,7 +243,10 @@ const JUMP_PATTERN = /^jump\s+from\s+(\S+(?:\s+o'?clock)?)\s+to\s+(\S+(?:\s+o'?c
  * {@link MazeFileError} on any grammar mistake.
  */
 export function parseMazeFileContent(text: string): {
-  tierWord: Tier
+  /** The declared Tier word, for a Tier file; undefined for a Day file. */
+  tierWord: Tier | undefined
+  /** The declared non-Tier collection, for a Day file; undefined for a Tier file. */
+  collection: MazeCollection | undefined
   number: number
   provenance: readonly string[]
   content: MazeFileContent
@@ -230,6 +263,7 @@ export function parseMazeFileContent(text: string): {
   const provenance: string[] = []
   let mazeNumber: number | undefined
   let tierLine: { tier: Tier; line: number } | undefined
+  let collectionLine: { collection: MazeCollection; line: number } | undefined
   let customLine: { id: string; line: number } | undefined
   let nameLine: { name: string; line: number } | undefined
   let timerLines: number[] = []
@@ -277,7 +311,40 @@ export function parseMazeFileContent(text: string): {
       if (tierLine !== undefined) {
         throw new MazeFileError(line, 'a second tier line — a file defines one Maze')
       }
+      if (collectionLine !== undefined) {
+        throw new MazeFileError(line, 'a file declares one collection — "tier warm-up" for a story Maze or "collection day" for a Day Maze, never both')
+      }
       tierLine = { tier: rest as Tier, line }
+      return
+    }
+    if (word === 'collection') {
+      const rest = code.slice('collection'.length).trim()
+      if (rest !== 'day') {
+        // "day" is short, so a near miss is likelier than a second
+        // collection existing; suggest it when the word is close.
+        const near = closeTo(rest, 'day') ? 'day' : undefined
+        throw new MazeFileError(
+          line,
+          rest === ''
+            ? 'a collection line names the collection — "collection day"'
+            : near === undefined
+              ? `"${rest}" is not a collection — the Maze language knows only "collection day" (ADR 0025)`
+              : `"${rest}" is not a collection — did you mean "${near}"?`,
+        )
+      }
+      if (collectionLine !== undefined) {
+        throw new MazeFileError(line, 'a second collection line — a file defines one Maze')
+      }
+      if (tierLine !== undefined) {
+        throw new MazeFileError(line, 'a file declares one collection — "tier warm-up" for a story Maze or "collection day" for a Day Maze, never both')
+      }
+      if (customLine !== undefined) {
+        throw new MazeFileError(line, 'a Day Maze is not player-authored — a file cannot be both a Custom Maze and a Day Maze (ADR 0025)')
+      }
+      if (nameLine !== undefined) {
+        throw new MazeFileError(line, 'a Day Maze carries no name line — its label is the Puzzle of the Day and the day\'s date (ADR 0025)')
+      }
+      collectionLine = { collection: rest as MazeCollection, line }
       return
     }
     if (word === 'custom') {
@@ -293,6 +360,9 @@ export function parseMazeFileContent(text: string): {
       if (customLine !== undefined) {
         throw new MazeFileError(line, 'a second custom line — a file carries one id')
       }
+      if (collectionLine !== undefined) {
+        throw new MazeFileError(line, 'a Day Maze is not player-authored — a file cannot be both a Custom Maze and a Day Maze (ADR 0025)')
+      }
       customLine = { id: rest, line }
       return
     }
@@ -306,6 +376,9 @@ export function parseMazeFileContent(text: string): {
       }
       if (nameLine !== undefined) {
         throw new MazeFileError(line, 'a second name line')
+      }
+      if (collectionLine !== undefined) {
+        throw new MazeFileError(line, 'a Day Maze carries no name line — its label is the Puzzle of the Day and the day\'s date (ADR 0025)')
       }
       nameLine = { name: rest, line }
       return
@@ -383,8 +456,8 @@ export function parseMazeFileContent(text: string): {
   if (mazeNumber === undefined) {
     throw new MazeFileError(0, 'the file never says which Maze it is — add a "maze 3" line before the parts')
   }
-  if (tierLine === undefined) {
-    throw new MazeFileError(0, 'the file never says its Tier — add a "tier warm-up" line before the parts')
+  if (tierLine === undefined && collectionLine === undefined) {
+    throw new MazeFileError(0, 'the file never says its collection — add a "tier warm-up" line, or "collection day" for a Day Maze, before the parts')
   }
   if (timerLines.length > 1) {
     throw new MazeFileError(timerLines[1]!, 'a second timer line')
@@ -394,7 +467,8 @@ export function parseMazeFileContent(text: string): {
   }
 
   return {
-    tierWord: tierLine.tier,
+    tierWord: tierLine?.tier,
+    collection: collectionLine?.collection,
     number: mazeNumber,
     provenance,
     ...(customLine === undefined ? {} : { customId: customLine.id }),
@@ -404,13 +478,11 @@ export function parseMazeFileContent(text: string): {
 }
 
 /**
- * The structural rules every Maze file obeys, checked with the Tier in
- * hand (some rules compare the file's flags with the Tier's mechanics).
- * Returns the parsed content, typed as final; throws
- * {@link MazeFileError} naming the offending line.
+ * The structural rules every Maze file obeys, independent of the
+ * collection it declares. Throws {@link MazeFileError} naming the
+ * offending line.
  */
-export function checkContent(content: MazeFileContent, tier: Tier): void {
-  const rules = TIER_RULES[tier]
+function checkStructure(content: MazeFileContent): void {
   const rim = content.gates.filter((gate) => gate.wall === 'rim')
   const moatOuter = content.gates.filter((gate) => gate.wall === 'moat-outer')
   const moatInner = content.gates.filter((gate) => gate.wall === 'moat-inner')
@@ -487,24 +559,41 @@ export function checkContent(content: MazeFileContent, tier: Tier): void {
       throw new MazeFileError(jump.line, `a ${span}-degree chasm is wider than the Maze's channel ever needs — keep the flight within 60 degrees`)
     }
   }
+}
 
-  // The file's flags must agree with its Tier's mechanics: the loader
-  // builds the model's Timer and gravity from the Tier, so a file that
-  // says otherwise would silently lie.
+/** The Day Maze's mechanics (ADR 0025): Warm-Up's — no Timer, gravity down the screen. */
+const DAY_MECHANICS: Pick<TierRules, 'timer' | 'gravity'> = { timer: false, gravity: 'down' }
+
+/**
+ * The file's flags must agree with its collection's mechanics: the
+ * loader builds the model's Timer and gravity from the collection, so
+ * a file that says otherwise would silently lie. `subject` is the
+ * phrase the errors name ("the warm-up Tier", "the Day collection").
+ */
+function checkFlags(content: MazeFileContent, rules: Pick<TierRules, 'timer' | 'gravity'>, subject: string): void {
   const timerLines = content.timerLines
   if (rules.timer && timerLines.length === 0) {
-    throw new MazeFileError(0, `the ${tier} Tier carries a Timer — add a "timer on" line after the tier line`)
+    throw new MazeFileError(0, `the ${subject} carries a Timer — add a "timer on" line after the tier line`)
   }
   if (!rules.timer && timerLines.length > 0) {
-    throw new MazeFileError(timerLines[0]!, `the ${tier} Tier has no Timer — delete this line (only Against the Clock Mazes carry one)`)
+    throw new MazeFileError(timerLines[0]!, `the ${subject} has no Timer — delete this line (only Against the Clock Mazes carry one)`)
   }
   const gravityLines = content.gravityLines
   if (rules.gravity === 'radial' && gravityLines.length === 0) {
-    throw new MazeFileError(0, `the ${tier} Tier's pull is toward the centre — add a "gravity centre" line after the tier line`)
+    throw new MazeFileError(0, `the ${subject}'s pull is toward the centre — add a "gravity centre" line after the tier line`)
   }
   if (rules.gravity !== 'radial' && gravityLines.length > 0) {
-    throw new MazeFileError(gravityLines[0]!, `only the Black Hole Tier pulls toward the centre — delete this line (the ${tier} Tier pulls down the screen)`)
+    throw new MazeFileError(gravityLines[0]!, `only the Black Hole Tier pulls toward the centre — delete this line (the ${subject} pulls down the screen)`)
   }
+}
+
+/**
+ * The structural rules plus a Tier's mechanics: the Tier files' check.
+ * Throws {@link MazeFileError} naming the offending line.
+ */
+export function checkContent(content: MazeFileContent, tier: Tier): void {
+  checkStructure(content)
+  checkFlags(content, TIER_RULES[tier], `${tier} Tier`)
 }
 
 /** Build one wall's Gates, in file order (Route gateIndexes are order-sensitive). */
@@ -519,10 +608,22 @@ const buildGates = (content: MazeFileContent, wall: WallWord): GateModel[] =>
  * breaks a rule.
  */
 export function loadMazeFile(text: string): MazeFile {
-  const { tierWord, number, provenance, customId, name, content } = parseMazeFileContent(text)
-  checkContent(content, tierWord)
-  const meta: MazeFileMeta = { tier: tierWord, number, provenance, ...(customId === undefined ? {} : { customId }), ...(name === undefined ? {} : { name }) }
-  const rules = TIER_RULES[tierWord]
+  const { tierWord, collection, number, provenance, customId, name, content } = parseMazeFileContent(text)
+  // The parser admits exactly one identity — a Tier word or the Day
+  // collection — so each side of this split holds its own.
+  const isDay = collection !== undefined
+  const rules = isDay ? DAY_MECHANICS : TIER_RULES[tierWord!]
+  checkStructure(content)
+  checkFlags(content, rules, isDay ? 'Day collection' : `${tierWord!} Tier`)
+  const meta: MazeFileMeta = isDay
+    ? { collection: collection!, number, provenance }
+    : {
+        tier: tierWord!,
+        number,
+        provenance,
+        ...(customId === undefined ? {} : { customId }),
+        ...(name === undefined ? {} : { name }),
+      }
 
   const paddles = (ring: 'outer' | 'inner'): PaddleModel[] =>
     content.paddles
@@ -599,6 +700,21 @@ export function loadMazeFile(text: string): MazeFile {
 export const parseMazeFile = loadMazeFile
 
 /**
+ * Load a Maze file whose identity is a Tier — the played sixty and
+ * every Custom Maze. The Template, Custom and save flows only ever see
+ * these files: a Day Maze is never a Template and never Custom
+ * (ADR 0025), so Day text is refused loudly here instead of drifting
+ * into a flow that cannot carry it. Throws {@link MazeFileError}.
+ */
+export function loadTierMazeFile(text: string): TierMazeFile {
+  const file = loadMazeFile(text)
+  if (file.meta.tier === undefined) {
+    throw new MazeFileError(0, 'this file declares the Day collection — a Day Maze is never a Template and never Custom (ADR 0025)')
+  }
+  return file as TierMazeFile
+}
+
+/**
  * Transcribe a model into file placement: every angle to its nearest
  * whole degree (ADR 0020's transcription rule; jumps re-derived — the
  * take-off and landing round, the Ramp keeps its recipe shape). This
@@ -638,21 +754,28 @@ export function toMazeFileContent(maze: MazeModel): MazeFileContent {
  * 60 use, and a fixed point of {@link parseMazeFile} +
  * {@link serializeMazeFile} (parse(write(f)) rewrites byte-identical).
  * A custom file's header reads identity → authorship → mechanics:
- * maze, tier, custom, name, then the Tier's flags (ADR 0022).
+ * maze, tier, custom, name, then the Tier's flags (ADR 0022); a Day
+ * file's reads maze, collection day (ADR 0025).
  */
 export function serializeMazeFile(file: Pick<MazeFile, 'meta' | 'content'>): string {
   const { meta, content } = file
-  const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`, `tier ${meta.tier}`]
+  const rules = meta.collection === 'day' ? DAY_MECHANICS : TIER_RULES[meta.tier]
+  const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`]
+  if (meta.collection === 'day') {
+    lines.push('collection day')
+  } else {
+    lines.push(`tier ${meta.tier}`)
+  }
   if (meta.customId !== undefined) {
     lines.push(`custom ${meta.customId}`)
   }
   if (meta.name !== undefined) {
     lines.push(`name ${meta.name}`)
   }
-  if (TIER_RULES[meta.tier].timer) {
+  if (rules.timer) {
     lines.push('timer on')
   }
-  if (TIER_RULES[meta.tier].gravity === 'radial') {
+  if (rules.gravity === 'radial') {
     lines.push('gravity centre')
   }
   const gates = (wall: WallWord): string[] =>

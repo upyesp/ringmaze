@@ -6,6 +6,7 @@ import {
   degreeToRadians,
   halfAngleToSpan,
   loadMazeFile,
+  loadTierMazeFile,
   parseMazeFileContent,
   radiansToDegrees,
   serializeMazeFile,
@@ -262,6 +263,129 @@ describe('the loader is strict but friendly', () => {
     const error = errorOf(valid().replace('tier warm-up', 'tier warmups'))
     expect(error.message).toContain('warmups')
     expect(error.message).toContain('did you mean "warm-up"')
+  })
+})
+
+describe('the Day collection in the language (ADR 0025)', () => {
+  /** A minimal well-formed Day file: the Warm-Up body, a collection line instead of a Tier. */
+  const validDay = (overrides: Partial<Record<'rim' | 'moatOuter' | 'moatInner' | 'home', string>> = {}): string =>
+    valid(overrides).replace('tier warm-up', 'collection day')
+
+  it('declares itself a Day Maze in-file, and the loader believes the file', () => {
+    const file = loadMazeFile(validDay())
+    expect(file.meta.collection).toBe('day')
+    expect(file.meta.tier).toBeUndefined()
+    expect(file.meta.number).toBe(1)
+    expect(file.meta.provenance).toEqual([])
+  })
+
+  it('builds the Day mechanics: no Timer, gravity down the screen', () => {
+    const file = loadMazeFile(validDay())
+    expect(file.maze.hasTimer).toBe(false)
+    expect(file.maze.gravityMode).toBeUndefined()
+  })
+
+  it('keeps Tier files and Day files mutually exclusive, whichever line comes second', () => {
+    const tierThenDay = valid().replace('tier warm-up', 'tier warm-up\ncollection day')
+    expect(errorOf(tierThenDay).message).toContain('never both')
+    expect(errorOf(tierThenDay).line).toBe(3)
+    const dayThenTier = validDay().replace('collection day', 'collection day\ntier warm-up')
+    expect(errorOf(dayThenTier).message).toContain('never both')
+    expect(errorOf(dayThenTier).line).toBe(3)
+  })
+
+  it('rejects a collection word it does not know, suggesting the near miss', () => {
+    expect(errorOf(validDay().replace('collection day', 'collection')).message).toContain(
+      'a collection line names the collection',
+    )
+    expect(errorOf(validDay().replace('collection day', 'collection da')).message).toContain(
+      'did you mean "day"',
+    )
+    expect(errorOf(validDay().replace('collection day', 'collection week')).message).toContain(
+      'is not a collection',
+    )
+  })
+
+  it('rejects a second collection line', () => {
+    expect(errorOf(validDay().replace('collection day', 'collection day\ncollection day')).message).toContain(
+      'a second collection line',
+    )
+  })
+
+  it('refuses a Day Maze that claims player authorship: no custom or name line', () => {
+    const dayWithCustom = validDay().replace('collection day', 'collection day\ncustom 7k3f9a')
+    expect(errorOf(dayWithCustom).message).toContain('a Day Maze is not player-authored')
+    const customThenDay = valid().replace('tier warm-up', 'custom 7k3f9a\ncollection day')
+    expect(errorOf(customThenDay).message).toContain('a Day Maze is not player-authored')
+    const dayWithName = validDay().replace('collection day', 'collection day\nname The Fifteenth')
+    expect(errorOf(dayWithName).message).toContain('a Day Maze carries no name line')
+    const nameThenDay = valid().replace('tier warm-up', 'name The Fifteenth\ncollection day')
+    expect(errorOf(nameThenDay).message).toContain('a Day Maze carries no name line')
+  })
+
+  it('refuses flags the Day collection does not carry', () => {
+    expect(errorOf(validDay().replace('collection day', 'collection day\ntimer on')).message).toContain(
+      'the Day collection has no Timer',
+    )
+    expect(errorOf(validDay().replace('collection day', 'collection day\ngravity centre')).message).toContain(
+      'only the Black Hole Tier pulls toward the centre',
+    )
+  })
+
+  it('asks for a collection when the file declares neither a Tier nor a Day', () => {
+    const error = errorOf(validDay().replace('collection day\n', ''))
+    expect(error.line).toBe(0)
+    expect(error.message).toContain('never says its collection')
+    expect(error.message).toContain('collection day')
+  })
+
+  it('round-trips a hand-written Day file byte for byte: every part kind a Day Maze carries', () => {
+    const text = [
+      '# Day 15 · transcribed from seed "daily-015" (generator v4)',
+      '',
+      'maze 15',
+      'collection day',
+      '',
+      '# --- Outer Ring ---',
+      'gate rim        at 0, span 23',
+      'gate rim        at 93, span 21',
+      'gate rim        at 314, span 23',
+      'gate moat-outer at 152, span 27',
+      'gate moat-outer at 96, span 29',
+      'paddle outer    at 129',
+      '',
+      '# --- Inner Ring ---',
+      'gate moat-inner at 96, span 23',
+      'gate home       at 234, span 34',
+      'paddle inner    at 265',
+      '',
+      '# --- Fixed parts (never turn) ---',
+      'cove at 20',
+      'pocket at 0',
+    ].join('\n') + '\n'
+    const file = loadMazeFile(text)
+    expect(file.meta.collection).toBe('day')
+    expect(file.meta.number).toBe(15)
+    expect(file.maze.hasTimer).toBe(false)
+    expect(serializeMazeFile(file)).toBe(text)
+  })
+
+  it('refuses to load Day text through the Tier loader: a Day Maze is never a Template and never Custom', () => {
+    const file = loadTierMazeFile(valid())
+    expect(file.meta.tier).toBe('warm-up')
+    const tierErrorOf = (text: string): MazeFileError => {
+      try {
+        loadTierMazeFile(text)
+      } catch (error) {
+        expect(error, 'the Tier loader rejects it with a MazeFileError').toBeInstanceOf(MazeFileError)
+        return error as MazeFileError
+      }
+      throw new Error('expected the Tier loader to reject this file')
+    }
+    const error = tierErrorOf(validDay())
+    expect(error.line).toBe(0)
+    expect(error.message).toContain('Day collection')
+    expect(error.message).toContain('never a Template')
   })
 })
 

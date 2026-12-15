@@ -1,7 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
-import { loadMazeFile, serializeMazeFile } from '../content/maze-file'
+import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
 import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
 import { EditorFlow } from './editor-flow'
@@ -328,7 +328,7 @@ export class RingMazeApp {
     // always parses — the store validated it at save/import and again at
     // every boot — so a throw here is a store bug, and a loud one beats
     // a Custom that plays a Maze its file does not describe.
-    const file = loadMazeFile(entry.fileText)
+    const file = loadTierMazeFile(entry.fileText)
     this.#session = new GameSession(file.maze, {
       // The stored Pars, passed through untouched — the derivation a
       // played Maze gets from its curated entry.

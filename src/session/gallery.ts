@@ -83,7 +83,11 @@ export interface LifetimeTotal {
 /**
  * The header's lifetime total, over the loaded Mazes. Thirty loaded read
  * "n / 90" (spec: 'shown as "n / 90"'); until the full set ships the
- * denominator is the loaded count's.
+ * denominator is the loaded count's. Day Stars are excluded by
+ * construction: the total reads only the loaded played set's `tier:number`
+ * keys, and day bests persist under the collection's `day:NNN` keys
+ * (ADR 0025) — so the header stays the story's X/180, however many day
+ * Stars a device earns. tests/gallery.test.ts pins the exclusion.
  */
 export function lifetimeStars(progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze }[]): LifetimeTotal {
   const earned = mazes.reduce((sum, played) => sum + (progress.bestStars(keyOf(played.curated)) ?? 0), 0)

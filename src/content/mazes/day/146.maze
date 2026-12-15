@@ -1,0 +1,21 @@
+# Day Maze 146 · Puzzle of the Day · transcribed from seed "daily-146" (generator v4)
+
+maze 146
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 71, span 22
+gate moat-outer at 262, span 29
+gate moat-outer at 317, span 29
+gate moat-outer at 141, span 26
+paddle outer    at 314
+
+# --- Inner Ring ---
+gate moat-inner at 262, span 24
+gate home       at 62, span 33
+paddle inner    at 85
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

@@ -1,0 +1,22 @@
+# Day Maze 254 · Puzzle of the Day · transcribed from seed "daily-254" (generator v4)
+
+maze 254
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 274, span 22
+gate rim        at 75, span 22
+gate moat-outer at 212, span 27
+gate moat-outer at 159, span 29
+gate moat-outer at 264, span 29
+paddle outer    at 20
+
+# --- Inner Ring ---
+gate moat-inner at 159, span 22
+gate home       at 310, span 33
+paddle inner    at 340
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

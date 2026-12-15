@@ -1,0 +1,21 @@
+# Day Maze 290 · Puzzle of the Day · transcribed from seed "daily-290" (generator v4)
+
+maze 290
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 72, span 23
+gate moat-outer at 82, span 26
+gate moat-outer at 299, span 29
+gate moat-outer at 213, span 27
+paddle outer    at 107
+
+# --- Inner Ring ---
+gate moat-inner at 299, span 21
+gate home       at 105, span 36
+paddle inner    at 131
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

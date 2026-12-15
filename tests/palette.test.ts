@@ -20,6 +20,7 @@ const NAMED_COLOURS = [
   'accent',
   'fail',
   'onFail',
+  'notice',
   'star',
   'hint',
   'wallOuter',
@@ -65,6 +66,8 @@ const bodyTextPairs = (p: ThemePalette): [string, string, string][] => [
   ['accent text on cards', p.accent, p.surface],
   ['fail text on background', p.fail, p.bg],
   ['confirm text on the fail fill', p.onFail, p.fail],
+  ['notice text on background', p.notice, p.bg],
+  ['notice text on cards', p.notice, p.surface],
   ['star text on background', p.star, p.bg],
   ['star text on cards', p.star, p.surface],
   ...TIERS.map(

@@ -8,11 +8,11 @@ import { partIconSvg } from '../src/presentation/editor-part-icons'
  * like on the board, in the theme's colours.
  */
 describe('the part-control miniatures', () => {
-  it('the gate shows the rim’s gap under the Spout, lips at the opening', () => {
+  it('the gate shows the rim’s gap under the Spout — no lips (lips belong to the Cove’s pocket)', () => {
     const svg = partIconSvg('gate')
     expect(svg).toContain('class="wall wall-outer"')
-    expect(svg).toContain('class="pocket-lip"')
     expect(svg).toContain('class="spout"')
+    expect(svg).not.toContain('pocket-lip')
   })
 
   it('the cove shows lips and the checker between them', () => {

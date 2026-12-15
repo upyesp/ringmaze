@@ -65,14 +65,14 @@ const rampPoints = Array.from({ length: 9 }, (_, k) => {
 }).join(' ')
 
 const icons: Record<AddablePartKind, string> = {
-  // The Entry Gate: the rim's gap under the Spout, its pocket lips at
-  // the edges of the opening.
+  // The Entry Gate: the rim's gap with the Spout above it — the gap
+  // IS the gate (a passage through the wall), so no lips: lips belong
+  // to the Cove's pocket, and the spout dot keeps this icon distinct
+  // from the Cove's and the Ramp's.
   gate: svg(
     [
       `<path class="wall wall-outer" d="${arcPath(32, 80, 56, 240, 257)}"/>`,
       `<path class="wall wall-outer" d="${arcPath(32, 80, 56, 283, 300)}"/>`,
-      `<path class="pocket-lip" d="${lipLine(32, 80, 48, 64, 257)}"/>`,
-      `<path class="pocket-lip" d="${lipLine(32, 80, 48, 64, 283)}"/>`,
       '<line class="spout-stem" x1="32" y1="13" x2="32" y2="22"/>',
       '<circle class="spout" cx="32" cy="9" r="5.5"/>',
     ].join(''),

@@ -352,7 +352,8 @@ h1 {
    demo's markup (demo-screen.ts) reuses these same named parts, so the
    Maze it plays wears the theme too. */
 .maze-preview .wall,
-.maze-demo .wall {
+.maze-demo .wall,
+.editor-maze .wall {
   fill: none;
   stroke-width: 5;
   stroke-linecap: round;
@@ -362,39 +363,46 @@ h1 {
    the same hue at half alpha (ADR 0019): two walls to a Ring, and the
    pairs tell apart at a glance. */
 .maze-preview .wall-outer,
-.maze-demo .wall-outer {
+.maze-demo .wall-outer,
+.editor-maze .wall-outer {
   stroke: var(--wall-outer);
 }
 
 .maze-preview .wall-inner,
-.maze-demo .wall-inner {
+.maze-demo .wall-inner,
+.editor-maze .wall-inner {
   stroke: var(--wall-inner);
 }
 
 .maze-preview .channel-fill,
-.maze-demo .channel-fill {
+.maze-demo .channel-fill,
+.editor-maze .channel-fill {
   fill-opacity: 0.5;
 }
 
 .maze-preview .channel-outer,
-.maze-demo .channel-outer {
+.maze-demo .channel-outer,
+.editor-maze .channel-outer {
   fill: var(--wall-outer);
 }
 
 .maze-preview .channel-inner,
-.maze-demo .channel-inner {
+.maze-demo .channel-inner,
+.editor-maze .channel-inner {
   fill: var(--wall-inner);
 }
 
 .maze-preview .paddle,
-.maze-demo .paddle {
+.maze-demo .paddle,
+.editor-maze .paddle {
   stroke: var(--paddle);
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .maze-preview .pocket-lip,
-.maze-demo .pocket-lip {
+.maze-demo .pocket-lip,
+.editor-maze .pocket-lip {
   stroke: var(--pocket);
   stroke-width: 4;
   stroke-linecap: round;
@@ -402,12 +410,14 @@ h1 {
 
 /* A Cove's checker, between its lips: the lips' colour, as the scene fills it. */
 .maze-preview .cove-check,
-.maze-demo .cove-check {
+.maze-demo .cove-check,
+.editor-maze .cove-check {
   fill: var(--pocket);
 }
 
 .maze-preview .trap,
-.maze-demo .trap {
+.maze-demo .trap,
+.editor-maze .trap {
   fill: var(--trap);
   /* As clearly as the scene draws it: the one hazard is never floor. */
   fill-opacity: 0.5;
@@ -416,7 +426,8 @@ h1 {
 }
 
 .maze-preview .home,
-.maze-demo .home {
+.maze-demo .home,
+.editor-maze .home {
   fill: var(--home);
 }
 
@@ -425,7 +436,8 @@ h1 {
    edged in the Trap's colour. The fixed floor under the pair draws in
    its Ring's own colour: it bridges that Ring's Channel (ADR 0019). */
 .maze-preview .ramp,
-.maze-demo .ramp {
+.maze-demo .ramp,
+.editor-maze .ramp {
   fill: none;
   stroke: var(--paddle);
   stroke-width: 4;
@@ -433,7 +445,8 @@ h1 {
 }
 
 .maze-preview .chasm,
-.maze-demo .chasm {
+.maze-demo .chasm,
+.editor-maze .chasm {
   fill: none;
   stroke: var(--trap);
   stroke-width: 2;
@@ -441,44 +454,51 @@ h1 {
 }
 
 .maze-preview .fixed-floor,
-.maze-demo .fixed-floor {
+.maze-demo .fixed-floor,
+.editor-maze .fixed-floor {
   fill: none;
   stroke-width: 5;
   stroke-linecap: round;
 }
 
 .maze-preview .floor-outer,
-.maze-demo .floor-outer {
+.maze-demo .floor-outer,
+.editor-maze .floor-outer {
   stroke: var(--wall-outer);
 }
 
 .maze-preview .floor-inner,
-.maze-demo .floor-inner {
+.maze-demo .floor-inner,
+.editor-maze .floor-inner {
   stroke: var(--wall-inner);
 }
 
 /* A Black Hole Maze's backdrop and hub: the deep-space disc behind the
    Maze, the dark core and the accretion ring at its centre. */
 .maze-preview .bh-backdrop,
-.maze-demo .bh-backdrop {
+.maze-demo .bh-backdrop,
+.editor-maze .bh-backdrop {
   fill: color-mix(in srgb, var(--bg) 82%, var(--tier-accent, var(--accent)));
 }
 
 .maze-preview .bh-star,
-.maze-demo .bh-star {
+.maze-demo .bh-star,
+.editor-maze .bh-star {
   fill: var(--text);
   fill-opacity: 0.55;
 }
 
 .maze-preview .bh-core,
-.maze-demo .bh-core {
+.maze-demo .bh-core,
+.editor-maze .bh-core {
   fill: var(--bg);
   stroke: var(--text);
   stroke-width: 1.5;
 }
 
 .maze-preview .bh-ring,
-.maze-demo .bh-ring {
+.maze-demo .bh-ring,
+.editor-maze .bh-ring {
   fill: none;
   stroke: var(--tier-accent, var(--accent));
   stroke-width: 3;
@@ -488,26 +508,30 @@ h1 {
 
 /* The preview's Spout wears the Maze's Tier accent, like the stage's. */
 .maze-preview .spout,
-.maze-demo .spout {
+.maze-demo .spout,
+.editor-maze .spout {
   fill: var(--tier-accent, var(--accent));
 }
 
 .maze-preview .spout-stem,
-.maze-demo .spout-stem {
+.maze-demo .spout-stem,
+.editor-maze .spout-stem {
   stroke: var(--tier-accent, var(--accent));
   stroke-width: 4;
   stroke-linecap: round;
 }
 
 .maze-preview .timer-badge circle,
-.maze-demo .timer-badge circle {
+.maze-demo .timer-badge circle,
+.editor-maze .timer-badge circle {
   fill: none;
   stroke: var(--star);
   stroke-width: 2.5;
 }
 
 .maze-preview .timer-badge line,
-.maze-demo .timer-badge line {
+.maze-demo .timer-badge line,
+.editor-maze .timer-badge line {
   stroke: var(--star);
   stroke-width: 2.5;
   stroke-linecap: round;
@@ -1071,9 +1095,19 @@ h1 {
   gap: 6px;
 }
 
-/* Back and Save share one row below the board (the editing pane has
-   no read-only title above: the name field is the Maze's one name). */
+/* The footer below the board reads top-to-bottom like the pane: the
+   locked rules, then Back and Save together on one row (the editing
+   pane has no read-only title above: the name field is the Maze's one
+   name). */
 .editor-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 480px);
+}
+
+.editor-footer-actions {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1179,7 +1213,9 @@ h1 {
   -webkit-user-select: text;
 }
 
-/* The part controls: add per kind, remove for the selection. */
+/* The part controls: one icon-and-word button per kind, remove for the
+   selection. The icons are miniatures of the parts themselves (see
+   editor-part-icons.ts) — the same named shapes the previews draw. */
 .editor-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1188,7 +1224,10 @@ h1 {
 }
 
 .editor-action {
-  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -1196,6 +1235,12 @@ h1 {
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+.editor-action-icon {
+  width: 34px;
+  height: 26px;
+  display: block;
 }
 
 .editor-action:disabled {

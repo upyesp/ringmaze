@@ -1,4 +1,4 @@
-import { buildDayRegistry } from './day-registry'
+import { buildDayRegistry, type DayRegistry } from './day-registry'
 import { DAY_MAZE_TEXTS, TIER_MAZE_TEXTS } from './maze-texts'
 import { buildPlayedSet } from './played-set'
 
@@ -27,6 +27,8 @@ export type { PlayedMaze } from './played-set'
 
 /** Today's Puzzle of the Day: the Day Maze the UTC calendar offers (ADR 0025). */
 export const puzzleOfDay = days.puzzleOfDay
+/** The Day registry as one object: what the app injects to open the Puzzle of the Day. */
+export const dayRegistry: DayRegistry = days
 /** The Day Maze for an ordinal day number; throws outside 1…366. */
 export const dayMazeFor = days.dayMazeFor
 /** The file for a Day Maze; every Day Maze ships as one. */

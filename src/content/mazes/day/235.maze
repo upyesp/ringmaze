@@ -1,0 +1,21 @@
+# Day Maze 235 · Puzzle of the Day · transcribed from seed "daily-235" (generator v4)
+
+maze 235
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 113, span 21
+gate moat-outer at 246, span 29
+gate moat-outer at 186, span 30
+gate moat-outer at 305, span 28
+paddle outer    at 213
+
+# --- Inner Ring ---
+gate moat-inner at 186, span 21
+gate home       at 339, span 35
+paddle inner    at 14
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

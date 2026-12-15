@@ -2,12 +2,12 @@ import type { AddablePartKind } from '../session/editor'
 
 /**
  * Miniature drawings of the four addable parts, one per editor control
- * button: the same shapes the maze preview draws — the rim's gap under
- * the Spout (the Entry Gate), the Cove's checker between its lips, the
- * Trap's annular sector, the Ramp rising over its Chasm — wearing the
- * same named classes and theme colours, so what a button offers is
- * what the part looks like on the board. The markup is static: each
- * icon is computed once, at module load.
+ * button: the same shapes the maze preview draws — the rim's gap (the
+ * Entry Gate), the Cove's checker between its lips, the Trap's annular
+ * sector, the Ramp rising over its Chasm — wearing the same named
+ * classes and theme colours, so what a button offers is what the part
+ * looks like on the board. The markup is static: each icon is computed
+ * once, at module load.
  */
 
 interface Polar {
@@ -65,16 +65,14 @@ const rampPoints = Array.from({ length: 9 }, (_, k) => {
 }).join(' ')
 
 const icons: Record<AddablePartKind, string> = {
-  // The Entry Gate: the rim's gap with the Spout above it — the gap
-  // IS the gate (a passage through the wall), so no lips: lips belong
-  // to the Cove's pocket, and the spout dot keeps this icon distinct
-  // from the Cove's and the Ramp's.
+  // The Entry Gate: the rim's gap, and nothing else — the gap IS the
+  // gate (a passage through the wall). No lips (they belong to the
+  // Cove's pocket) and no Spout: the stem-and-dot above the gap read
+  // as clutter, not as the gate.
   gate: svg(
     [
       `<path class="wall wall-outer" d="${arcPath(32, 80, 56, 240, 257)}"/>`,
       `<path class="wall wall-outer" d="${arcPath(32, 80, 56, 283, 300)}"/>`,
-      '<line class="spout-stem" x1="32" y1="13" x2="32" y2="22"/>',
-      '<circle class="spout" cx="32" cy="9" r="5.5"/>',
     ].join(''),
   ),
   // The Cove: two lips, the checker between them.
@@ -88,13 +86,16 @@ const icons: Record<AddablePartKind, string> = {
   // The Trap: the filled annular sector, half-alpha like the scene's.
   trap: svg(`<path class="trap" d="${sectorCell(32, 74, 30, 60, 240, 300)}"/>`),
   // The Jump: fixed floor either side of the dashed Chasm, the Ramp
-  // rising inward to the cliff.
+  // rising inward to the cliff — drawn a half-turn from the board's
+  // own orientation, which reads better at button size.
   jump: svg(
     [
+      '<g transform="rotate(180 32 24)">',
       `<path class="fixed-floor floor-outer" d="${arcPath(32, 90, 56, 240, 262)}"/>`,
       `<path class="fixed-floor floor-outer" d="${arcPath(32, 90, 56, 278, 300)}"/>`,
       `<path class="chasm" d="${arcPath(32, 90, 56, 262, 278)}"/>`,
       `<polyline class="ramp" points="${rampPoints}"/>`,
+      '</g>',
     ].join(''),
   ),
 }

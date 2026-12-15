@@ -1,5 +1,5 @@
 import type { RingMazeApp } from '../session/app'
-import { mazeLabel, type CustomCard, type CustomSection, type DeleteConfirmation, type GalleryCard } from '../session/gallery'
+import { mazeLabel, type CustomCard, type CustomSection, type DaySection, type DeleteConfirmation, type GalleryCard } from '../session/gallery'
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 import { mountImportDialog, type ImportDialog } from './import-dialog'
@@ -220,6 +220,65 @@ function buildCustomSection(app: RingMazeApp, section: CustomSection, showDelete
   return sectionEl
 }
 
+/**
+ * The Puzzle of the Day section (ADR 0025, ticket #79): the one button
+ * between the header and the progression Cards — the day Maze's
+ * model-drawn Preview, "Puzzle of the Day" with the fixed "15 June"
+ * date, and the Stars earned once solved (none before it). Always
+ * unlocked (the model's `unlocked: true` — no disabled, no lock
+ * marking), and its activation routes through the app like every
+ * card's: the click is the day-open intent, whose play path ticket #80
+ * wires. The section and button carry their own classes — not a Tier
+ * section's, not a progression card's — the day Maze is no Card of
+ * the campaign, and the DOM says so.
+ */
+function buildDaySection(app: RingMazeApp, section: DaySection): HTMLElement {
+  const sectionEl = document.createElement('section')
+  sectionEl.className = 'day-section'
+  sectionEl.dataset.section = 'day'
+  const heading = document.createElement('h2')
+  heading.className = 'day-name'
+  heading.textContent = section.label
+  sectionEl.appendChild(heading)
+
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'day-card'
+  button.dataset.dayCard = ''
+  button.dataset.day = String(section.card.day)
+  button.setAttribute('aria-label', `${section.label}, ${section.dateLabel}`)
+  button.addEventListener('click', () => {
+    app.openDayMaze()
+  })
+
+  const preview = document.createElement('span')
+  preview.className = 'maze-preview-frame'
+  preview.innerHTML = mazePreviewSvg(section.card.maze)
+  button.appendChild(preview)
+
+  const name = document.createElement('span')
+  name.className = 'maze-name'
+  name.textContent = section.label
+  button.appendChild(name)
+
+  const date = document.createElement('span')
+  date.className = 'day-date'
+  date.dataset.dayDate = ''
+  date.textContent = section.dateLabel
+  button.appendChild(date)
+
+  const stars = document.createElement('span')
+  stars.className = 'maze-stars'
+  stars.dataset.dayStars = ''
+  // No Stars before a solve (ADR 0025: the Stars earned once solved);
+  // after one, the card idiom's filled-and-hollow text.
+  stars.textContent = section.card.bestStars === null ? '' : starsText(section.card.bestStars)
+  button.appendChild(stars)
+
+  sectionEl.appendChild(button)
+  return sectionEl
+}
+
 /** What the gallery screen shows, rebuilt on refresh: cards and header total. */
 export interface GalleryScreen {
   /** Re-render from the app's current state (cards, unlock, total). */
@@ -405,6 +464,11 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     // a Custom card carries its inherited Tier's the same way.
     list.replaceChildren(
       ...app.sections().flatMap((section) => {
+        if (section.kind === 'day') {
+          // The Puzzle of the Day (ADR 0025): between the header and
+          // the progression Cards — first in the Session's order.
+          return [buildDaySection(app, section)]
+        }
         if (section.kind === 'custom') {
           // Hide-empty: with no Custom Mazes stored the section would
           // be a heading and nothing else — the menu carries the

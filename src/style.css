@@ -290,7 +290,24 @@ h1 {
   gap: 8px;
 }
 
-.tier-name {
+/* The gallery's Puzzle of the Day section (ADR 0025, ticket #79):
+   between the header and the progression Cards — one always-unlocked
+   button for today's Day Maze, before every Tier section. */
+.day-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The day card's date line: the fixed "15 June" label (never the
+   locale), quiet beside the name. */
+.day-date {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.tier-name,
+.day-name {
   margin: 0;
   color: var(--tier-accent, var(--accent));
   font-size: 18px;
@@ -309,7 +326,8 @@ h1 {
   padding-bottom: 8px;
 }
 
-.maze-card {
+.maze-card,
+.day-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -317,7 +335,9 @@ h1 {
   width: 100%;
   padding: 12px 10px;
   background: var(--surface);
-  /* The Tier accent tints the card's edge; the fill keeps the surface. */
+  /* The Tier accent tints the card's edge; the fill keeps the surface.
+     The day card sets no --tier-accent: it wears the app accent (it is
+     no Tier's card, ADR 0025). */
   border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
   border-radius: 14px;
   color: var(--text);
@@ -326,7 +346,8 @@ h1 {
   cursor: pointer;
 }
 
-.maze-card:focus-visible {
+.maze-card:focus-visible,
+.day-card:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }

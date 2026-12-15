@@ -20,12 +20,12 @@
 import { writeFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATOR_VERSION, generateMaze } from '../src/content/generator'
-import { MIN_GAP_UNITS, minOpeningUnits, wallArcs } from '../src/content/maze'
-import { loadMazeFile, MIN_ROUNDED_RIM_PIECE_UNITS, serializeMazeFile, toMazeFileContent, type MazeFileContent } from '../src/content/maze-file'
+import { loadMazeFile, serializeMazeFile, toMazeFileContent, type MazeFileContent } from '../src/content/maze-file'
 import type { MazeModel, PocketModel } from '../src/content/maze'
 import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
-import { judgeMaze, verifyMaze, type CurationVerdict, type CuratedMaze } from '../src/content/verify'
+import { verifyMaze, type CurationVerdict, type CuratedMaze } from '../src/content/verify'
 import type { Route } from '../src/content/solver'
+import { judgeFileText, nudgeRepair, type RepairOutcome } from './file-curation'
 
 /** The played seeds per Tier, in order (the transcription manifest; the
  * files carry them as provenance once written). */
@@ -88,194 +88,41 @@ function render(metaSeed: string, tier: Tier, number: number, content: MazeFileC
   })
 }
 
-/** Copy the content with one position nudged; positions only. The kind
- * is one of paddle:<i>, trap:<i>, gate:<i> (global gate index),
- * jump-from:<i>, jump-to:<i>. */
-function nudgeDegree(content: MazeFileContent, at: { kind: string; index: number }, delta: number): MazeFileContent {
-  if (at.kind.startsWith('paddle:')) {
-    const paddles = content.paddles.map((paddle, index) =>
-      index === at.index ? { ...paddle, degree: (paddle.degree + delta + 360) % 360 } : paddle,
-    )
-    return { ...content, paddles }
-  }
-  if (at.kind.startsWith('trap:')) {
-    const traps = content.traps.map((trap, index) =>
-      index === at.index ? { ...trap, degree: (trap.degree + delta + 360) % 360 } : trap,
-    )
-    return { ...content, traps }
-  }
-  if (at.kind.startsWith('jump-from:')) {
-    const jumps = content.jumps.map((jump, index) =>
-      index === at.index ? { ...jump, from: (jump.from + delta + 360) % 360 } : jump,
-    )
-    return { ...content, jumps }
-  }
-  if (at.kind.startsWith('jump-to:')) {
-    const jumps = content.jumps.map((jump, index) =>
-      index === at.index ? { ...jump, to: (jump.to + delta + 360) % 360 } : jump,
-    )
-    return { ...content, jumps }
-  }
-  const gates = content.gates.map((gate, index) => {
-    if (index !== at.index) {
-      return gate
-    }
-    // The Entry Gate under the Spout never moves.
-    if (gate.wall === 'rim' && gate.degree === 0) {
-      return gate
-    }
-    return { ...gate, degree: (gate.degree + delta + 360) % 360 }
-  })
-  return { ...content, gates }
-}
-
-/** Copy the content with one gate's span nudged (the second wave). */
-function nudgeSpan(content: MazeFileContent, at: { kind: string; index: number }, delta: number): MazeFileContent {
-  const gates = content.gates.map((gate, index) =>
-    index === at.index && !(gate.wall === 'rim' && gate.degree === 0) ? { ...gate, span: gate.span + delta } : gate,
-  )
-  return { ...content, gates }
-}
-
-/** Every nudgable position, in repair priority order. */
-function movablePositions(content: MazeFileContent): readonly { kind: string; index: number }[] {
-  const moves: { kind: string; index: number }[] = []
-  content.paddles.forEach((_, index) => moves.push({ kind: `paddle:${index}`, index }))
-  content.traps.forEach((_, index) => moves.push({ kind: `trap:${index}`, index }))
-  content.gates.forEach((gate, index) => {
-    if (gate.wall === 'moat-outer' || gate.wall === 'moat-inner' || gate.wall === 'home' || (gate.wall === 'rim' && gate.degree !== 0)) {
-      moves.push({ kind: `gate:${index}`, index })
-    }
-  })
-  content.jumps.forEach((_, index) => {
-    moves.push({ kind: `jump-from:${index}`, index })
-    moves.push({ kind: `jump-to:${index}`, index })
-  })
-  return moves
-}
-
-interface Attempt {
-  readonly content: MazeFileContent
-  readonly maze: MazeModel
-  readonly verdict: CurationVerdict
-}
-
-/** Load + solve + judge one candidate; throws when the candidate breaks a file rule. */
-function attempt(metaSeed: string, tier: Tier, number: number, content: MazeFileContent, nudges: readonly string[]): Attempt {
-  const text = render(metaSeed, tier, number, content, nudges)
-  const file = loadMazeFile(text)
-  // The rim's wall-piece floor (ADR 0015, pinned by the content tests):
-  // whole-degree rounding can shave a wall piece below the rung the
-  // generator kept, so the gate catches it here and the nudge ladder
-  // repairs it like any other rejection. The floor is the file
-  // format's own (the rung's whole-degree image).
-  const rim = file.maze.outer.outerWall
-  const narrowestPiece = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
-  if (narrowestPiece < MIN_ROUNDED_RIM_PIECE_UNITS) {
-    return {
-      content,
-      maze: file.maze,
-      verdict: { key: `${tier}:${number}`, tier, verified: null, rejection: 'below-min-gap' },
-    }
-  }
-  // A Maze with a hairline opening is rejected without paying for a
-  // solve (the same verdict curation's judge would reach).
-  const gap = minOpeningUnits(file.maze)
-  if (gap < MIN_GAP_UNITS) {
-    return {
-      content,
-      maze: file.maze,
-      verdict: { key: `${tier}:${number}`, tier, verified: null, rejection: "below-min-gap" },
-    }
-  }
-  const verified = verifyMaze(file.maze, `${tier}:${number}`, tier)
-  const verdict = judgeMaze(verified, `${tier}:${number}`, tier)
-  return { content, maze: file.maze, verdict }
-}
-
 /**
- * The repair ladder's nudge rung (ADR 0020): try every movable position
- × ±1°, then every gate span ±1°, keeping any candidate that passes.
- * A bounded search — the Solver costs seconds per candidate — capped
- * at 48 candidates before the Maze is reported unrepairable.
+ * The repair ladder's nudge rung (ADR 0020, the ladder shared in
+ * file-curation.ts): a bounded search — the Solver costs seconds per
+ * candidate — capped at 48 candidates before the Maze is reported
+ * unrepairable; each accepted repair is logged as it is found.
  */
-function nudgeRepair(metaSeed: string, tier: Tier, number: number, start: MazeFileContent): { text: string; nudges: string[]; verdict: CurationVerdict; maze: MazeModel } | null {
-  const describe = (move: { kind: string; index: number }, delta: number): string => {
-    const [kind, rawIndex] = [move.kind.split(':')[0]!, Number(move.kind.split(':')[1])]
-    const before =
-      kind === 'paddle'
-        ? start.paddles[rawIndex]!
-        : kind === 'trap'
-          ? start.traps[rawIndex]!
-          : kind.startsWith('jump')
-            ? start.jumps[rawIndex]!
-            : start.gates[rawIndex]!
-    const degree = 'degree' in before ? before.degree : kind === 'jump-from' ? (before as { from: number }).from : (before as { to: number }).to
-    const name =
-      kind === 'paddle'
-        ? `paddle ${start.paddles[rawIndex]!.ring}`
-        : kind === 'trap'
-          ? `trap`
-          : kind.startsWith('jump')
-            ? `jump ${kind === 'jump-from' ? 'take-off' : 'landing'}`
-            : `gate ${start.gates[rawIndex]!.wall}`
-    return `${name} ${degree} → ${(degree + delta + 360) % 360}`
-  }
-
-  const positionMoves = movablePositions(start)
+function repairWithNudges(metaSeed: string, tier: Tier, number: number, start: MazeFileContent): RepairOutcome | null {
   let solves = 0
   const cap = 48
-  const consider = (content: MazeFileContent, nudges: string[]): { text: string; nudges: string[]; verdict: CurationVerdict; maze: MazeModel } | null => {
+  const consider = (content: MazeFileContent, nudges: readonly string[]): RepairOutcome | null => {
     if (solves >= cap) {
       return null
     }
     solves += 1
     try {
       const result = attempt(metaSeed, tier, number, content, nudges)
-      return result.verdict.rejection === null ? { text: render(metaSeed, tier, number, content, nudges), nudges, verdict: result.verdict, maze: result.maze } : null
+      return result.verdict.rejection === null
+        ? { text: render(metaSeed, tier, number, content, nudges), nudges, verdict: result.verdict, maze: result.maze }
+        : null
     } catch {
       return null
     }
   }
-
-  for (const move of positionMoves) {
-    for (const delta of [1, -1]) {
-      const moved = nudgeDegree(start, move, delta)
-      if (moved === start) {
-        continue
-      }
-      const fixed = consider(moved, [describe(move, delta)])
-      if (fixed !== null) {
-        console.log(`      nudged: ${fixed.nudges.join('; ')} (${solves} candidate${solves === 1 ? '' : 's'} tried)`)
-        return fixed
-      }
-    }
+  const fixed = nudgeRepair(start, consider)
+  if (fixed !== null) {
+    console.log(`      nudged: ${fixed.nudges.join('; ')} (${solves} candidate${solves === 1 ? '' : 's'} tried)`)
+  } else {
+    console.log(`      no single nudge repaired it (${solves} candidates tried)`)
   }
-  const gateMoves = content_gateSpans(start)
-  for (const move of gateMoves) {
-    for (const delta of [1, -1]) {
-      const moved = nudgeSpan(start, move, delta)
-      const fixed = consider(moved, [`span of gate ${start.gates[move.index]!.wall} ${start.gates[move.index]!.degree} → ${moved.gates[move.index]!.span}`])
-      if (fixed !== null) {
-        console.log(`      nudged: ${fixed.nudges.join('; ')} (${solves} candidate${solves === 1 ? '' : 's'} tried)`)
-        return fixed
-      }
-    }
-  }
-  console.log(`      no single nudge repaired it (${solves} candidates tried)`)
-  return null
+  return fixed
 }
 
-/** Every gate's span position, in wall order. */
-function content_gateSpans(content: MazeFileContent): readonly { kind: string; index: number }[] {
-  const moves: { kind: string; index: number }[] = []
-  content.gates.forEach((gate, index) => {
-    if (gate.wall === 'rim' && gate.degree === 0) {
-      return
-    }
-    moves.push({ kind: `gate:${index}`, index })
-  })
-  return moves
+/** Load + solve + judge one candidate; throws when the candidate breaks a file rule. */
+function attempt(metaSeed: string, tier: Tier, number: number, content: MazeFileContent, nudges: readonly string[]): { verdict: CurationVerdict; maze: MazeModel } {
+  return judgeFileText(render(metaSeed, tier, number, content, nudges), `${tier}:${number}`, tier)
 }
 
 interface Transcribed {
@@ -373,7 +220,7 @@ function main(argv: readonly string[]): number {
     }
     const maze = generateMaze(seed, tier, GENERATOR_VERSION)
     const content = toMazeFileContent(maze)
-    const repaired = nudgeRepair(seed, tier, number, content)
+    const repaired = repairWithNudges(seed, tier, number, content)
     if (repaired === null) {
       return 1
     }
@@ -427,14 +274,14 @@ function main(argv: readonly string[]): number {
         rejection = `the file breaks a rule: ${(error as Error).message}`
       }
       if (rejection !== null) {
-        const repaired = nudgeRepair(seed, tier, number, content)
+        const repaired = repairWithNudges(seed, tier, number, content)
         if (repaired === null) {
           console.log(`  ✗ ${tier} ${number} (${seed}): ${rejection}; nudging could not save it`)
           failures += 1
           continue
         }
         text = repaired.text
-        nudges = repaired.nudges
+        nudges = [...repaired.nudges]
         finalMaze = repaired.maze
         rejection = null
         const verified = verifyMaze(repaired.maze, `${tier}:${number}`, tier)

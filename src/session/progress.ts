@@ -1,5 +1,5 @@
 import { loadMazeFile } from '../content/maze-file'
-import { DAY_COUNT, dayKey } from '../content/day-identity'
+import { DAY_COUNT, dayKey, dayOfKey } from '../content/day-identity'
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
 import type { Tier } from '../content/tiers'
@@ -147,6 +147,19 @@ const emptyPayload = (): ProgressPayload => ({
 const isPlausibleStars = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value >= 1 && value <= 3
 
+/**
+ * Whether a key names a day the Day collection does not answer — a
+ * `day:NNN` whose number is outside 1…366 (ADR 0025). An entry under
+ * such a key can never be read back (the day readers refuse the day),
+ * so it drops at parse like any implausible entry: foreign or corrupt
+ * data never accumulates. Keys that are not day keys at all — Tier
+ * keys, custom ids — are not this rule's business.
+ */
+const isForeignDayKey = (key: string): boolean => {
+  const day = dayOfKey(key)
+  return day !== undefined && (day < 1 || day > DAY_COUNT)
+}
+
 /** Solve Times are positive finite milliseconds. */
 const isPlausibleSolveTimeMs = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -265,13 +278,13 @@ function parsePayload(raw: string | null, expectedVersion: number): ProgressPayl
   }
   const stars: Record<string, number> = {}
   for (const [key, value] of Object.entries(bestStars)) {
-    if (isPlausibleStars(value)) {
+    if (isPlausibleStars(value) && !isForeignDayKey(key)) {
       stars[key] = value
     }
   }
   const times: Record<string, number> = {}
   for (const [key, value] of Object.entries(bestSolveTimeMs)) {
-    if (isPlausibleSolveTimeMs(value)) {
+    if (isPlausibleSolveTimeMs(value) && !isForeignDayKey(key)) {
       times[key] = value
     }
   }

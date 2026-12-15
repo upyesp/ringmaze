@@ -10,6 +10,13 @@ const storedPayload = (adapter: InMemoryProgressAdapter): { bestStars: Record<st
 /** A UTC Date from calendar parts. */
 const utc = (year: number, month: number, day: number): Date => new Date(Date.UTC(year, month - 1, day))
 
+/** An adapter pre-seeded with a raw payload under the versioned key. */
+const seededAdapter = (raw: string): InMemoryProgressAdapter => {
+  const adapter = new InMemoryProgressAdapter()
+  adapter.write(PROGRESS_STORAGE_KEY, raw)
+  return adapter
+}
+
 describe('day progress keys (ADR 0025)', () => {
   it('persist a day solve under the collection’s `day:NNN` key, read back by day number', () => {
     const adapter = new InMemoryProgressAdapter()
@@ -103,5 +110,31 @@ describe('day progress keys (ADR 0025)', () => {
     store.recordDaySolve(leapDay, 3, 6000)
     expect(store.bestDayStars(nonLeapDay)).toBe(3)
     expect(store.bestDaySolveTimeMs(nonLeapDay)).toBe(6000)
+  })
+
+  it('drops a day key no Day Maze answers, keeping the real entries (unknown data)', () => {
+    // A `day:NNN` key outside 1…366 can never be read back — the day
+    // readers refuse such days — so an entry under one is dead weight
+    // from foreign or corrupt data. The rule every entry already lives
+    // under: an implausible entry drops at parse, the rest stay.
+    const adapter = seededAdapter(
+      JSON.stringify({
+        version: 5,
+        bestStars: { 'day:000': 3, 'day:777': 2, 'day:166': 3, 'warm-up:1': 1 },
+        bestSolveTimeMs: { 'day:777': 4000, 'day:166': 6200 },
+      }),
+    )
+    const store = new ProgressStore(adapter)
+    // The real day entry survives intact.
+    expect(store.bestDayStars(166)).toBe(3)
+    expect(store.bestDaySolveTimeMs(166)).toBe(6200)
+    expect(store.bestStars('warm-up:1')).toBe(1)
+    // The impossible days read as never-solved — they are not Mazes.
+    expect(store.bestStars('day:000')).toBeNull()
+    expect(store.bestStars('day:777')).toBeNull()
+    // And the next write persists the payload without them.
+    store.recordDaySolve(167, 2, 5000)
+    expect(Object.keys(storedPayload(adapter).bestStars).sort()).toEqual(['day:166', 'day:167', 'warm-up:1'])
+    expect(Object.keys(storedPayload(adapter).bestSolveTimeMs).sort()).toEqual(['day:166', 'day:167'])
   })
 })

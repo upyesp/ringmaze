@@ -136,6 +136,11 @@ export interface TierMazeFile extends MazeFile {
   readonly meta: TierMazeFileMeta
 }
 
+/** A parsed file whose identity is the Day collection (ADR 0025). */
+export interface DayMazeFile extends MazeFile {
+  readonly meta: DayMazeFileMeta
+}
+
 /** A whole-degree position converted to the model's radians. */
 export function degreeToRadians(degree: number): number {
   return wrapToPi(((degree - 90) * Math.PI) / 180)

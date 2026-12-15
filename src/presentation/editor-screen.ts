@@ -119,10 +119,10 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   dialog.appendChild(dialogBody)
   root.appendChild(dialog)
 
-  // The panel lives beside the frame: the toolbar, rules, naming and
-  // buttons — rebuilt on every refresh, since none of it outlives a
-  // render. (A drag never rebuilds it: the light path touches the
-  // board alone.)
+  // The panel lives above the frame: the rules, the naming field, the
+  // part controls and the drag flag — rebuilt on every refresh, since
+  // none of it outlives a render. (A drag never rebuilds it: the
+  // light path touches the board alone.)
   const panel = document.createElement('div')
   panel.className = 'editor-panel'
   root.appendChild(panel)
@@ -135,6 +135,14 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   const frame = document.createElement('div')
   frame.className = 'editor-board-frame'
   root.appendChild(frame)
+
+  // The footer lives below the board: Back and Save sit at the same
+  // level under the Maze (the picker keeps its Back in the panel).
+  // Cleared whenever no editing is on screen, and untouched by a
+  // drag's light-path render, like the panel.
+  const footer = document.createElement('div')
+  footer.className = 'editor-footer'
+  root.appendChild(footer)
 
   /** Map a pointer event into maze-model units through the board svg's
    * viewBox — the same uniform-scale mapping the canvas speaks. */
@@ -350,6 +358,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       list.appendChild(item)
     }
     panel.replaceChildren(heading, back, intro, list)
+    footer.replaceChildren()
     frame.replaceChildren()
     setTierAccent(null)
     appendRefusal()
@@ -390,11 +399,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       return
     }
 
-    const heading = document.createElement('h2')
-    heading.className = 'editor-title'
-    heading.dataset.editorTitle = ''
-    heading.textContent = state.draft.file.meta.name ?? 'Custom Maze'
-
+    // No read-only title here: the editable name field further down
+    // is the Maze's one name. Back sits with Save, below the board.
     const back = document.createElement('button')
     back.type = 'button'
     back.className = 'editor-back'
@@ -403,10 +409,6 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
     back.addEventListener('click', () => {
       flow.close()
     })
-    const toolbar = document.createElement('div')
-    toolbar.className = 'editor-toolbar'
-    toolbar.appendChild(back)
-    toolbar.appendChild(heading)
 
     // The rules (story 16): displayed, locked. No input exists.
     const rules = document.createElement('div')
@@ -500,7 +502,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
     flag.dataset.editorDragFlag = ''
     flag.textContent = 'Parts move by dragging on the board. Dragging has no keyboard control yet — add, remove and naming work without it.'
 
-    panel.replaceChildren(toolbar, rules, naming, actions, save, flag)
+    footer.replaceChildren(back, save)
+    panel.replaceChildren(rules, naming, actions, flag)
     renderBoard(state)
     setTierAccent(state.draft.file.meta.tier)
     appendRefusal()
@@ -515,6 +518,7 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       renderEditing(state)
     } else {
       panel.replaceChildren()
+      footer.replaceChildren()
       frame.replaceChildren()
       setTierAccent(null)
       if (dialog.open) {

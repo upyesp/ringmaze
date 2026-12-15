@@ -100,6 +100,23 @@ describe('the editor screen renders the flow', () => {
     const { root } = editorFixture()
     expect(root.querySelector('#editor [data-editor-drag-flag]')?.textContent).toMatch(/no keyboard control yet/)
   })
+
+  it('the editing pane puts Back and Save below the board, with no read-only title', () => {
+    const { root } = editorFixture()
+    // The editable name field is the Maze's one name — no title above.
+    expect(root.querySelector('#editor [data-editor-title]')).toBeNull()
+    const board = root.querySelector('#editor .editor-board-frame')
+    const footer = root.querySelector('#editor .editor-footer')
+    expect(board).not.toBeNull()
+    expect(footer).not.toBeNull()
+    // Back and Save sit together in the footer.
+    expect(footer!.querySelector('[data-editor-action="back"]')).not.toBeNull()
+    expect(footer!.querySelector('[data-editor-action="save"]')).not.toBeNull()
+    // The footer follows the board in DOM order — below the Maze.
+    expect(
+      (footer!.compareDocumentPosition(board!) & Node.DOCUMENT_POSITION_PRECEDING) !== 0,
+    ).toBe(true)
+  })
 })
 
 describe('the save dialog renders the gate’s states', () => {

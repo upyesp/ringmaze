@@ -96,7 +96,7 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
   const target = 0.2618
   const landed = await page.evaluate(
     ({ targetAngle }) => {
-      const svg = document.querySelector('#editor svg')
+      const svg = document.querySelector('#editor svg[data-editor-board]')
       if (!(svg instanceof SVGSVGElement)) throw new Error('no board svg')
       const view = svg.viewBox.baseVal
       const rect = svg.getBoundingClientRect()

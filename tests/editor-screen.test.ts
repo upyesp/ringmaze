@@ -101,21 +101,45 @@ describe('the editor screen renders the flow', () => {
     expect(root.querySelector('#editor [data-editor-drag-flag]')?.textContent).toMatch(/no keyboard control yet/)
   })
 
-  it('the editing pane puts Back and Save below the board, with no read-only title', () => {
+  it('the editing pane orders the board, then the rules, then Back and Save — no read-only title', () => {
     const { root } = editorFixture()
     // The editable name field is the Maze's one name — no title above.
     expect(root.querySelector('#editor [data-editor-title]')).toBeNull()
     const board = root.querySelector('#editor .editor-board-frame')
-    const footer = root.querySelector('#editor .editor-footer')
+    const rules = root.querySelector('#editor [data-editor-rules]')
+    const row = root.querySelector('#editor .editor-footer-actions')
     expect(board).not.toBeNull()
-    expect(footer).not.toBeNull()
-    // Back and Save sit together in the footer.
-    expect(footer!.querySelector('[data-editor-action="back"]')).not.toBeNull()
-    expect(footer!.querySelector('[data-editor-action="save"]')).not.toBeNull()
-    // The footer follows the board in DOM order — below the Maze.
-    expect(
-      (footer!.compareDocumentPosition(board!) & Node.DOCUMENT_POSITION_PRECEDING) !== 0,
-    ).toBe(true)
+    expect(rules).not.toBeNull()
+    expect(row).not.toBeNull()
+    // Back and Save sit together in the footer's row.
+    expect(row!.querySelector('[data-editor-action="back"]')).not.toBeNull()
+    expect(row!.querySelector('[data-editor-action="save"]')).not.toBeNull()
+    // DOM order: board → rules (in the footer, below the board) → the
+    // Back/Save row. (X.compareDocumentPosition(Y) wears PRECEDING
+    // when Y precedes X.)
+    const precedes = (a: Node, b: Node): boolean =>
+      (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
+    expect(precedes(board!, rules!)).toBe(true)
+    expect(precedes(rules!, row!)).toBe(true)
+  })
+
+  it('the part controls wear the part’s miniature beside its word — “Add” only in the name', () => {
+    const { root } = editorFixture()
+    const cases: readonly [string, string][] = [
+      ['add-gate', 'Gate'],
+      ['add-cove', 'Cove'],
+      ['add-trap', 'Trap'],
+      ['add-jump', 'Ramp'],
+    ]
+    for (const [action, label] of cases) {
+      const button = root.querySelector(`#editor [data-editor-action="${action}"]`) as HTMLElement
+      expect(button, action).not.toBeNull()
+      // The miniature rides beside the word; "Add" stays out of the
+      // visible text and lives in the accessible name.
+      expect(button.querySelector('svg.editor-action-icon'), action).not.toBeNull()
+      expect(button.textContent, action).toBe(label)
+      expect(button.getAttribute('aria-label'), action).toBe(`Add ${label.toLowerCase()}`)
+    }
   })
 })
 

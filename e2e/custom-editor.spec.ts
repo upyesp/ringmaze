@@ -113,7 +113,7 @@ test('a dragged gate lands whole-degree-snapped and the draft stays parse-valid'
   const target = 2.5
   const landed = await page.evaluate(
     ({ targetAngle }) => {
-      const svg = document.querySelector('#editor svg')
+      const svg = document.querySelector('#editor svg[data-editor-board]')
       if (!(svg instanceof SVGSVGElement)) throw new Error('no board svg')
       const view = svg.viewBox.baseVal
       const rect = svg.getBoundingClientRect()

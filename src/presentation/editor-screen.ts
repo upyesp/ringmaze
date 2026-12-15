@@ -1,4 +1,5 @@
 import { mazeViewBoxReach, mazeSvgMarkup } from './maze-preview'
+import { partIconSvg } from './editor-part-icons'
 import type { RingMazeApp } from '../session/app'
 import { partPositions, EditorSurface } from '../session/editor-surface'
 import type { EditorFlowState } from '../session/editor-flow'
@@ -60,12 +61,14 @@ const stuckHint = (stuck: SolveAttempt | null): string =>
     ? 'the Solver found no Route to try — the Maze admits no path from the Spout to Home'
     : STUCK_HINTS[stuck.failure]
 
-/** The addable kinds and their controls, in render order. */
+/** The addable kinds and their controls, in render order. The button
+ * wears the part's miniature (see editor-part-icons) beside the word;
+ * "Add" lives in the accessible name, not the visible text. */
 const ADD_CONTROLS: readonly { readonly kind: AddablePartKind; readonly label: string }[] = [
-  { kind: 'gate', label: 'Add gate' },
-  { kind: 'cove', label: 'Add cove' },
-  { kind: 'trap', label: 'Add trap' },
-  { kind: 'jump', label: 'Add ramp' },
+  { kind: 'gate', label: 'Gate' },
+  { kind: 'cove', label: 'Cove' },
+  { kind: 'trap', label: 'Trap' },
+  { kind: 'jump', label: 'Ramp' },
 ]
 
 /** The dialog states the save dialog exists for. A cancelled save says
@@ -119,10 +122,10 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   dialog.appendChild(dialogBody)
   root.appendChild(dialog)
 
-  // The panel lives above the frame: the rules, the naming field, the
-  // part controls and the drag flag — rebuilt on every refresh, since
-  // none of it outlives a render. (A drag never rebuilds it: the
-  // light path touches the board alone.)
+  // The panel lives above the frame: the naming field, the part
+  // controls and the drag flag — rebuilt on every refresh, since none
+  // of it outlives a render. (A drag never rebuilds it: the light
+  // path touches the board alone.)
   const panel = document.createElement('div')
   panel.className = 'editor-panel'
   root.appendChild(panel)
@@ -136,8 +139,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   frame.className = 'editor-board-frame'
   root.appendChild(frame)
 
-  // The footer lives below the board: Back and Save sit at the same
-  // level under the Maze (the picker keeps its Back in the panel).
+  // The footer lives below the board: the locked rules, then Back and
+  // Save together on one row (the picker keeps its Back in the panel).
   // Cleared whenever no editing is on screen, and untouched by a
   // drag's light-path render, like the panel.
   const footer = document.createElement('div')
@@ -400,7 +403,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
     }
 
     // No read-only title here: the editable name field further down
-    // is the Maze's one name. Back sits with Save, below the board.
+    // is the Maze's one name. Back sits with Save, below the board,
+    // under the rules.
     const back = document.createElement('button')
     back.type = 'button'
     back.className = 'editor-back'
@@ -410,7 +414,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       flow.close()
     })
 
-    // The rules (story 16): displayed, locked. No input exists.
+    // The rules (story 16): displayed, locked. No input exists. They
+    // live in the footer, below the board and above Back and Save.
     const rules = document.createElement('div')
     rules.className = 'editor-rules'
     rules.dataset.editorRules = ''
@@ -459,7 +464,8 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
       add.type = 'button'
       add.className = 'editor-action'
       add.dataset.editorAction = `add-${control.kind}`
-      add.textContent = control.label
+      add.setAttribute('aria-label', `Add ${control.label.toLowerCase()}`)
+      add.innerHTML = `${partIconSvg(control.kind)}<span class="editor-action-label">${control.label}</span>`
       add.addEventListener('click', () => {
         const added = flow.addPart(control.kind)
         refusalMessage = added.ok ? null : added.reason
@@ -502,8 +508,14 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
     flag.dataset.editorDragFlag = ''
     flag.textContent = 'Parts move by dragging on the board. Dragging has no keyboard control yet — add, remove and naming work without it.'
 
-    footer.replaceChildren(back, save)
-    panel.replaceChildren(rules, naming, actions, flag)
+    // The footer reads top-to-bottom like the pane: the locked rules,
+    // then Back and Save together on one row.
+    const footerRow = document.createElement('div')
+    footerRow.className = 'editor-footer-actions'
+    footerRow.appendChild(back)
+    footerRow.appendChild(save)
+    footer.replaceChildren(rules, footerRow)
+    panel.replaceChildren(naming, actions, flag)
     renderBoard(state)
     setTierAccent(state.draft.file.meta.tier)
     appendRefusal()

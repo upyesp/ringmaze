@@ -97,6 +97,20 @@ contract stays curated-only, so no solve ever runs at launch. A
 custom file round-trips through the writer byte for byte, like every
 shipped file.
 
+## Day Mazes
+
+A **Day Maze** (ADR 0025) is a file in this same language whose header
+declares `collection day` instead of a `tier` line: it is built to the
+Warm-Up Tier's rules — no Traps, no Timer, gravity down — but belongs
+to no Tier. Its `maze` line is the day number it offers (Jan 1 offers
+Day 1; Feb 29 offers Day 60, which non-leap Mar 1 offers too). A Day
+Maze is never a Template and never Custom: a Tier line and a
+`collection` line cannot both appear, and the parser refuses a
+`custom` or `name` line on a Day file. The loader builds a Day Maze
+with the Day collection's mechanics — no Timer, gravity down the
+screen — and every parsed file's identity exposes its collection
+beside its Tier and number.
+
 ## Positions and widths
 
 - **Positions** are whole degrees, counted **clockwise from 12 o'clock**:
@@ -115,6 +129,7 @@ shipped file.
 | --- | --- |
 | `maze 7` | The Maze's number within its Tier (the Gallery's numbering). |
 | `tier warm-up` | One of `warm-up`, `traps`, `against-the-clock`, `dense`, `ramps`, `black-hole`. |
+| `collection day` | The file is a **Day collection** Maze (ADR 0025), its `maze` line the day number it offers. A file declares one collection — a `tier` line or this, never both. |
 | `custom 7k3f9a` | The file is player-authored (ADR 0022) and `7k3f9a` is its stable identity: 6–16 lowercase letters and digits. Played files never carry it. |
 | `name My Maze` | The author's **Maze name**. Optional, carried verbatim; without it the session names the Maze ("Custom 1", …) — the default is not the parser's. |
 | `timer on` | The Attempt carries a Timer (Against the Clock files only). |
@@ -127,10 +142,11 @@ shipped file.
 | `jump from A to B` | A fixed Ramp/Chasm pair: the Ball takes off at the cliff at `A` and lands where the floor resumes at `B`. |
 
 Anything from a `#` to the end of the line is a comment; blank lines are
-free. Header lines (`maze`, `tier`, `custom`, `name`, `timer`,
-`gravity`) come first, then the Rings' lines, then the fixed parts. A
-custom file's canonical header reads identity → authorship →
-mechanics: `maze`, `tier`, `custom`, `name`, then the Tier's flags.
+free. Header lines (`maze`, `tier`, `collection`, `custom`, `name`,
+`timer`, `gravity`) come first, then the Rings' lines, then the fixed
+parts. A custom file's canonical header reads identity → authorship →
+mechanics: `maze`, `tier`, `custom`, `name`, then the Tier's flags; a
+Day file's reads `maze`, `collection day`.
 
 ### Walls
 
@@ -184,10 +200,10 @@ The loader is strict but friendly: a file that breaks a rule fails to
 load with a plain-English error naming the line. It checks the grammar,
 whole degrees, and:
 
-- exactly one `maze` and one `tier` header;
-- at most one `custom` and one `name` line, the id 6–16 lowercase letters and digits (custom files only; ADR 0022);
-- `timer on` present exactly when the Tier has a Timer, `gravity
-  centre` exactly when the Tier's gravity is radial;
+- exactly one `maze` header, and exactly one identity line — a `tier`, or `collection day` for a Day Maze (ADR 0025), never both;
+- at most one `custom` and one `name` line, the id 6–16 lowercase letters and digits (custom files only; ADR 0022; refused on a Day file);
+- `timer on` present exactly when the collection has a Timer, `gravity
+  centre` exactly when its gravity is radial (the Day collection: neither);
 - exactly one `gate rim` at 0 (the Entry Gate);
 - every `gate moat-inner` angle matched by a `gate moat-outer` angle;
 - exactly one paddle per Ring, and exactly one `pocket`, at 0;
@@ -212,8 +228,9 @@ own Maze, written out again, reproduces the file byte for byte. That is
 what lets the authoring CLI (`pnpm mazes:transcribe`) run repeatedly
 without churn, and what tells a reviewer that nothing in a Maze escapes
 its file. A test pins it for all 60 shipped files, and a hand-written
-custom file is a fixed point too (ADR 0022): the editor's on-screen
-state is always a file the game can load, unchanged by a save-and-reopen.
+custom file (ADR 0022) and a Day Maze's file (ADR 0025) are fixed
+points too: the editor's on-screen state is always a file the game can
+load, unchanged by a save-and-reopen.
 
 ## Provenance
 

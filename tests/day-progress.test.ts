@@ -28,4 +28,80 @@ describe('day progress keys (ADR 0025)', () => {
     expect(store.bestStars('day:166')).toBe(3)
     expect(store.bestSolveTimeMs('day:166')).toBe(6200)
   })
+
+  it('keeps the best rules across day replays: maximum Stars, minimum Solve Time', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordDaySolve(60, 3, 6000)
+    store.recordDaySolve(60, 1, 9000) // a worse replay lowers neither
+    store.recordDaySolve(60, 2, 5500) // a better time, fewer Stars
+    expect(store.bestDayStars(60)).toBe(3)
+    expect(store.bestDaySolveTimeMs(60)).toBe(5500)
+  })
+
+  it('keeps days independent of each other', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordDaySolve(5, 2, 4000)
+    store.recordDaySolve(6, 3, 5000)
+    expect(store.bestDayStars(5)).toBe(2)
+    expect(store.bestDayStars(6)).toBe(3)
+    expect(store.bestDaySolveTimeMs(6)).toBe(5000)
+  })
+
+  it('answers the collection’s boundaries, and nothing outside them', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordDaySolve(1, 3, 3000)
+    store.recordDaySolve(366, 3, 3000)
+    expect(store.bestDayStars(1)).toBe(3)
+    expect(store.bestDayStars(366)).toBe(3)
+    // A day outside the collection is a caller bug, not a state: a
+    // solve would write a key no Day Maze answers and read as
+    // never-solved forever. Same contract as the registry's dayMazeFor.
+    for (const day of [0, 367, -1, 1.5, Number.NaN]) {
+      expect(() => store.recordDaySolve(day, 3, 3000), `recordDaySolve(${day})`).toThrow()
+      expect(() => store.bestDayStars(day), `bestDayStars(${day})`).toThrow()
+      expect(() => store.bestDaySolveTimeMs(day), `bestDaySolveTimeMs(${day})`).toThrow()
+    }
+  })
+
+  it('survives a reload: day bests read back from the same adapter', () => {
+    const adapter = new InMemoryProgressAdapter()
+    new ProgressStore(adapter).recordDaySolve(166, 2, 7000)
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.bestDayStars(166)).toBe(2)
+    expect(reloaded.bestDaySolveTimeMs(166)).toBe(7000)
+  })
+
+  it('clears day results with everything else (Settings’ reset)', () => {
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordDaySolve(166, 2, 7000)
+    store.recordSolve('warm-up:1', 3, 4000)
+    store.resetProgress()
+    // Day results are results: they go with the Tier bests in one stroke.
+    expect(store.bestDayStars(166)).toBeNull()
+    expect(store.bestDaySolveTimeMs(166)).toBeNull()
+    expect(store.bestStars('warm-up:1')).toBeNull()
+  })
+
+  it('persists the reset across a reload', () => {
+    const adapter = new InMemoryProgressAdapter()
+    new ProgressStore(adapter).recordDaySolve(166, 2, 7000)
+    new ProgressStore(adapter).resetProgress()
+    const reloaded = new ProgressStore(adapter)
+    expect(reloaded.bestDayStars(166)).toBeNull()
+    expect(reloaded.bestDaySolveTimeMs(166)).toBeNull()
+  })
+
+  it('keeps a recurring Maze’s best across years: the key is the day number, never the date', () => {
+    // ADR 0025: Feb 29 offers Maze 60, and non-leap Mar 1 offers it too
+    // — one Maze, one key, one best, whichever year hands the calendar
+    // its day number from (dayOfYearUtc is the content calendar's rule).
+    const leapDay = dayOfYearUtc(utc(2024, 2, 29))
+    const nonLeapDay = dayOfYearUtc(utc(2025, 3, 1))
+    expect(leapDay).toBe(60)
+    expect(nonLeapDay).toBe(60)
+    const store = new ProgressStore(new InMemoryProgressAdapter())
+    store.recordDaySolve(leapDay, 3, 6000)
+    expect(store.bestDayStars(nonLeapDay)).toBe(3)
+    expect(store.bestDaySolveTimeMs(nonLeapDay)).toBe(6000)
+  })
 })

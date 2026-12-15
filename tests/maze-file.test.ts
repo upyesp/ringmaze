@@ -6,6 +6,7 @@ import {
   degreeToRadians,
   halfAngleToSpan,
   loadMazeFile,
+  loadTierMazeFile,
   parseMazeFileContent,
   radiansToDegrees,
   serializeMazeFile,
@@ -262,6 +263,44 @@ describe('the loader is strict but friendly', () => {
     const error = errorOf(valid().replace('tier warm-up', 'tier warmups'))
     expect(error.message).toContain('warmups')
     expect(error.message).toContain('did you mean "warm-up"')
+  })
+})
+
+describe('the Day collection in the language (ADR 0025)', () => {
+  /** A minimal well-formed Day file: the Warm-Up body, a collection line instead of a Tier. */
+  const validDay = (overrides: Partial<Record<'rim' | 'moatOuter' | 'moatInner' | 'home', string>> = {}): string =>
+    valid(overrides).replace('tier warm-up', 'collection day')
+
+  it('declares itself a Day Maze in-file, and the loader believes the file', () => {
+    const file = loadMazeFile(validDay())
+    expect(file.meta.collection).toBe('day')
+    expect(file.meta.tier).toBeUndefined()
+    expect(file.meta.number).toBe(1)
+    expect(file.meta.provenance).toEqual([])
+  })
+
+  it('builds the Day mechanics: no Timer, gravity down the screen', () => {
+    const file = loadMazeFile(validDay())
+    expect(file.maze.hasTimer).toBe(false)
+    expect(file.maze.gravityMode).toBeUndefined()
+  })
+
+  it('refuses to load Day text through the Tier loader: a Day Maze is never a Template and never Custom', () => {
+    const file = loadTierMazeFile(valid())
+    expect(file.meta.tier).toBe('warm-up')
+    const tierErrorOf = (text: string): MazeFileError => {
+      try {
+        loadTierMazeFile(text)
+      } catch (error) {
+        expect(error, 'the Tier loader rejects it with a MazeFileError').toBeInstanceOf(MazeFileError)
+        return error as MazeFileError
+      }
+      throw new Error('expected the Tier loader to reject this file')
+    }
+    const error = tierErrorOf(validDay())
+    expect(error.line).toBe(0)
+    expect(error.message).toContain('Day collection')
+    expect(error.message).toContain('never a Template')
   })
 })
 

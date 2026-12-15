@@ -1,7 +1,7 @@
 import type { MazeModel } from '../content/maze'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
-import { loadMazeFile } from '../content/maze-file'
+import { loadTierMazeFile } from '../content/maze-file'
 import { isUnverified, mazeStorageKey, type ProgressStore } from './progress'
 
 /**
@@ -242,7 +242,7 @@ const customCard = (progress: ProgressStore, customId: string): CustomCard => {
   if (entry === null) {
     throw new Error(`no Custom Maze “${customId}” is stored`)
   }
-  const file = loadMazeFile(entry.fileText)
+  const file = loadTierMazeFile(entry.fileText)
   const verified = !isUnverified(entry)
   return {
     customId,

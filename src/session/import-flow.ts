@@ -1,5 +1,5 @@
 import type { SolveAttempt, SolveClock } from '../content/solver'
-import { loadMazeFile, MazeFileError } from '../content/maze-file'
+import { loadMazeFile, loadTierMazeFile, MazeFileError } from '../content/maze-file'
 import { cloneCustomText, customIdOfText, mintCustomId, nextDefaultCustomName, renamedCustomText } from './custom-mazes'
 import { isUnverified, type ProgressStore } from './progress'
 import { VerificationRunner, inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
@@ -209,7 +209,7 @@ export class ImportFlow {
     }
     const name = loadMazeFile(entry.fileText).meta.name!
     this.#kept = { customId, name }
-    this.#runner.start(loadMazeFile(entry.fileText).maze, customId, loadMazeFile(entry.fileText).meta.tier)
+    this.#runner.start(loadTierMazeFile(entry.fileText).maze, customId, loadTierMazeFile(entry.fileText).meta.tier)
   }
 
   /** Name (if needed) and store the arrival unverified, then verify it. */
@@ -218,7 +218,7 @@ export class ImportFlow {
     const fileText = incomingName === null ? renamedCustomText(text, name) : text
     this.#store.importCustomMaze(fileText)
     this.#kept = { customId, name }
-    this.#runner.start(loadMazeFile(fileText).maze, customId, loadMazeFile(fileText).meta.tier)
+    this.#runner.start(loadTierMazeFile(fileText).maze, customId, loadTierMazeFile(fileText).meta.tier)
   }
 
   /** Map the runner's state onto the flow's, persisting on the verified verdict. */

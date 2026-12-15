@@ -25,7 +25,7 @@ import type { MazeModel, PocketModel } from '../src/content/maze'
 import { TIERS, TIER_RULES, type Tier } from '../src/content/tiers'
 import { verifyMaze, type CurationVerdict, type CuratedMaze } from '../src/content/verify'
 import type { Route } from '../src/content/solver'
-import { judgeFileText, nudgeRepair, type RepairOutcome } from './file-curation'
+import { judgeFileText, nudgeRepair } from './file-curation'
 
 /** The played seeds per Tier, in order (the transcription manifest; the
  * files carry them as provenance once written). */
@@ -88,16 +88,23 @@ function render(metaSeed: string, tier: Tier, number: number, content: MazeFileC
   })
 }
 
+/** A repaired candidate: its exact file text, the provenance of the repair, its model. */
+interface TranscribedRepair {
+  readonly text: string
+  readonly nudges: string[]
+  readonly maze: MazeModel
+}
+
 /**
  * The repair ladder's nudge rung (ADR 0020, the ladder shared in
  * file-curation.ts): a bounded search — the Solver costs seconds per
  * candidate — capped at 48 candidates before the Maze is reported
  * unrepairable; each accepted repair is logged as it is found.
  */
-function repairWithNudges(metaSeed: string, tier: Tier, number: number, start: MazeFileContent): RepairOutcome | null {
+function repairWithNudges(metaSeed: string, tier: Tier, number: number, start: MazeFileContent): TranscribedRepair | null {
   let solves = 0
   const cap = 48
-  const consider = (content: MazeFileContent, nudges: readonly string[]): RepairOutcome | null => {
+  const consider = (content: MazeFileContent, nudges: readonly string[]): TranscribedRepair | null => {
     if (solves >= cap) {
       return null
     }
@@ -105,7 +112,7 @@ function repairWithNudges(metaSeed: string, tier: Tier, number: number, start: M
     try {
       const result = attempt(metaSeed, tier, number, content, nudges)
       return result.verdict.rejection === null
-        ? { text: render(metaSeed, tier, number, content, nudges), nudges, verdict: result.verdict, maze: result.maze }
+        ? { text: render(metaSeed, tier, number, content, nudges), nudges: [...nudges], maze: result.maze }
         : null
     } catch {
       return null

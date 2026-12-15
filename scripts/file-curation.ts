@@ -119,35 +119,39 @@ export function describeMove(start: MazeFileContent, move: { kind: string; index
 }
 
 /**
- * Judge one candidate: parse its file text, then the curation ladder's
- * cheap rungs (the rim's wall-piece floor — whole-degree rounding can
- * shave a piece below the rung the generator kept, so the gate catches
- * it here and the nudge ladder repairs it like any other rejection;
- * then a hairline opening, rejected without paying for a solve) and the
- * Solver + Tier-band judge. Throws when the text breaks a file rule —
- * callers catch.
+ * The cheap structural rungs both judges share: the rim's wall-piece
+ * floor (ADR 0015, pinned by the content tests) — whole-degree rounding
+ * can shave a wall piece below the rung the generator kept, so the gate
+ * catches it here and the nudge ladder repairs it like any other
+ * rejection — then a hairline opening, rejected without paying for a
+ * solve. 'below-min-gap' or null.
+ */
+export function structuralRejections(maze: MazeModel): 'below-min-gap' | null {
+  const rim = maze.outer.outerWall
+  const narrowestPiece = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
+  if (narrowestPiece < MIN_ROUNDED_RIM_PIECE_UNITS) {
+    return 'below-min-gap'
+  }
+  const gap = minOpeningUnits(maze)
+  if (gap < MIN_GAP_UNITS) {
+    return 'below-min-gap'
+  }
+  return null
+}
+
+/**
+ * Judge one candidate: parse its file text, then the structural rungs
+ * and the Solver + Tier-band judge — the story curation's full ladder.
+ * Throws when the text breaks a file rule — callers catch.
  */
 export function judgeFileText(text: string, key: string, tier: Tier): { verdict: CurationVerdict; maze: MazeModel } {
   const file = loadMazeFile(text)
-  const rim = file.maze.outer.outerWall
-  const narrowestPiece = Math.min(...wallArcs(rim.gates).map((arc) => arc.span * rim.radius))
-  if (narrowestPiece < MIN_ROUNDED_RIM_PIECE_UNITS) {
-    return { maze: file.maze, verdict: { key, tier, verified: null, rejection: 'below-min-gap' } }
-  }
-  const gap = minOpeningUnits(file.maze)
-  if (gap < MIN_GAP_UNITS) {
-    return { maze: file.maze, verdict: { key, tier, verified: null, rejection: 'below-min-gap' } }
+  const structural = structuralRejections(file.maze)
+  if (structural !== null) {
+    return { maze: file.maze, verdict: { key, tier, verified: null, rejection: structural } }
   }
   const verified = verifyMaze(file.maze, key, tier)
   return { maze: file.maze, verdict: judgeMaze(verified, key, tier) }
-}
-
-/** A repaired candidate: its exact file text, the provenance of the repair, its verdict and model. */
-export interface RepairOutcome {
-  readonly text: string
-  readonly nudges: readonly string[]
-  readonly verdict: CurationVerdict
-  readonly maze: MazeModel
 }
 
 /**
@@ -155,12 +159,13 @@ export interface RepairOutcome {
  * × ±1°, then every gate span ±1°, keeping any candidate the caller's
  * `tryCandidate` accepts (it renders the text, judges it, catches file
  * rules, and owns its solve cap — the Solver costs seconds per
- * candidate). Returns null when no single nudge repaired it.
+ * candidate). Returns the first accepted candidate, or null when no
+ * single nudge repaired it.
  */
-export function nudgeRepair(
+export function nudgeRepair<T>(
   start: MazeFileContent,
-  tryCandidate: (content: MazeFileContent, nudges: readonly string[]) => RepairOutcome | null,
-): RepairOutcome | null {
+  tryCandidate: (content: MazeFileContent, nudges: readonly string[]) => T | null,
+): T | null {
   for (const move of movablePositions(start)) {
     for (const delta of [1, -1]) {
       const moved = nudgeDegree(start, move, delta)

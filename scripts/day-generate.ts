@@ -30,8 +30,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GENERATOR_VERSION, generateMaze } from '../src/content/generator'
-import { toMazeFileContent, serializeMazeFile, type MazeFileContent } from '../src/content/maze-file'
-import { loadMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, serializeMazeFile, toMazeFileContent, type MazeFileContent } from '../src/content/maze-file'
+import type { MazeModel } from '../src/content/maze'
 import {
   DAY_COLLECTION,
   DAY_COUNT,
@@ -41,9 +41,54 @@ import {
   dayProvenanceLine,
   daySeed,
 } from '../src/content/day-identity'
-import { judgeFileText, nudgeRepair, type RepairOutcome } from './file-curation'
-import type { CurationVerdict } from '../src/content/verify'
-import type { MazeModel } from '../src/content/maze'
+import { nudgeRepair, structuralRejections } from './file-curation'
+import { verifyMaze, type CurationVerdict } from '../src/content/verify'
+import { STRAIGHT_DROP_ROTATION_PAR, TIER_PAR_BANDS } from '../src/content/pars'
+
+/** A Day Maze's judged state: playable or why not, with its solved pars. */
+interface DayJudgement {
+  /** null when the Maze is playable. */
+  readonly rejection: CurationVerdict['rejection']
+  /** The solve's pars when a route exists, else null. */
+  readonly pars: { readonly rotationPar: number; readonly solveTimeParMs: number } | null
+  /** The parsed Maze model, whatever the verdict. */
+  readonly maze: MazeModel
+}
+
+/**
+ * The Day judge: the curation criteria that guard playability —
+ * solvable, no hairline opening, no straight drop — without the story
+ * curation's Tier-band rung. A Day Maze's seed is fixed by its calendar
+ * position (ADR 0025: no seed is skipped), so a band rejection could
+ * neither be skipped away nor repaired by nudging (the band misses by
+ * radians of route shape, not rounding degrees) — and the band orders
+ * the story Tiers against each other while the Day collection is in no
+ * Tier. Out-of-band pars are logged as a warning, not a rejection.
+ */
+function judgeDayText(text: string, day: number): DayJudgement {
+  const file = loadMazeFile(text)
+  const structural = structuralRejections(file.maze)
+  if (structural !== null) {
+    return { rejection: structural, pars: null, maze: file.maze }
+  }
+  const verified = verifyMaze(file.maze, dayKey(day), 'warm-up')
+  if (verified === null) {
+    return { rejection: 'unsolvable', pars: null, maze: file.maze }
+  }
+  if (verified.pars.rotationPar < STRAIGHT_DROP_ROTATION_PAR) {
+    return { rejection: 'straight-drop', pars: null, maze: file.maze }
+  }
+  const band = TIER_PAR_BANDS['warm-up']
+  if (
+    verified.pars.rotationPar > band.rotationPar[1] ||
+    verified.pars.solveTimeParMs > band.solveTimeParMs[1] ||
+    verified.pars.solveTimeParMs < band.solveTimeParMs[0]
+  ) {
+    const top = band.rotationPar[1]
+    console.log(`      note: day ${day} sits outside the Warm-Up band (rotation ${verified.pars.rotationPar.toFixed(2)} rad; band tops at ${top.toFixed(1)}) — playable, in no Tier`)
+  }
+  return { rejection: null, pars: verified.pars, maze: file.maze }
+}
 
 const OUT_DIR = join('src', 'content', 'mazes', 'day')
 
@@ -88,8 +133,16 @@ function render(number: number, content: MazeFileContent, nudges: readonly strin
 }
 
 /** Judge one candidate for a day; throws when the candidate breaks a file rule. */
-function attempt(number: number, content: MazeFileContent, nudges: readonly string[]): { verdict: CurationVerdict; maze: MazeModel } {
-  return judgeFileText(render(number, content, nudges), dayKey(number), 'warm-up')
+function attempt(number: number, content: MazeFileContent, nudges: readonly string[]): DayJudgement {
+  return judgeDayText(render(number, content, nudges), number)
+}
+
+/** A repaired day candidate: its file text, the repair's provenance, its model and pars. */
+interface DayRepair {
+  readonly text: string
+  readonly nudges: readonly string[]
+  readonly maze: MazeModel
+  readonly pars: { readonly rotationPar: number; readonly solveTimeParMs: number }
 }
 
 /**
@@ -97,19 +150,20 @@ function attempt(number: number, content: MazeFileContent, nudges: readonly stri
  * the story transcription uses (48 candidates), each accepted repair
  * logged as it is found.
  */
-function repairWithNudges(number: number, start: MazeFileContent): RepairOutcome | null {
+function repairWithNudges(number: number, start: MazeFileContent): DayRepair | null {
   let solves = 0
   const cap = 48
-  const consider = (content: MazeFileContent, nudges: readonly string[]): RepairOutcome | null => {
+  const consider = (content: MazeFileContent, nudges: readonly string[]): DayRepair | null => {
     if (solves >= cap) {
       return null
     }
     solves += 1
     try {
       const result = attempt(number, content, nudges)
-      return result.verdict.rejection === null
-        ? { text: render(number, content, nudges), nudges, verdict: result.verdict, maze: result.maze }
-        : null
+      if (result.rejection !== null || result.pars === null) {
+        return null
+      }
+      return { text: render(number, content, nudges), nudges, maze: result.maze, pars: result.pars }
     } catch {
       return null
     }
@@ -177,10 +231,10 @@ function main(argv: readonly string[]): number {
     let solveTimeParMs: number | null = null
     try {
       const result = attempt(day, content, [])
-      rejection = result.verdict.rejection
-      if (result.verdict.verified !== null) {
-        rotationPar = result.verdict.verified.pars.rotationPar
-        solveTimeParMs = result.verdict.verified.pars.solveTimeParMs
+      rejection = result.rejection
+      if (result.pars !== null) {
+        rotationPar = result.pars.rotationPar
+        solveTimeParMs = result.pars.solveTimeParMs
       }
     } catch (error) {
       rejection = `the file breaks a rule: ${(error as Error).message}`
@@ -194,11 +248,8 @@ function main(argv: readonly string[]): number {
       }
       text = repaired.text
       rejection = null
-      const verified = repaired.verdict.verified
-      if (verified !== null) {
-        rotationPar = verified.pars.rotationPar
-        solveTimeParMs = verified.pars.solveTimeParMs
-      }
+      rotationPar = repaired.pars.rotationPar
+      solveTimeParMs = repaired.pars.solveTimeParMs
     }
     writeDayFile(day, text, options.dryRun)
     console.log(

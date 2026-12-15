@@ -339,6 +339,37 @@ describe('the Day collection in the language (ADR 0025)', () => {
     expect(error.message).toContain('collection day')
   })
 
+  it('round-trips a hand-written Day file byte for byte: every part kind a Day Maze carries', () => {
+    const text = [
+      '# Day 15 · transcribed from seed "daily-015" (generator v4)',
+      '',
+      'maze 15',
+      'collection day',
+      '',
+      '# --- Outer Ring ---',
+      'gate rim        at 0, span 23',
+      'gate rim        at 93, span 21',
+      'gate rim        at 314, span 23',
+      'gate moat-outer at 152, span 27',
+      'gate moat-outer at 96, span 29',
+      'paddle outer    at 129',
+      '',
+      '# --- Inner Ring ---',
+      'gate moat-inner at 96, span 23',
+      'gate home       at 234, span 34',
+      'paddle inner    at 265',
+      '',
+      '# --- Fixed parts (never turn) ---',
+      'cove at 20',
+      'pocket at 0',
+    ].join('\n') + '\n'
+    const file = loadMazeFile(text)
+    expect(file.meta.collection).toBe('day')
+    expect(file.meta.number).toBe(15)
+    expect(file.maze.hasTimer).toBe(false)
+    expect(serializeMazeFile(file)).toBe(text)
+  })
+
   it('refuses to load Day text through the Tier loader: a Day Maze is never a Template and never Custom', () => {
     const file = loadTierMazeFile(valid())
     expect(file.meta.tier).toBe('warm-up')

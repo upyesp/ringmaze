@@ -28,6 +28,7 @@ import type { ThemeController } from './theme'
 import type { AudioContextState, SoundEngine } from './sound-engine'
 import {
   HUD,
+  HUD_READOUTS,
   HINT_DIALOG_PADDING,
   HINT_DIALOG_WIDTH,
   MAZE_DRAW_OFFSET_Y,
@@ -40,12 +41,15 @@ import {
   SHARE_NOTICE_FONT_SIZE,
   SHARE_NOTICE_POINT,
   SHARE_GLYPH_SCALE,
+  TEXT_FONT_FAMILY,
+  TEXT_FONT_SIZE,
   centreOf,
   frameOf,
   hintDialogLayout,
   inMaze,
   onStage,
   pointInRect,
+  replayRectFor,
   shareGlyphGroupLayout,
   type HintDialogLayout,
   type StagePoint,
@@ -128,6 +132,17 @@ export interface RingMazeDebugUiState {
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
+
+/** A scratch canvas's 2d context for measuring text off the labels'
+ * rendering contexts: the same font string yields the same metrics
+ * here as on a label's own canvas, so nothing on the label — canvas,
+ * context or style — is touched mid-measure. Built lazily; null only
+ * where a 2d context is unavailable (then the measure falls back). */
+let labelMeasureContext: CanvasRenderingContext2D | null | undefined
+const textMeasureContext = (): CanvasRenderingContext2D | null => {
+  labelMeasureContext ??= document.createElement('canvas').getContext('2d')
+  return labelMeasureContext
+}
 
 /** The results Stars' reveal: one Star appears every so many ms. */
 const STAR_REVEAL_MS = 350
@@ -332,8 +347,8 @@ export class GameScene extends Phaser.Scene {
     this.#mazeLayer = this.add.container(0, MAZE_DRAW_OFFSET_Y, [this.#mazeGraphics])
     this.#hudGraphics = this.add.graphics()
     const palette = this.#palette
-    const fontFamily = 'system-ui, sans-serif'
-    const textStyle: TextStyle = { fontFamily, fontSize: '28px', color: palette.muted }
+    const fontFamily = TEXT_FONT_FAMILY
+    const textStyle: TextStyle = { fontFamily, fontSize: `${TEXT_FONT_SIZE}px`, color: palette.muted }
     const text = (x: number, y: number, content: string, style: TextStyle, origin: [number, number] = [0, 0]): Phaser.GameObjects.Text =>
       this.add.text(x, y, content, style).setOrigin(origin[0], origin[1])
     /** A button's label, centred in the frame drawn inside its hit area. */
@@ -346,16 +361,14 @@ export class GameScene extends Phaser.Scene {
 
     const accent = this.#accent(this.#openTier())
     // The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
-    // countdown"), one calm header with Back (ticket C3): right-aligned
-    // to the results card's right edge (the card's 24 margin, not the
-    // screen's 16), the first line centred on the Back row's line instead
-    // of floating above it; the rest stack below at the old pitch (a
-    // timed Maze can show all three at once, so they never share a line).
-    const readOutRight = STAGE_WIDTH - 24
-    const backLine = centreOf(frameOf(HUD.back)).y
-    this.#solveTimeText = text(readOutRight, backLine, '', { ...textStyle, color: accent }, [1, 0.5])
-    this.#starPaceText = text(readOutRight, backLine + 40, '', { ...textStyle, color: palette.star }, [1, 0.5])
-    this.#timerText = text(readOutRight, backLine + 80, '', { ...textStyle, color: palette.fail }, [1, 0.5])
+    // countdown"), one calm header with Back (ticket C3): the placement
+    // is the layout's HUD_READOUTS — right-aligned to the results card's
+    // right edge, the first line on the Back row's line, one pitch per
+    // read-out — the same values the pixels e2e derives its strips and
+    // marks from.
+    this.#solveTimeText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[0], '', { ...textStyle, color: accent }, [1, 0.5])
+    this.#starPaceText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[1], '', { ...textStyle, color: palette.star }, [1, 0.5])
+    this.#timerText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[2], '', { ...textStyle, color: palette.fail }, [1, 0.5])
     this.#backText = buttonLabel(HUD.back, '← Back')
     this.#hintText = buttonLabel(HUD.hint, '')
     // The open Maze's name, under the HUD: which Maze this is, without
@@ -522,7 +535,7 @@ export class GameScene extends Phaser.Scene {
     if (pointInRect(stage, RESULTS.next) && this.#app.nextIndex() !== null) {
       return 'next'
     }
-    if (pointInRect(stage, this.#app.openDay !== null ? RESULTS.dayReplay : RESULTS.replay)) {
+    if (pointInRect(stage, replayRectFor(this.#app.openDay))) {
       return 'replay'
     }
     if (pointInRect(stage, RESULTS.gallery) && this.#app.openDay === null) {
@@ -950,8 +963,9 @@ export class GameScene extends Phaser.Scene {
       // The day row mirrors the card (ticket #92): Replay right-aligns
       // to Share's far side, so the row spans the card — the story and
       // Custom Replay keep the middle slot (ADR 0025 amendment,
-      // 2026-12-16).
-      this.#drawButton(hud, this.#replayText, shareVisible ? RESULTS.dayReplay : RESULTS.replay)
+      // 2026-12-16). The slot follows the open day through the same
+      // replayRectFor the hit test reads (the rule's one home).
+      this.#drawButton(hud, this.#replayText, replayRectFor(this.#app.openDay))
       if (galleryVisible) {
         this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
       }
@@ -1086,18 +1100,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A label's cap-height centre y: the band from the baseline to the
-   * capitals' top, read from the label's own canvas — the drawn word's
-   * ink ascent over its descent inside the font's line box — so the
-   * glyph hangs on the word's own line whatever font the platform
-   * serves. Falls back to the label's centre where the ink metrics are
+   * capitals' top, measured with the same font string the label renders
+   * at — the drawn word's ink ascent over its descent inside the font's
+   * line box — so the glyph hangs on the word's own line whatever font
+   * the platform serves. The measure runs on a scratch canvas built
+   * here: the label's own canvas, context and style are never touched
+   * mid-measure, and the font string is the exact one Phaser syncs into
+   * a rendering context (TextStyle's own `[fontStyle, fontSize,
+   * fontFamily].join(' ').trim()`), so the metrics are identical.
+   * Falls back to the label's centre where the ink metrics are
    * unavailable (for the common system fonts it sits within a unit of
    * the cap band's centre anyway). */
   #capCentreY(label: Phaser.GameObjects.Text): number {
-    const context = label.context
-    if (context === null || context === undefined) {
+    const context = textMeasureContext()
+    if (context === null) {
       return label.y
     }
-    label.style.syncFont(label.canvas, context)
+    context.font = [label.style.fontStyle, label.style.fontSize, label.style.fontFamily].join(' ').trim()
     const ink = context.measureText(label.text)
     if (ink.fontBoundingBoxAscent === undefined || ink.actualBoundingBoxAscent === undefined) {
       return label.y

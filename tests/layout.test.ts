@@ -7,6 +7,7 @@ import {
   BUTTON_FRAME_HEIGHT,
   BUTTON_HIT_HEIGHT,
   HUD,
+  HUD_READOUTS,
   MAZE_DRAW_OFFSET_Y,
   MAZE_TITLE_FONT_SIZE,
   MAZE_TITLE_POINT,
@@ -24,6 +25,7 @@ import {
   onStage,
   pointInRect,
   rectsOverlap,
+  replayRectFor,
   shareGlyphGroupLayout,
   type StageRect,
 } from '../src/presentation/layout'
@@ -126,7 +128,7 @@ describe('the tappable rectangles', () => {
     }
   })
 
-  it('carries ticket C6’s comfortable hit height, the results row still inside the card', () => {
+  it('carries ticket #95’s comfortable hit height, the results row still inside the card', () => {
     // Ticket #95: at 88 stage units the hit areas ride Apple's 44 pt
     // minimum — a hair under it on an iPhone at fit-width, by the
     // ticket's measure — with no margin for a taller safe-area inset.
@@ -315,6 +317,27 @@ describe('the first-use Hint dialog', () => {
  * real sheet, so raising them again fails here, where it would shrink
  * every target on the screen.
  */
+describe('the HUD read-outs’ placement', () => {
+  it('hangs the read-out lines off the Back row’s line at one pitch — the scene and the pixels e2e read the one export', () => {
+    // Ticket #91's read-outs (ADR 0013's one-home rule): the scene
+    // draws the lines from HUD_READOUTS and the pixels e2e derives its
+    // strips and marks from it, so a drift here fails both at once.
+    expect(HUD_READOUTS.rightEdge).toBe(STAGE_WIDTH - 24)
+    expect(HUD_READOUTS.lineYs[0]).toBe(centreOf(frameOf(HUD.back)).y)
+    expect(HUD_READOUTS.lineYs[1]).toBe(HUD_READOUTS.lineYs[0] + 40)
+    expect(HUD_READOUTS.lineYs[2]).toBe(HUD_READOUTS.lineYs[1] + 40)
+  })
+})
+
+describe('the Replay slot', () => {
+  it('follows the open day: the middle slot for story and Custom, the mirrored rightmost slot for a day Maze', () => {
+    // ADR 0025 amendment, ticket #92 — one home (replayRectFor) for the
+    // rule the scene's hit test and its draw pass both read.
+    expect(replayRectFor(null)).toBe(RESULTS.replay)
+    expect(replayRectFor(167)).toBe(RESULTS.dayReplay)
+  })
+})
+
 describe('on a phone, given the stylesheet', () => {
   /** A top-level selector's rule block, brace-counted, matched at the
    * start of a line so `body` is not found inside `html, body`. */

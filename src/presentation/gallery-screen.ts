@@ -330,6 +330,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   menuButton.dataset.galleryMenuOpen = ''
   menuButton.setAttribute('aria-haspopup', 'dialog')
   menuButton.setAttribute('aria-label', 'Menu')
+  menuButton.setAttribute('aria-expanded', 'false')
   menuButton.textContent = '☰ Menu'
   header.appendChild(menuButton)
   root.appendChild(header)
@@ -344,10 +345,34 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   const menu = document.createElement('dialog')
   menu.className = 'gallery-menu'
   menu.dataset.galleryMenu = ''
+  // The trigger names the dialog it controls (ticket #100).
+  menu.id = 'gallery-menu'
+  menuButton.setAttribute('aria-controls', menu.id)
   menu.setAttribute('aria-label', 'Menu')
   const menuItems = document.createElement('div')
   menuItems.className = 'gallery-menu-items'
   menu.appendChild(menuItems)
+  // The trigger reports the menu's open state (ticket #100): the app's
+  // own open and close paths sync it directly, and the dialog's 'close'
+  // event covers browser-initiated closes (Escape) that never pass
+  // through the helpers. While the dialog holds the top layer the pill
+  // itself is unreachable, so open swaps the label to the close
+  // affordance — visibly and as the accessible name.
+  const syncMenuTrigger = (): void => {
+    const open = menu.open
+    menuButton.setAttribute('aria-expanded', open ? 'true' : 'false')
+    menuButton.textContent = open ? '\u2715 Close' : '\u2630 Menu'
+    menuButton.setAttribute('aria-label', open ? 'Close' : 'Menu')
+  }
+  const openMenu = (): void => {
+    showDialog(menu)
+    syncMenuTrigger()
+  }
+  const closeMenu = (): void => {
+    closeDialog(menu)
+    syncMenuTrigger()
+  }
+  menu.addEventListener('close', syncMenuTrigger)
   const menuItem = (label: string, action: string): HTMLButtonElement => {
     const item = document.createElement('button')
     item.type = 'button'
@@ -358,7 +383,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     return item
   }
   menuItem('Settings', 'settings').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     deps.settings.open()
   })
   // The grouping is drawn, not implied: Settings is a destination, the
@@ -368,15 +393,15 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   divider.className = 'gallery-menu-divider'
   menuItems.appendChild(divider)
   menuItem(newCustomLabel, 'new').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     app.newCustomMaze()
   })
   menuItem(importLabel, 'import').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     importDialog.open()
   })
   menuButton.addEventListener('click', () => {
-    showDialog(menu)
+    openMenu()
   })
   // Touch light-dismiss (ticket #99): a tap that lands on the dialog
   // itself closes the menu — in the browser that is a tap on the
@@ -385,7 +410,7 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   // leaves routing to the item's own listener.
   menu.addEventListener('click', (event) => {
     if (event.target === menu) {
-      closeDialog(menu)
+      closeMenu()
     }
   })
   root.appendChild(menu)

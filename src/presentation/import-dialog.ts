@@ -260,22 +260,46 @@ export function mountImportDialog(root: HTMLElement, app: ImportDialogApp): Impo
 
   const close = (): void => closeDialog(dialog)
 
+  /** The action list's identity: each action's id and label, in render order. */
+  type ActionIdentity = readonly { readonly action: string; readonly label: string }[]
+
+  /** The actions the buttons currently render — null before the first render. */
+  let renderedActions: ActionIdentity | null = null
+
+  /** Two action lists are the same actions: same ids and labels, in order. */
+  const sameActions = (a: ActionIdentity, b: ActionIdentity | null): boolean =>
+    b !== null && a.length === b.length && a.every((x, i) => x.action === b[i]!.action && x.label === b[i]!.label)
+
   /** Render the body for `state` as-is. */
   const render = (state: ImportFlowState): void => {
     const view = viewOf(state, app, close, pasteText)
     status.textContent = view.status
     paste.hidden = !view.paste
-    actions.replaceChildren(
-      ...view.actions.map(({ label, action, run }) => {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'custom-import-action'
-        button.dataset.customImportAction = action
-        button.textContent = label
-        button.addEventListener('click', run)
-        return button
-      }),
-    )
+    // The buttons are the click targets, so a rebuild mid-click swallows
+    // it: mousedown landed on the old node, replaceChildren takes the
+    // buttons away, and the click lands on nothing (issue #57). The flow
+    // announces every solver progress tick, and while the phase stays
+    // put the actions are the same actions — so the rebuild is keyed by
+    // the action list's identity, and only a changed list rebuilds. The
+    // run closures read the flow live or hold per-mount values; the one
+    // state-bound closure (Delete's customId) cannot repeat under one
+    // identity with a different id — the refused ends are only ever
+    // reached through renders that change the identity.
+    const identity: ActionIdentity = view.actions.map(({ action, label }) => ({ action, label }))
+    if (!sameActions(identity, renderedActions)) {
+      renderedActions = identity
+      actions.replaceChildren(
+        ...view.actions.map(({ label, action, run }) => {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'custom-import-action'
+          button.dataset.customImportAction = action
+          button.textContent = label
+          button.addEventListener('click', run)
+          return button
+        }),
+      )
+    }
   }
 
   /** The phases a finished attempt leaves behind: reopening starts fresh. */

@@ -332,3 +332,21 @@ describe('the import dialog (ticket #48)', () => {
     expect(statusOf(root)).not.toMatch(/stack/i)
   })
 })
+
+describe('button identity across progress ticks (issue #57)', () => {
+  it('a solver progress tick re-renders the status without rebuilding the buttons', () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    expect(statusOf(root)).toContain('Verifying')
+    const cancelBefore = buttonOf(root, 'cancel')
+
+    // The run announces every solver progress tick; the phase stays
+    // 'verifying', so the buttons are the same buttons.
+    executor.emit(failedAttempt('drop'))
+    executor.emit(failedAttempt('transfer'))
+
+    expect(statusOf(root)).toContain('Verifying')
+    expect(buttonOf(root, 'cancel')).toBe(cancelBefore)
+  })
+})

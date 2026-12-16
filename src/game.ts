@@ -64,8 +64,9 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter), {
     verifyExecutor: createBrowserVerifyExecutor(),
     // The Day registry (ADR 0025): what the Gallery's Puzzle of the Day
-    // card opens (ticket #79). "Today" reads the device's UTC clock —
-    // the app's default; there is no date override.
+    // card opens (ticket #79) and what the gallery section leads with —
+    // dated by the device's UTC clock; the shipped app has no date
+    // override (tests drive the injected clock).
     days: dayRegistry,
   })
   const preferences = new PreferencesStore(adapter)

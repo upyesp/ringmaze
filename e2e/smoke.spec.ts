@@ -102,7 +102,15 @@ test('the built Ring Maze app loads cleanly', async ({ page }) => {
     const el = document.activeElement
     return el instanceof HTMLButtonElement ? { maze: el.dataset.maze, tier: el.dataset.tier, locked: el.disabled } : null
   })
-  expect(focused).toEqual({ maze: '1', tier: 'warm-up', locked: false })
+  // The Puzzle of the Day card (ADR 0025) follows the menu: enabled,
+  // carrying no campaign identity of its own.
+  expect(focused).toEqual({ maze: undefined, tier: undefined, locked: false })
+  await page.keyboard.press('Tab')
+  const firstMaze = await page.evaluate(() => {
+    const el = document.activeElement
+    return el instanceof HTMLButtonElement ? { maze: el.dataset.maze, tier: el.dataset.tier, locked: el.disabled } : null
+  })
+  expect(firstMaze).toEqual({ maze: '1', tier: 'warm-up', locked: false })
   const outline = await card(page, 0).evaluate((el) => getComputedStyle(el).outlineStyle)
   expect(outline).not.toBe('none')
 

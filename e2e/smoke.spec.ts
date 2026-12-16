@@ -772,6 +772,60 @@ const domTheme = async (page: Page): Promise<{ attr: string | null; tabColour: s
     tabColour: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.getAttribute('content') ?? null,
   }))
 
+test('the gallery menu clears the 48px targets, groups behind a divider, and is elevated', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (error) => consoleErrors.push(error.message))
+
+  await page.goto('/')
+  await menuButton(page).click()
+  const menu = page.locator('[data-gallery-menu]')
+  await expect(menu).toBeVisible()
+
+  // One number governs the menu (ADR 0013's amended 96 stage units ≈
+  // 48 px): the header trigger and all three items measure at least
+  // 48 CSS px tall in the built app.
+  const heights = await page.evaluate(() =>
+    [...document.querySelectorAll('.menu-button, .gallery-menu-item')].map((el) => el.getBoundingClientRect().height),
+  )
+  expect(heights).toHaveLength(4)
+  for (const height of heights) {
+    expect(height, JSON.stringify(heights)).toBeGreaterThanOrEqual(48)
+  }
+
+  // The divider separates Settings from the Custom-maze pair: rendered
+  // between items 1 and 2 — and it is not a control, so the focus walk
+  // through the open dialog visits the three buttons and never it.
+  const order = await page.evaluate(() => [...document.querySelector('.gallery-menu-items')!.children].map((el) => el.tagName))
+  expect(order).toEqual(['BUTTON', 'HR', 'BUTTON', 'BUTTON'])
+  // Focus starts on the first item (UA default for showModal) and the
+  // tab walk cycles the three buttons — the divider never takes focus.
+  // (The UA may briefly park on body between wraps; that is browser
+  // behaviour, not the menu's.)
+  const walk: Array<{ tag: string; action: string | null }> = []
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab')
+    walk.push(
+      await page.evaluate(() => ({
+        tag: document.activeElement?.tagName ?? 'null',
+        action: document.activeElement?.getAttribute('data-menu-action') ?? null,
+      })),
+    )
+  }
+  expect(walk.filter((step) => step.tag === 'HR')).toEqual([])
+  expect(new Set(walk.map((step) => step.action).filter((action) => action !== null))).toEqual(
+    new Set(['settings', 'new', 'import']),
+  )
+
+  // Elevation: the panel carries its soft shadow in the computed styles.
+  const shadow = await menu.evaluate((el) => getComputedStyle(el).boxShadow)
+  expect(shadow).not.toBe('none')
+
+  expect(consoleErrors).toEqual([])
+})
+
 test('the settings sheet switches themes live and remembers the choice', async ({ page }) => {
   const consoleErrors: string[] = []
   page.on('console', (msg) => {

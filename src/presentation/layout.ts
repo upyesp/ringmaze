@@ -97,15 +97,28 @@ export const MAZE_TITLE_FONT_SIZE = 24
 export const RESULTS_CARD: StageRect = { x: 24, y: 686, width: STAGE_WIDTH - 48, height: 304 }
 export const RESULTS = {
   /** First: the common path after a solve. Hidden on the played set's
-   * last Maze, which has no next one. */
+   * last Maze, which has no next one. The day Maze's Share takes this
+   * slot instead (ADR 0025): a day Maze has no Next, its Results show
+   * Share where Next would sit — the two share one slot by design,
+   * never on screen together. */
   next: { x: 40, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
   replay: { x: 206, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
   gallery: { x: 372, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
+  /** The day Maze's Share (ADR 0025, ticket #81): the slot Next leaves
+   * free on day Results — day Mazes are in no Tier and have no next
+   * Maze. Hidden on story and Custom solves. */
+  share: { x: 40, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
 
-/** The results rows' font sizes, and where each row's top sits. */
+/** The rows' font sizes, and where each row's top sits. */
 export const RESULT_TEXT = { stars: 44, title: 34, detail: 24, best: 24 } as const
 export const RESULT_ROWS = { stars: 696, title: 760, detail: 810, best: 848 } as const
+
+/** The Share's outcome notice ("Link copied…"): a stage-level line
+ * under the Maze, clear of the results card's own rows — the same band
+ * the fail banner speaks from, which a solved Attempt never uses. */
+export const SHARE_NOTICE_POINT: StagePoint = { x: STAGE_WIDTH / 2, y: 648 }
+export const SHARE_NOTICE_FONT_SIZE = 22
 
 /** The Hint confirmation panel's width; its height follows its text. */
 export const HINT_DIALOG_WIDTH = 420

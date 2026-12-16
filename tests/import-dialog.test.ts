@@ -349,4 +349,22 @@ describe('button identity across progress ticks (issue #57)', () => {
     expect(statusOf(root)).toContain('Verifying')
     expect(buttonOf(root, 'cancel')).toBe(cancelBefore)
   })
+
+  it('a Cancel click after ticks still cancels — the click lands on the persistent node', () => {
+    const { root, progress, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    const cancelBefore = buttonOf(root, 'cancel')
+    executor.emit(failedAttempt('drop'))
+    executor.emit(failedAttempt('transfer'))
+
+    // The node the player aimed at is still the node that receives the
+    // click: the run stops, the Maze stays stored unverified.
+    cancelBefore.click()
+
+    expect(statusOf(root)).toMatch(/cancelled/)
+    expect(statusOf(root)).toMatch(/unverified/)
+    expect(progress.customIds()).toEqual(['abcd1234'])
+    expect(progress.customMaze('abcd1234')!.route).toBeNull()
+  })
 })

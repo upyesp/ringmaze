@@ -48,3 +48,11 @@ export const dayProvenanceLine = (number: number, generatorVersion: number): str
 
 /** The collection word a Day file declares itself with. */
 export const DAY_COLLECTION: MazeCollection = 'day'
+
+/**
+ * The Puzzle of the Day's label (ADR 0025): the game screen's title
+ * while a Day Maze is open, the Gallery card's name, and the Share
+ * text's name for the Maze. One constant, so the surfaces can never
+ * disagree.
+ */
+export const DAY_MAZE_LABEL = 'Puzzle of the Day'

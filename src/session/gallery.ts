@@ -1,5 +1,6 @@
 import type { MazeModel } from '../content/maze'
 import { formatDayDateUtc } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
 import type { DayMaze } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
@@ -334,7 +335,7 @@ export interface DaySection {
  * the label (the registry's own rule). */
 const daySection = (progress: ProgressStore, today: DayMaze, date: Date): DaySection => ({
   kind: 'day',
-  label: 'Puzzle of the Day',
+  label: DAY_MAZE_LABEL,
   dateLabel: formatDayDateUtc(date),
   card: {
     day: today.day,

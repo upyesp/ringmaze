@@ -1,6 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
 import { formatDayDateUtc, utcClock, type UtcClock } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
 import type { DayRegistry } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
@@ -20,12 +21,6 @@ import type { Phase } from './snapshot'
  * per Tier, numbered positionally): the boundaries the Tier Unlock
  * banner sits on. */
 const MAZES_PER_TIER = 10
-
-/** The Puzzle of the Day's label (ADR 0025) — the game screen's title
- * while a day Maze is open, the Gallery card's name, and the Share
- * text's name for the Maze: one constant, so the surfaces can never
- * disagree. */
-export const DAY_MAZE_LABEL = 'Puzzle of the Day'
 
 /**
  * The day solve's Share text (ADR 0025 "The Share", ticket #81): the

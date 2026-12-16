@@ -76,3 +76,7 @@ body run over its own buttons.
 - The results text, the fail banner, the celebration and the hint
   highlight are drawn in the Maze layer, so they move with the Maze
   rather than needing their own offsets.
+
+## Amendment (2026-12-16): the Maze draws 76 units lower, not 100
+
+Ticket #96 (the UI-review spec's vertical rhythm) rebalances the play column: with the offset at 100 the Maze's lowest possible ink — a **Paddle** tip at its 240-unit reach plus half the scene's 5-wide stroke, or a rim arc — sat 3.5 stage units above the results **card**'s top border, close enough that antialiasing merged the two on a phone (the screenshot that began the review), while a dead band sat between the header block and the Maze's top. The offset drops to 76: the drawn centre moves from 44% to ~42% of the stage height, the card gains a ≥ 24-unit breathing band against the Maze's worst-case ink, the Maze's top ink still clears the Maze's name, and the Spout's tap circle still leaves the HUD buttons by construction. What a player feels is pinned twice over: `tests/layout.test.ts` holds the breathing-band invariant at the layout arithmetic, and `e2e/maze-card-seam.spec.ts` reads the composited pixels above the card's border on a day Results. Everything this ADR protected stays protected — the Maze's coordinates, and everything derived from them (generator, solver, Route, physics, golden tests), are untouched; the gesture mapping subtracts the same offset it draws by.

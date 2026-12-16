@@ -49,7 +49,7 @@ import {
   type StagePoint,
   type StageRect,
 } from './layout'
-import { browserShareDeps, type ShareDeps } from './share'
+import { browserShareDeps, shareDiagnostics, type ShareDeps } from './share'
 import { shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
@@ -104,6 +104,11 @@ export interface RingMazeDebugUiState {
     readonly label: string
     readonly family: SharePlatformFamily
     readonly notice: string | null
+    /** Whether the last tap had a device sheet to try, and — where a
+     * sheet exists but refused — the refusal's own name. Null before
+     * the first Share. */
+    readonly sheet: boolean | null
+    readonly sheetError: string | null
   }
 }
 
@@ -890,10 +895,7 @@ export class GameScene extends Phaser.Scene {
     // Maze hides Next already (no Tier, no next); its slot is Share's.
     const shareVisible = solved && this.#app.openDay !== null
     this.#shareText?.setVisible(shareVisible)
-    if (shareVisible) {
-      this.#drawButton(hud, this.#shareText, RESULTS.share)
-      this.#drawShareGlyph(hud, this.#shareText)
-    } else {
+    if (!shareVisible) {
       // A stale notice belongs to the Attempt that earned it; a Results
       // without the Share button has none.
       this.#setShareNotice(null)
@@ -901,6 +903,14 @@ export class GameScene extends Phaser.Scene {
     this.#failText?.setVisible(failed)
     if (solved) {
       this.#drawResultsCard()
+      // The Share's frame and glyph sit INSIDE the card's rect, so they
+      // draw after the card's surface fill — anything painted before it
+      // is painted over (both were, invisibly, since ticket #81; only
+      // the pixels-only e2e catches it, the hook reads the same).
+      if (shareVisible) {
+        this.#drawButton(hud, this.#shareText, RESULTS.share)
+        this.#drawShareGlyph(hud, this.#shareText)
+      }
       this.#drawButton(hud, this.#replayText, RESULTS.replay)
       this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
       if (this.#app.nextIndex() !== null) {
@@ -1277,6 +1287,8 @@ export class GameScene extends Phaser.Scene {
         label: this.#shareText?.text ?? '',
         family: this.#share.family(),
         notice: this.#shareNotice === null ? null : this.#shareNoticeText?.text ?? null,
+        sheet: shareDiagnostics.last?.sheetAvailable ?? null,
+        sheetError: shareDiagnostics.last?.sheetError ?? null,
       },
     }
   }

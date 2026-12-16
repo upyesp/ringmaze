@@ -34,7 +34,14 @@ const maze = createHandmadeMaze()
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 
 /** Every tappable rectangle on the game screen. */
-const EVERY_BUTTON: readonly StageRect[] = [HUD.back, HUD.hint, RESULTS.next, RESULTS.replay, RESULTS.gallery]
+const EVERY_BUTTON: readonly StageRect[] = [
+  HUD.back,
+  HUD.hint,
+  RESULTS.next,
+  RESULTS.replay,
+  RESULTS.dayReplay,
+  RESULTS.gallery,
+]
 
 /** A text row is never taller than this multiple of its font size (the
  * tallest common system-ui line boxes come in under 1.25). */
@@ -130,6 +137,28 @@ describe('the tappable rectangles', () => {
     expect(rectsOverlap(RESULTS.share, RESULTS_CARD)).toBe(true)
     expect(RESULTS.share.y).toBe(RESULTS.replay.y)
     expect(RESULTS.share.height).toBe(RESULTS.replay.height)
+  })
+
+  it('the day Results row mirrors the card: Replay right-aligns while Share keeps the left slot', () => {
+    // Ticket C2 (#92): the two-button day row left-packed, leaving a
+    // 32%-of-card empty band on the right that read as missing content,
+    // so the row now spans the card — Share keeps its leftmost slot and
+    // Replay takes the rightmost, the mirror of Share about the card's
+    // centre (x 372: the ticket's worked x 602 assumed an 800-unit
+    // stage, but the stage is 562.5 wide). The story and Custom Replay
+    // keep the middle slot (ADR 0025 amendment, 2026-12-16).
+    expect(RESULTS.dayReplay.x).toBe(372)
+    expect(RESULTS.dayReplay.width).toBe(RESULTS.replay.width)
+    expect(RESULTS.dayReplay.y).toBe(RESULTS.share.y)
+    expect(RESULTS.dayReplay.height).toBe(RESULTS.share.height)
+    // It never coexists with Gallery — a day Results has none — so the
+    // two share the rightmost slot by design, exactly as Share and Next
+    // share the left one; the slots it never shares with stay clear.
+    expect(rectsOverlap(RESULTS.dayReplay, RESULTS.gallery)).toBe(true)
+    for (const sibling of [RESULTS.share, RESULTS.next, RESULTS.replay]) {
+      expect(rectsOverlap(RESULTS.dayReplay, sibling)).toBe(false)
+    }
+    expect(rectsOverlap(RESULTS.dayReplay, RESULTS_CARD)).toBe(true)
   })
 })
 

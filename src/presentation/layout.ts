@@ -109,6 +109,15 @@ export const RESULTS = {
    * free on day Results — day Mazes are in no Tier and have no next
    * Maze. Hidden on story and Custom solves. */
   share: { x: 40, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
+  /** The day Results' Replay (ADR 0025 amendment, 2026-12-16, ticket
+   * #92): the two-button day row spans the card — Share keeps its slot
+   * and Replay takes the row's rightmost slot, the mirror of Share
+   * about the card's centre, so the card's right third no longer reads
+   * as missing. It never coexists with Gallery (a day Results has
+   * none), so the two share the slot exactly as Share and Next share
+   * theirs. Story and Custom Replay keep {@link replay}'s middle
+   * slot. */
+  dayReplay: { x: 372, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
 
 /** The rows' font sizes, and where each row's top sits. */

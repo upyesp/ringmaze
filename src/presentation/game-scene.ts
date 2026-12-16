@@ -333,10 +333,16 @@ export class GameScene extends Phaser.Scene {
 
     const accent = this.#accent(this.#openTier())
     // The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
-    // countdown"), top-right.
-    this.#solveTimeText = text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: accent }, [1, 0])
-    this.#starPaceText = text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: palette.star }, [1, 0])
-    this.#timerText = text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: palette.fail }, [1, 0])
+    // countdown"), one calm header with Back (ticket C3): right-aligned
+    // to the results card's right edge (the card's 24 margin, not the
+    // screen's 16), the first line centred on the Back row's line instead
+    // of floating above it; the rest stack below at the old pitch (a
+    // timed Maze can show all three at once, so they never share a line).
+    const readOutRight = STAGE_WIDTH - 24
+    const backLine = centreOf(frameOf(HUD.back)).y
+    this.#solveTimeText = text(readOutRight, backLine, '', { ...textStyle, color: accent }, [1, 0.5])
+    this.#starPaceText = text(readOutRight, backLine + 40, '', { ...textStyle, color: palette.star }, [1, 0.5])
+    this.#timerText = text(readOutRight, backLine + 80, '', { ...textStyle, color: palette.fail }, [1, 0.5])
     this.#backText = buttonLabel(HUD.back, '← Back')
     this.#hintText = buttonLabel(HUD.hint, '')
     // The open Maze's name, under the HUD: which Maze this is, without

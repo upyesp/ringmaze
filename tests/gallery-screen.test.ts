@@ -360,3 +360,16 @@ describe('the gallery screen\u2019s menu dismissal (ticket #99)', () => {
     expect(menu.open).toBe(false)
   })
 })
+
+describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
+  const triggerOf = (root: HTMLElement): HTMLButtonElement =>
+    root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
+  const menuOf = (root: HTMLElement): HTMLDialogElement =>
+    root.querySelector('[data-gallery-menu]') as HTMLDialogElement
+
+  it('the dialog carries an id and the trigger names it in aria-controls', () => {
+    const { root } = setup()
+    expect(menuOf(root).id).toBe('gallery-menu')
+    expect(triggerOf(root).getAttribute('aria-controls')).toBe(menuOf(root).id)
+  })
+})

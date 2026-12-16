@@ -344,6 +344,9 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   const menu = document.createElement('dialog')
   menu.className = 'gallery-menu'
   menu.dataset.galleryMenu = ''
+  // The trigger names the dialog it controls (ticket #100).
+  menu.id = 'gallery-menu'
+  menuButton.setAttribute('aria-controls', menu.id)
   menu.setAttribute('aria-label', 'Menu')
   const menuItems = document.createElement('div')
   menuItems.className = 'gallery-menu-items'

@@ -185,6 +185,11 @@ describe('the gallery menu\u2019s anchored placement CSS (ticket #102)', () => {
     const panel = blockOf('.gallery-menu')
     expect(panel).toMatch(/margin:\s*0/)
     expect(panel, 'the fallback path inherits this rule: no gap margin here').not.toMatch(/margin-top/)
+    // The panel sizes against the viewport, not the position-area
+    // region: the UA's region-relative modal max-height would clamp it
+    // to a sliver on a short viewport, and a panel that cannot overflow
+    // never triggers the try-tack flips.
+    expect(panel).toMatch(/max-height:\s*min\(80dvh,\s*640px\)/)
     // Anchor engines own the below-gap in the stylesheet, scoped by
     // exactly the properties the JS feature probe tests, so every
     // engine applies precisely one of the two mechanisms.

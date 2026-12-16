@@ -264,6 +264,14 @@ h1 {
   justify-self: anchor-center;
   position-try-fallbacks: --menu-flip-above, flip-block flip-inline;
   width: min(92vw, 320px);
+  /* The UA gives modal dialogs max-height: calc(100% - 38px), and with
+     position-area that 100% resolves against the position-area region
+     — clamping the panel to a sliver instead of letting it overflow,
+     which is exactly what the try-tack flips need to fire. A viewport-
+     relative cap (the settings sheet's idiom) keeps the panel sized
+     against the viewport, so a below-placement that misses the
+     viewport overflows and flips above. */
+  max-height: min(80dvh, 640px);
   padding: 16px;
   background: var(--surface);
   color: var(--text);

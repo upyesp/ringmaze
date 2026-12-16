@@ -17,9 +17,7 @@ import { MIN_GAP_UNITS, minOpeningUnits } from '../src/content/maze'
 import { PAR_MARGIN, STRAIGHT_DROP_ROTATION_PAR } from '../src/content/pars'
 import { TIER_RULES } from '../src/content/tiers'
 import { verifyMaze } from '../src/content/verify'
-import { PAR_PIN_DIGITS, TIME_PIN_TICKS } from './helpers/platform'
-import { TICK_MS } from './helpers/drive'
-import type { Route } from '../src/content/solver'
+import { expectParsMatch, expectRouteMatches } from './helpers/day-pins'
 
 /**
  * The Day collection (ADR 0025): 366 Maze files under
@@ -49,24 +47,6 @@ const files: ReadonlyMap<number, MazeFile> = new Map(
 const CANARY_DAYS: readonly number[] = [...new Set([...DAY_NUMBERS.filter((day) => day % 20 === 0), 1, 60, 366])].sort(
   (a, b) => a - b,
 )
-
-/**
- * A fresh solve must reproduce the checked-in Route: structure exactly,
- * rotations at the game's display precision (the same pin the played
- * sixty carry — tests/helpers/platform.ts).
- */
-const expectRouteMatches = (label: string, checkedIn: Route, fresh: Route): void => {
-  expect(fresh.steps, `${label} step count`).toHaveLength(checkedIn.steps.length)
-  checkedIn.steps.forEach((step, index) => {
-    const replayed = fresh.steps[index]!
-    expect(replayed.ring, `${label} step ${index} ring`).toBe(step.ring)
-    expect(replayed.wall, `${label} step ${index} wall`).toBe(step.wall)
-    expect(replayed.gateIndex, `${label} step ${index} gateIndex`).toBe(step.gateIndex)
-    expect(replayed.role, `${label} step ${index} role`).toBe(step.role)
-    expect(replayed.rotation, `${label} step ${index} rotation`).toBeCloseTo(step.rotation, PAR_PIN_DIGITS)
-  })
-  expect(fresh.rotation, `${label} route rotation`).toBeCloseTo(checkedIn.rotation, PAR_PIN_DIGITS)
-}
 
 describe('the Day collection of Mazes', () => {
   it('is exactly the 366 day Mazes, one file per ordinal day, each declaring itself a Day Maze', () => {
@@ -229,12 +209,7 @@ describe(
           const verdict = verifyMaze(file.maze, key, 'warm-up')
           expect(verdict, `${key} must still solve`).not.toBeNull()
           solves.set(day, verdict)
-          const pars = DAY_PARS.get(key)!
-          expect(verdict!.pars.rotationPar, `${key} rotation par`).toBeCloseTo(pars.rotationPar, PAR_PIN_DIGITS)
-          expect(
-            Math.abs(verdict!.pars.solveTimeParMs - pars.solveTimeParMs),
-            `${key} solve time par`,
-          ).toBeLessThanOrEqual(TIME_PIN_TICKS * TICK_MS)
+          expectParsMatch(key, DAY_PARS.get(key)!, verdict!.pars)
         }
         expect(solves.size).toBe(CANARY_DAYS.length)
       },

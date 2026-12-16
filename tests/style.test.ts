@@ -108,6 +108,18 @@ describe('the phone-surfaces CSS', () => {
     expect(css.replace(guarded, '')).not.toMatch(/coach-bob/)
   })
 
+  it('gives the gallery menu the one shared scrim behind every modal dialog (ticket #99)', () => {
+    // The shared scrim rule — "one scrim behind every modal dialog: the
+    // same dim, one rule" — must list the menu among its selectors. The
+    // rule opens at the settings sheet's selector, so the slice to its
+    // first closing brace is the whole rule (a plain rule, no nesting).
+    const start = css.indexOf('.settings-sheet::backdrop')
+    expect(start, 'the shared scrim rule must exist').toBeGreaterThanOrEqual(0)
+    const rule = css.slice(start, css.indexOf('}', start))
+    expect(rule).toContain('.gallery-menu::backdrop')
+    expect(rule).toMatch(/rgb\(0 0 0 \/ 55%\)/)
+  })
+
   it('removes transitions and animations outright under reduced motion, never with a tiny duration', () => {
     // Regression. `transition-duration: 0.01ms` still CREATES a transition
     // on every property (`transition-property` defaults to `all`), and

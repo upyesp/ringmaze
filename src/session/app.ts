@@ -2,7 +2,7 @@ import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
-import { utcClock, type UtcClock } from '../content/day-calendar'
+import { formatDayDateUtc, utcClock, type UtcClock } from '../content/day-calendar'
 import type { DayRegistry } from '../content/day-registry'
 import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
@@ -22,9 +22,21 @@ import type { Phase } from './snapshot'
 const MAZES_PER_TIER = 10
 
 /** The Puzzle of the Day's label (ADR 0025) — the game screen's title
- * while a day Maze is open, and the Gallery card's name: one constant,
- * so the two surfaces can never disagree. */
+ * while a day Maze is open, the Gallery card's name, and the Share
+ * text's name for the Maze: one constant, so the surfaces can never
+ * disagree. */
 export const DAY_MAZE_LABEL = 'Puzzle of the Day'
+
+/**
+ * The day solve's Share text (ADR 0025 "The Share", ticket #81): the
+ * ADR's sentence with the day number, the fixed "15 June" date label,
+ * one ⭐ per Star and the Solve Time in the Results' own format (the
+ * HUD's `6.2 s`). The session layer hands the text over and stays
+ * DOM-free; what the presentation does with it — the share sheet, the
+ * clipboard fallback, the glyph — is its own seam.
+ */
+export const formatDayShareText = (day: number, dateLabel: string, stars: number, solveTimeMs: number): string =>
+  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)} s. Can you beat it?`
 
 /**
  * The headless app around the Gallery (spec: "Attempt rules — Phases:
@@ -567,6 +579,34 @@ export class RingMazeApp {
    */
   shareCustomText(customId: string): string {
     return this.#progress.shareCustomText(customId)
+  }
+
+  /**
+   * The day solve's Share text (ADR 0025 "The Share"; ticket #81): the
+   * open day Attempt's score in the ADR's sentence —
+   * {@link formatDayShareText} — naming the day Maze's own date
+   * ({@link openDayDate}: the open instant, so a clock ticking past
+   * UTC midnight mid-Attempt still shares the day being played) and
+   * this Attempt's Stars and Solve Time exactly as the Results show
+   * them. A Share exists only on a solved day Attempt — a story or
+   * Custom Maze has no Share, and an unsolved Attempt has no score to
+   * hand over — so calling this anywhere else is a composition bug,
+   * and a loud one.
+   */
+  dayShareText(): string {
+    if (this.#openDay === null || this.#openDayDate === null) {
+      throw new Error('no day Maze is open — the Share belongs to the day Results alone (ADR 0025)')
+    }
+    const snapshot = this.#session?.snapshot
+    if (snapshot === undefined || snapshot.phase !== 'results' || snapshot.result !== 'solved') {
+      throw new Error('the day Attempt is not solved — a Share hands over a solve’s score (ADR 0025)')
+    }
+    return formatDayShareText(
+      this.#openDay,
+      formatDayDateUtc(this.#openDayDate),
+      snapshot.stars ?? 0,
+      snapshot.solveTimeMs,
+    )
   }
 
   /**

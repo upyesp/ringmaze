@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { solveViaRoute } from './play-maze'
 import { dayContent } from './played-content'
 import { clickStage } from './click-stage'
+import { countNotTheme } from './canvas-pixels'
 import { RESULTS, centreOf } from '../src/presentation/layout'
-import { STAGE_WIDTH } from '../src/session/stage'
 
 const { dayMazeFor } = dayContent()
 
@@ -79,60 +79,10 @@ const solveDay = async (page: Page): Promise<void> => {
   await expect.poll(async () => (await uiShare(page)).visible, { timeout: 5000 }).toBe(true)
 }
 
-/** A canvas box and a stage rect → the screenshot clip that covers it. */
-const clipForStage = async (
-  page: Page,
-  rect: { x: number; y: number; width: number; height: number },
-): Promise<{ x: number; y: number; width: number; height: number }> => {
-  const canvas = page.locator('#game canvas')
-  const box = (await canvas.boundingBox()) as { x: number; y: number; width: number }
-  const scale = box.width / STAGE_WIDTH
-  return { x: box.x + rect.x * scale, y: box.y + rect.y * scale, width: rect.width * scale, height: rect.height * scale }
-}
-
-/** The screenshot clip's pixels, decoded inside the page (no Node PNG
- * dependency, renderer-agnostic: it reads the composited output). */
-const pixelsOf = async (
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number },
-): Promise<{ width: number; height: number; data: number[] }> => {
-  const shot = await page.screenshot({ clip })
-  return page.evaluate(async (src) => {
-    const img = new Image()
-    img.src = src
-    await new Promise((resolve, reject) => {
-      img.onload = resolve
-      img.onerror = reject
-    })
-    const canvas = document.createElement('canvas')
-    canvas.width = img.naturalWidth
-    canvas.height = img.naturalHeight
-    const ctx = canvas.getContext('2d')
-    if (ctx === null) throw new Error('no 2d context')
-    ctx.drawImage(img, 0, 0)
-    const id = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    return { width: id.width, height: id.height, data: Array.from(id.data) }
-  }, `data:image/png;base64,${shot.toString('base64')}`)
-}
-
-/** How many pixels of the clip differ from the card's own surface — the
- * card's fill is uniform, so anything drawn there shows up at once. */
-const countNotSurface = async (page: Page, rect: { x: number; y: number; width: number; height: number }): Promise<number> => {
-  const surface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface').trim())
-  const m = surface.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)
-  if (m === null) throw new Error(`--surface is not #rrggbb: ${surface}`)
-  const [r, g, b] = [Number.parseInt(m[1]!, 16), Number.parseInt(m[2]!, 16), Number.parseInt(m[3]!, 16)]
-  const clip = await clipForStage(page, rect)
-  const img = await pixelsOf(page, clip)
-  let count = 0
-  for (let i = 0; i < img.data.length; i += 4) {
-    const dr = img.data[i]! - r
-    const dg = img.data[i + 1]! - g
-    const db = img.data[i + 2]! - b
-    if (dr * dr + dg * dg + db * db > 12 * 12 * 3) count += 1
-  }
-  return count
-}
+/** A canvas box and a stage rect → the screenshot clip that covers it
+ * (now the shared pixel probe; see canvas-pixels.ts). */
+const countNotSurface = async (page: Page, rect: { x: number; y: number; width: number; height: number }): Promise<number> =>
+  countNotTheme(page, '--surface', rect)
 
 test('the solved day Results paint the Share frame and glyph above the card', async ({ page }) => {
   test.setTimeout(240_000)

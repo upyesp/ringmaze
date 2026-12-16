@@ -506,7 +506,7 @@ export class GameScene extends Phaser.Scene {
     if (pointInRect(stage, RESULTS.replay)) {
       return 'replay'
     }
-    if (pointInRect(stage, RESULTS.gallery)) {
+    if (pointInRect(stage, RESULTS.gallery) && this.#app.openDay === null) {
       return 'gallery'
     }
     return null
@@ -888,7 +888,11 @@ export class GameScene extends Phaser.Scene {
     this.#resultDetailText?.setVisible(solved)
     this.#resultBestText?.setVisible(solved)
     this.#replayText?.setVisible(solved)
-    this.#galleryText?.setVisible(solved)
+    // The Gallery button belongs to the story and Custom rows (owner's
+    // call, 2026-12-16): a day solve goes home by Back, so its row is
+    // Share and Replay only.
+    const galleryVisible = solved && this.#app.openDay === null
+    this.#galleryText?.setVisible(galleryVisible)
     this.#nextText?.setVisible(solved && this.#app.nextIndex() !== null)
     // The day Maze's Share (ADR 0025, ticket #81): solved day Results
     // only — never on a story or Custom solve, never on a fail. The day
@@ -912,7 +916,9 @@ export class GameScene extends Phaser.Scene {
         this.#drawShareGlyph(hud, this.#shareText)
       }
       this.#drawButton(hud, this.#replayText, RESULTS.replay)
-      this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
+      if (galleryVisible) {
+        this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
+      }
       if (this.#app.nextIndex() !== null) {
         // The common path after a solve is the one filled button.
         this.#drawButton(hud, this.#nextText, RESULTS.next, 'primary')

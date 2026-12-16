@@ -355,9 +355,14 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   // The trigger reports the menu's open state (ticket #100): the app's
   // own open and close paths sync it directly, and the dialog's 'close'
   // event covers browser-initiated closes (Escape) that never pass
-  // through the helpers.
+  // through the helpers. While the dialog holds the top layer the pill
+  // itself is unreachable, so open swaps the label to the close
+  // affordance — visibly and as the accessible name.
   const syncMenuTrigger = (): void => {
-    menuButton.setAttribute('aria-expanded', menu.open ? 'true' : 'false')
+    const open = menu.open
+    menuButton.setAttribute('aria-expanded', open ? 'true' : 'false')
+    menuButton.textContent = open ? '\u2715 Close' : '\u2630 Menu'
+    menuButton.setAttribute('aria-label', open ? 'Close' : 'Menu')
   }
   const openMenu = (): void => {
     showDialog(menu)

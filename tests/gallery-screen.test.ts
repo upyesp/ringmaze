@@ -413,4 +413,21 @@ describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
     menu.dispatchEvent(new Event('close'))
     expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('the trigger reads \u2630 Menu closed and the close affordance while open', () => {
+    const { root } = setup()
+    const trigger = triggerOf(root)
+    const menu = menuOf(root)
+    expect(trigger.textContent).toBe('\u2630 Menu')
+    expect(trigger.getAttribute('aria-label')).toBe('Menu')
+    trigger.click()
+    // While the dialog holds the top layer the pill is unreachable, so
+    // the visible label becomes the close affordance \u2014 and the
+    // accessible name says so too.
+    expect(trigger.textContent).toBe('\u2715 Close')
+    expect(trigger.getAttribute('aria-label')).toBe('Close')
+    menu.click()
+    expect(trigger.textContent).toBe('\u2630 Menu')
+    expect(trigger.getAttribute('aria-label')).toBe('Menu')
+  })
 })

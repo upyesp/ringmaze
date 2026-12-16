@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rootShareUrl, shareOrCopy, type ShareOutcome, type SharePayload, type SharePort } from '../src/presentation/share'
+import { rootShareUrl, shareDiagnostics, shareOrCopy, type ShareOutcome, type SharePayload, type SharePort } from '../src/presentation/share'
 
 /**
  * The day solve's Share mechanics (ADR 0025 "The Share", ticket #81),
@@ -81,6 +81,43 @@ describe('shareOrCopy', () => {
     )
     expect(outcome).toBe('copied')
     expect(copied).toEqual([`${payload.text} ${payload.url}`])
+  })
+})
+
+describe('shareDiagnostics', () => {
+  it('records the sheet taking the payload: available, no error', async () => {
+    shareDiagnostics.last = null
+    await shareOrCopy(payload, port(async () => undefined, async () => 'failed'))
+    expect(shareDiagnostics.last).toEqual({ sheetAvailable: true, sheetError: null })
+  })
+
+  it('records a missing sheet: the clipboard was the only path', async () => {
+    shareDiagnostics.last = null
+    await shareOrCopy(payload, port(null, async () => 'copied'))
+    expect(shareDiagnostics.last).toEqual({ sheetAvailable: false, sheetError: null })
+  })
+
+  it('records the refused sheet by its own name', async () => {
+    shareDiagnostics.last = null
+    await shareOrCopy(
+      payload,
+      port(async () => {
+        throw new DOMException('denied', 'NotAllowedError')
+      }, async () => 'copied'),
+    )
+    expect(shareDiagnostics.last).toEqual({ sheetAvailable: true, sheetError: 'NotAllowedError' })
+  })
+
+  it('a dismissal is no error: the sheet took the tap and the player sent it back', async () => {
+    shareDiagnostics.last = null
+    const outcome = await shareOrCopy(
+      payload,
+      port(async () => {
+        throw new DOMException('no', 'AbortError')
+      }, async () => 'copied'),
+    )
+    expect(outcome).toBe('cancelled')
+    expect(shareDiagnostics.last).toEqual({ sheetAvailable: true, sheetError: null })
   })
 })
 

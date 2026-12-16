@@ -22,13 +22,19 @@ import { sharePlatformFamily, type SharePlatformFamily } from './share-icons'
 /**
  * The browser's real {@link ShareDeps}: the share port at call time,
  * the root address of the page the app is served from, and the user
- * agent's platform family. Lazy by construction — nothing reads a
+ * agent's platform family — read with the touch points at call time,
+ * since an iPadOS device reports `Macintosh` and only the touch points
+ * tell it from a desktop Mac. Lazy by construction — nothing reads a
  * global until a Share actually happens.
  */
 export const browserShareDeps = (): ShareDeps => ({
   share: (payload) => shareOrCopy(payload),
   url: () => rootShareUrl(location.href),
-  family: () => sharePlatformFamily(typeof navigator !== 'undefined' ? navigator.userAgent : ''),
+  family: () =>
+    sharePlatformFamily(
+      typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      typeof navigator !== 'undefined' ? navigator.maxTouchPoints : undefined,
+    ),
 })
 
 /** What the Share hands over: the ADR's sentence and the plain root address. */

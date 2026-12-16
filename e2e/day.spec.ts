@@ -158,9 +158,10 @@ test('the Puzzle of the Day flow: fresh install, unlock, solve, Share falls back
     })
   await expect.poll(async () => (await uiState()).share.visible, { timeout: 5000 }).toBe(true)
   expect((await uiState()).share.label).toBe('Share')
-  // Headless Linux Chromium is the 'other' family: the Material three
-  // dots, not the Apple arrow (the platform is sniffed from the UA).
-  expect((await uiState()).share.family).toBe('other')
+  // Playwright's Desktop Chrome descriptor ships a Windows UA (Windows
+  // NT 10.0, no touch) — the windows family: the box with the 45°
+  // arrow, not the Apple arrow (the platform is sniffed from the UA).
+  expect((await uiState()).share.family).toBe('windows')
   expect((await uiState()).mazeTitle).toBe('Puzzle of the Day')
   const before = await appState(page)
   expect(before.openIndex).toBeNull()

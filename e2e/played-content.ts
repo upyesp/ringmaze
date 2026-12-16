@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildDayRegistry, type DayRegistry } from '../src/content/day-registry'
 import { buildPlayedSet, type PlayedSet } from '../src/content/played-set'
 
 /**
@@ -46,4 +47,18 @@ let cached: PlayedSet | undefined
 export const playedContent = (): PlayedSet => {
   cached ??= buildPlayedSet(readMazeTexts('tier'))
   return cached
+}
+
+let cachedDays: DayRegistry | undefined
+
+/**
+ * The Day collection (ADR 0025), assembled once per test process — the
+ * same registry builder the app composes, over the same files read from
+ * disk. The day e2e needs a Day Maze's checked-in Route to drive a real
+ * solve (play-maze.ts replays content, never solves), and the app's
+ * copy ships through Vite's `?raw` bundle, which Node cannot execute.
+ */
+export const dayContent = (): DayRegistry => {
+  cachedDays ??= buildDayRegistry(readMazeTexts('day'))
+  return cachedDays
 }

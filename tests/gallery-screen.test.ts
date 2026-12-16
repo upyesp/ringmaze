@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { dayRegistry, mazeFileFor, playedMazes } from '../src/content/played-mazes'
 import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
@@ -61,7 +61,13 @@ const verifiedOutcome = (first: (typeof mazes)[number]): { readonly end: 'verifi
  * `{ verified: false }`, still Unverified: imported, no Route yet. */
 const setup = (
   clipboard: { readonly written: string[]; readonly copyText: (text: string) => Promise<CopyOutcome> } = fakeClipboard(),
-  options: { readonly verified?: boolean; readonly executor?: ScriptedExecutor; readonly day?: Date } = {},
+  options: {
+    readonly verified?: boolean
+    readonly executor?: ScriptedExecutor
+    readonly day?: Date
+    readonly settings?: { readonly open: () => void; readonly close: () => void }
+    readonly supportsAnchorPositioning?: () => boolean
+  } = {},
 ) => {
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -87,8 +93,9 @@ const setup = (
     ...(options.day ? { days: dayRegistry, clock: () => options.day! } : {}),
   })
   const gallery = mountGallery(root, app, {
-    settings: { open(): void {}, close(): void {} },
+    settings: options.settings ?? { open(): void {}, close(): void {} },
     copyText: clipboard.copyText,
+    ...(options.supportsAnchorPositioning ? { supportsAnchorPositioning: options.supportsAnchorPositioning } : {}),
   })
   return { root, app, gallery, clipboard, fileText, progress, executor: options.executor }
 }
@@ -99,6 +106,13 @@ const openImportFromMenu = (root: HTMLElement): void => {
   ;(root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement).click()
   ;(root.querySelector('[data-menu-action="import"]') as HTMLButtonElement).click()
 }
+
+/** The menu trigger and the menu dialog, found by their data hooks —
+ * one pair at file scope, shared by every menu describe. */
+const triggerOf = (root: HTMLElement): HTMLButtonElement =>
+  root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
+const menuOf = (root: HTMLElement): HTMLDialogElement =>
+  root.querySelector('[data-gallery-menu]') as HTMLDialogElement
 
 describe('the gallery screen\u2019s share and import (ticket #48)', () => {
   it('Share copies the Custom Maze\u2019s raw file text to the clipboard, and says so', async () => {
@@ -316,5 +330,187 @@ describe('the gallery screen\u2019s Puzzle of the Day (ticket #79)', () => {
     })
     ;(root.querySelector('[data-day-card]') as HTMLButtonElement).click()
     expect(app.dayRequests).toHaveLength(1)
+  })
+})
+
+describe('the gallery menu\u2019s grouping (ticket #101)', () => {
+  it('separates Settings from the Custom-maze pair with a divider that is not a control', () => {
+    const { root } = setup()
+    const list = root.querySelector('.gallery-menu-items')!
+    const children = [...list.children] as HTMLElement[]
+    // Settings, the drawn divider, then the two Custom-maze actions:
+    // the destination is grouped apart from the authoring pair.
+    expect(children.map((el) => el.tagName)).toEqual(['BUTTON', 'HR', 'BUTTON', 'BUTTON'])
+    expect(children.map((el) => el.dataset.menuAction)).toEqual(['settings', undefined, 'new', 'import'])
+    // The divider is a separator, not a control: it carries no tabindex
+    // and cannot take focus, so the items stay one focusable sequence —
+    // the dialog's focusables are exactly its three buttons, in order.
+    const divider = children[1]!
+    expect(divider.getAttribute('tabindex')).toBeNull()
+    const before = document.activeElement
+    divider.focus()
+    expect(document.activeElement).toBe(before)
+    const focusables = [...(root.querySelector('[data-gallery-menu]')!.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'))]
+    expect(focusables.map((el) => (el as HTMLElement).dataset.menuAction)).toEqual(['settings', 'new', 'import'])
+  })
+})
+
+describe('the gallery screen\u2019s menu dismissal (ticket #99)', () => {
+  const openMenu = (root: HTMLElement): HTMLDialogElement => {
+    ;(root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement).click()
+    const menu = root.querySelector('[data-gallery-menu]') as HTMLDialogElement
+    expect(menu.open).toBe(true)
+    return menu
+  }
+
+  it('a click on the dialog itself \u2014 the backdrop\u2019s click target \u2014 closes the open menu', () => {
+    const { root } = setup()
+    const menu = openMenu(root)
+    // In the browser a tap on the ::backdrop dispatches to the dialog
+    // element itself (the backdrop is not an element and cannot be a
+    // target); jsdom has no backdrop, so the click is delivered the way
+    // the engine delivers a backdrop tap \u2014 targeted at the dialog.
+    menu.click()
+    expect(menu.open).toBe(false)
+  })
+
+  it('an item\u2019s click still routes its action \u2014 Settings opens the sheet and the menu closes', () => {
+    const opened: string[] = []
+    const { root } = setup(fakeClipboard(), {
+      settings: {
+        open: () => opened.push('settings'),
+        close(): void {},
+      },
+    })
+    const menu = openMenu(root)
+    // The item's click bubbles to the dialog with the item as its
+    // target: the light-dismiss guard must leave routing to the item's
+    // own listener (the spec's "must not swallow clicks on the items").
+    ;(root.querySelector('[data-menu-action="settings"]') as HTMLButtonElement).click()
+    expect(opened).toEqual(['settings'])
+    expect(menu.open).toBe(false)
+  })
+})
+
+describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
+  it('the dialog carries an id and the trigger names it in aria-controls', () => {
+    const { root } = setup()
+    expect(menuOf(root).id).toBe('gallery-menu')
+    expect(triggerOf(root).getAttribute('aria-controls')).toBe(menuOf(root).id)
+  })
+
+  it('the trigger starts collapsed and reports expanded while the menu is open', () => {
+    const { root } = setup()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+    triggerOf(root).click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('a backdrop tap collapses the trigger again', () => {
+    const { root } = setup()
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('true')
+    // The #99 light-dismiss idiom: jsdom delivers a backdrop tap as a
+    // click targeted at the dialog itself.
+    menu.click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('routing an item collapses the trigger again', () => {
+    const { root } = setup(fakeClipboard(), {
+      settings: { open: (): void => {}, close(): void {} },
+    })
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    ;(root.querySelector('[data-menu-action="settings"]') as HTMLButtonElement).click()
+    expect(menu.open).toBe(false)
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('the dialog\u2019s close event \u2014 Escape\u2019s path in a browser \u2014 collapses the trigger', () => {
+    const { root } = setup()
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    // jsdom implements no <dialog> methods, so Escape\u2019s close never
+    // fires here; model what the browser does (open flips, then the
+    // event) and pin that the event alone resets the trigger.
+    menu.open = false
+    menu.dispatchEvent(new Event('close'))
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('the trigger reads \u2630 Menu closed and the close affordance while open', () => {
+    const { root } = setup()
+    const trigger = triggerOf(root)
+    const menu = menuOf(root)
+    expect(trigger.textContent).toBe('\u2630 Menu')
+    expect(trigger.getAttribute('aria-label')).toBe('Menu')
+    trigger.click()
+    // While the dialog holds the top layer the pill is unreachable, so
+    // the visible label becomes the close affordance \u2014 and the
+    // accessible name says so too.
+    expect(trigger.textContent).toBe('\u2715 Close')
+    expect(trigger.getAttribute('aria-label')).toBe('Close')
+    menu.click()
+    expect(trigger.textContent).toBe('\u2630 Menu')
+    expect(trigger.getAttribute('aria-label')).toBe('Menu')
+  })
+})
+
+describe('the gallery menu\u2019s anchored placement (ticket #102)', () => {
+  /** A viewport-rect literal for a stubbed getBoundingClientRect. */
+  const box = (x: number, y: number, width: number, height: number): DOMRect =>
+    ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect
+
+  /** The parent probe\u2019s measured scene: a mid-page trigger and the
+   * 320\u00d7182 panel, on a 412\u00d7915 viewport. jsdom lays nothing out,
+   * so the boxes are pinned here and the positioner\u2019s arithmetic is
+   * already worked out in tests/menu-placement.test.ts \u2014 the wiring
+   * test only pins that the right boxes reach it and the result lands
+   * on the dialog\u2019s style. */
+  const stubProbeScene = (root: HTMLElement): { readonly triggerBox: (box: DOMRect) => void } => {
+    const triggerBox = vi.spyOn(triggerOf(root), 'getBoundingClientRect').mockReturnValue(box(161, 467, 89, 48))
+    const menu = menuOf(root)
+    Object.defineProperty(menu, 'offsetWidth', { value: 320, configurable: true })
+    Object.defineProperty(menu, 'offsetHeight', { value: 182, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 412, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 915, configurable: true })
+    return { triggerBox: (next: DOMRect): void => void triggerBox.mockReturnValue(next) }
+  }
+
+  it('an engine without anchor positioning gets the popover from the positioner', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => false })
+    stubProbeScene(root)
+    triggerOf(root).click()
+    // Hand-computed from the stubbed scene: centred on the trigger
+    // (161 + 44.5 \u2212 160 = 45.5), a gap below its bottom edge
+    // (467 + 48 + 8 = 523; the panel ends at 705, well inside 915).
+    expect(menuOf(root).style.left).toBe('45.5px')
+    expect(menuOf(root).style.top).toBe('523px')
+  })
+
+  it('an engine with anchor positioning leaves the placement to the CSS', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => true })
+    stubProbeScene(root)
+    triggerOf(root).click()
+    // The stylesheet owns it (position-area from the trigger); inline
+    // left/top would fight it, so the JS writes nothing.
+    expect(menuOf(root).style.left).toBe('')
+    expect(menuOf(root).style.top).toBe('')
+  })
+
+  it('every open places the popover \u2014 a reopened menu is placed again', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => false })
+    const scene = stubProbeScene(root)
+    triggerOf(root).click()
+    expect(menuOf(root).style.top).toBe('523px')
+    menuOf(root).click() // the #99 backdrop-tap light dismiss
+    // The device rotated between opens (the trigger now sits near the
+    // bottom): the reopen must re-place \u2014 flipped above at
+    // 800 \u2212 8 \u2212 182 = 610 \u2014 not reuse the first open\u2019s offset.
+    scene.triggerBox(box(161, 800, 89, 48))
+    triggerOf(root).click()
+    expect(menuOf(root).style.top).toBe('610px')
   })
 })

@@ -227,8 +227,10 @@ h1 {
 }
 
 /* The gallery menu button (the header's only control): a real button,
-   like every control (spec: "buttons are real DOM buttons"). */
+   like every control (spec: "buttons are real DOM buttons"). The
+   button is the named anchor the open menu hangs from (ticket #102). */
 .menu-button {
+  min-height: 48px;
   padding: 8px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -237,17 +239,71 @@ h1 {
   font: inherit;
   font-size: 15px;
   cursor: pointer;
+  anchor-name: --gallery-menu-trigger;
 }
 
 /* The gallery menu (Settings · New Custom Maze · Import): the settings
-   sheet's dialog chrome, sized like the delete confirmation's. */
+   sheet's dialog chrome, sized like the delete confirmation's.
+
+   Placement is the app's, not the UA's (ticket #102): the universal
+   reset already removed the UA's margin auto centering, which left the
+   open menu flush at (0,0) under the notch. Engines with CSS anchor
+   positioning hang the panel from the trigger — below it, centred on
+   it, flipping above when the trigger sits near the viewport bottom.
+   Engines without it get the same popover from the feature-detected
+   JS positioner (menu-placement.ts), which writes the dialog's
+   left/top; the fixed position and zero margins here are the base
+   both paths share — and the 8px gap is owned by exactly one
+   mechanism per path: the anchor path's margin below, the JS
+   positioner's arithmetic everywhere else (MENU_GAP_PX). */
 .gallery-menu {
+  margin: 0;
+  position: fixed;
+  position-anchor: --gallery-menu-trigger;
+  position-area: block-end;
+  justify-self: anchor-center;
+  position-try-fallbacks: --menu-flip-above, flip-block flip-inline;
   width: min(92vw, 320px);
+  /* The UA gives modal dialogs max-height: calc(100% - 38px), and with
+     position-area that 100% resolves against the position-area region
+     — clamping the panel to a sliver instead of letting it overflow,
+     which is exactly what the try-tack flips need to fire. A viewport-
+     relative cap (the settings sheet's idiom) keeps the panel sized
+     against the viewport, so a below-placement that misses the
+     viewport overflows and flips above. */
+  max-height: min(80dvh, 640px);
   padding: 16px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 14px;
+  /* The elevation dim is a deliberate literal (like the scrim's 55%
+     above): tuned against the gallery behind it, not themed. */
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+
+/* The anchor path's below-gap (the seam's MENU_GAP_PX): scoped by
+   exactly the properties the JS feature probe tests, so an engine
+   takes precisely one of the two mechanisms — an engine without
+   anchor positioning never sees this margin, and its positioner
+   counts the same 8px into its top. */
+@supports (anchor-name: --a) and (position-area: block-end) {
+  .gallery-menu {
+    margin-top: 8px;
+  }
+}
+
+/* The flipped-above tack: the gap moves to the panel's block-end
+   edge — the side facing the trigger when the panel hangs above it
+   (the base margin-top would sit on the wrong side there). One tack
+   covers the original flip-block / flip-block flip-inline pair: the
+   inline half flips span-all into itself. The built-in pair stays
+   behind it as the neither-side-fits last resort, where the spec's
+   block-axis margin swap keeps the gap on the same edge. */
+@position-try --menu-flip-above {
+  position-area: block-start;
+  margin-block-start: 0;
+  margin-block-end: 8px;
 }
 
 .gallery-menu-items {
@@ -256,8 +312,16 @@ h1 {
   gap: 8px;
 }
 
+/* The divider between Settings and the Custom-maze pair: a hairline in
+   the muted border colour (the flex gap spaces it from both groups). */
+.gallery-menu-divider {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
 .gallery-menu-item {
-  min-height: 44px;
+  min-height: 48px;
   padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -615,7 +679,8 @@ h1 {
 .settings-sheet::backdrop,
 .custom-delete::backdrop,
 .custom-import::backdrop,
-.editor-save-dialog::backdrop {
+.editor-save-dialog::backdrop,
+.gallery-menu::backdrop {
   background: rgb(0 0 0 / 55%);
 }
 

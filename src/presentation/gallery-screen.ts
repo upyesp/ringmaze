@@ -3,6 +3,8 @@ import { mazeLabel, type CustomCard, type CustomSection, type DaySection, type D
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 import { mountImportDialog, type ImportDialog } from './import-dialog'
+import { MENU_GAP_PX, placeAnchoredMenu } from './menu-placement'
+import { readSafeAreaInsets } from './safe-area-insets'
 import type { CopyOutcome } from './clipboard'
 
 /**
@@ -44,12 +46,21 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
+/** The gallery trigger's two states: one spelling, shared by the
+ * mount and every state sync — the visible caption and the accessible
+ * name travel together so the pill never disagrees with itself. */
+const TRIGGER_CLOSED = { caption: '☰ Menu', name: 'Menu' } as const
+const TRIGGER_OPEN = { caption: '✕ Close', name: 'Close' } as const
+
 /** What the gallery needs beyond the app: the settings sheet to open,
  * and where Share's copy writes (the real clipboard at composition; a
- * fake in tests). */
+ * fake in tests). `supportsAnchorPositioning` overrides the engine
+ * probe for the menu's placement (ticket #102): jsdom's CSS.supports
+ * answers true for anything parseable, so tests inject both answers. */
 export interface GalleryDeps {
   readonly settings: SettingsScreen
   readonly copyText: (text: string) => Promise<CopyOutcome>
+  readonly supportsAnchorPositioning?: () => boolean
 }
 
 function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
@@ -329,8 +340,9 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   menuButton.className = 'menu-button'
   menuButton.dataset.galleryMenuOpen = ''
   menuButton.setAttribute('aria-haspopup', 'dialog')
-  menuButton.setAttribute('aria-label', 'Menu')
-  menuButton.textContent = '☰ Menu'
+  menuButton.setAttribute('aria-label', TRIGGER_CLOSED.name)
+  menuButton.setAttribute('aria-expanded', 'false')
+  menuButton.textContent = TRIGGER_CLOSED.caption
   header.appendChild(menuButton)
   root.appendChild(header)
 
@@ -344,10 +356,68 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   const menu = document.createElement('dialog')
   menu.className = 'gallery-menu'
   menu.dataset.galleryMenu = ''
+  // The trigger names the dialog it controls (ticket #100).
+  menu.id = 'gallery-menu'
+  menuButton.setAttribute('aria-controls', menu.id)
   menu.setAttribute('aria-label', 'Menu')
   const menuItems = document.createElement('div')
   menuItems.className = 'gallery-menu-items'
   menu.appendChild(menuItems)
+  // The trigger reports the menu's open state (ticket #100): the app's
+  // own open and close paths sync it directly, and the dialog's 'close'
+  // event covers browser-initiated closes (Escape) that never pass
+  // through the helpers. While the dialog holds the top layer the pill
+  // itself is unreachable, so open swaps the label to the close
+  // affordance — visibly and as the accessible name.
+  const syncMenuTrigger = (): void => {
+    const open = menu.open
+    const state = open ? TRIGGER_OPEN : TRIGGER_CLOSED
+    menuButton.setAttribute('aria-expanded', open ? 'true' : 'false')
+    menuButton.textContent = state.caption
+    menuButton.setAttribute('aria-label', state.name)
+  }
+  // The real engine probe: CSS anchor positioning (Chromium 125+). The
+  // dep overrides it in tests — jsdom's CSS.supports answers true for
+  // anything parseable, which would silently take the CSS path there.
+  const supportsAnchorPositioning = deps.supportsAnchorPositioning ?? ((): boolean => {
+    return (
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('anchor-name: --a') &&
+      CSS.supports('position-area: block-end')
+    )
+  })
+  // The open dialog's position is the app's, not the UA's (ticket
+  // #102): with CSS anchor positioning the stylesheet hangs the panel
+  // from the trigger and this writes nothing; without it, the pure
+  // positioner computes the same popover from the same boxes — the
+  // trigger's, the menu's measured size, the viewport and the device's
+  // safe-area insets — and the result lands on the dialog's left/top.
+  const placeOpenMenu = (): void => {
+    if (supportsAnchorPositioning()) {
+      return
+    }
+    const triggerBox = menuButton.getBoundingClientRect()
+    const placement = placeAnchoredMenu({
+      trigger: { x: triggerBox.x, y: triggerBox.y, width: triggerBox.width, height: triggerBox.height },
+      menu: { x: 0, y: 0, width: menu.offsetWidth, height: menu.offsetHeight },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      safeArea: readSafeAreaInsets(),
+      gap: MENU_GAP_PX,
+    })
+    menu.style.left = `${placement.x}px`
+    menu.style.top = `${placement.y}px`
+  }
+  const openMenu = (): void => {
+    showDialog(menu)
+    placeOpenMenu()
+    syncMenuTrigger()
+  }
+  const closeMenu = (): void => {
+    closeDialog(menu)
+    syncMenuTrigger()
+  }
+  menu.addEventListener('close', syncMenuTrigger)
   const menuItem = (label: string, action: string): HTMLButtonElement => {
     const item = document.createElement('button')
     item.type = 'button'
@@ -358,19 +428,35 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     return item
   }
   menuItem('Settings', 'settings').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     deps.settings.open()
   })
+  // The grouping is drawn, not implied: Settings is a destination, the
+  // two Custom-maze items are authoring actions — a separator (not a
+  // control: it takes no focus, no click) sits between the groups.
+  const divider = document.createElement('hr')
+  divider.className = 'gallery-menu-divider'
+  menuItems.appendChild(divider)
   menuItem(newCustomLabel, 'new').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     app.newCustomMaze()
   })
   menuItem(importLabel, 'import').addEventListener('click', () => {
-    closeDialog(menu)
+    closeMenu()
     importDialog.open()
   })
   menuButton.addEventListener('click', () => {
-    showDialog(menu)
+    openMenu()
+  })
+  // Touch light-dismiss (ticket #99): a tap that lands on the dialog
+  // itself closes the menu — in the browser that is a tap on the
+  // ::backdrop, which is not an element and targets the dialog. An
+  // item's click bubbles with the item as its target, so the guard
+  // leaves routing to the item's own listener.
+  menu.addEventListener('click', (event) => {
+    if (event.target === menu) {
+      closeMenu()
+    }
   })
   root.appendChild(menu)
 

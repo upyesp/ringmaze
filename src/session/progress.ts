@@ -1,5 +1,5 @@
 import { loadMazeFile } from '../content/maze-file'
-import { DAY_COUNT, dayKey, dayOfKey } from '../content/day-identity'
+import { DAY_COUNT, dayKey, dayOfKey, isDayNumber } from '../content/day-identity'
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
 import type { Tier } from '../content/tiers'
@@ -157,7 +157,7 @@ const isPlausibleStars = (value: unknown): value is number =>
  */
 const isForeignDayKey = (key: string): boolean => {
   const day = dayOfKey(key)
-  return day !== undefined && (day < 1 || day > DAY_COUNT)
+  return day !== undefined && !isDayNumber(day)
 }
 
 /** Solve Times are positive finite milliseconds. */
@@ -327,7 +327,7 @@ function parsePayload(raw: string | null, expectedVersion: number): ProgressPayl
  * content name a Day Maze identically by construction.
  */
 const requireDay = (day: number): number => {
-  if (!Number.isInteger(day) || day < 1 || day > DAY_COUNT) {
+  if (!isDayNumber(day)) {
     throw new Error(`no Day Maze for ${day} — day progress answers 1…${DAY_COUNT} (ADR 0025)`)
   }
   return day

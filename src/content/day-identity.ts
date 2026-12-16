@@ -20,6 +20,15 @@ export const DAY_COUNT = 366
 /** Every day number of the collection, 1…366. */
 export const DAY_NUMBERS: readonly number[] = Array.from({ length: DAY_COUNT }, (_, index) => index + 1)
 
+/**
+ * Whether a number names a day the collection answers: a whole number
+ * in 1…366 (ADR 0025). The one validation of the range — the registry's
+ * day lookups, the progress store's day readers and the generator's
+ * --from/--to all refuse through it, so the collection answers the same
+ * days everywhere.
+ */
+export const isDayNumber = (day: number): boolean => Number.isInteger(day) && day >= 1 && day <= DAY_COUNT
+
 /** A day number padded to the collection's three-digit form. */
 export const dayPad = (number: number): string => String(number).padStart(3, '0')
 

@@ -253,22 +253,49 @@ h1 {
    Engines without it get the same popover from the feature-detected
    JS positioner (menu-placement.ts), which writes the dialog's
    left/top; the fixed position and zero margins here are the base
-   both paths share, and the 8px gap is that seam's MENU_GAP_PX. */
+   both paths share — and the 8px gap is owned by exactly one
+   mechanism per path: the anchor path's margin below, the JS
+   positioner's arithmetic everywhere else (MENU_GAP_PX). */
 .gallery-menu {
   margin: 0;
   position: fixed;
   position-anchor: --gallery-menu-trigger;
   position-area: block-end;
   justify-self: anchor-center;
-  margin-top: 8px;
-  position-try-fallbacks: flip-block, flip-block flip-inline;
+  position-try-fallbacks: --menu-flip-above, flip-block flip-inline;
   width: min(92vw, 320px);
   padding: 16px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 14px;
+  /* The elevation dim is a deliberate literal (like the scrim's 55%
+     above): tuned against the gallery behind it, not themed. */
   box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+
+/* The anchor path's below-gap (the seam's MENU_GAP_PX): scoped by
+   exactly the properties the JS feature probe tests, so an engine
+   takes precisely one of the two mechanisms — an engine without
+   anchor positioning never sees this margin, and its positioner
+   counts the same 8px into its top. */
+@supports (anchor-name: --a) and (position-area: block-end) {
+  .gallery-menu {
+    margin-top: 8px;
+  }
+}
+
+/* The flipped-above tack: the gap moves to the panel's block-end
+   edge — the side facing the trigger when the panel hangs above it
+   (the base margin-top would sit on the wrong side there). One tack
+   covers the original flip-block / flip-block flip-inline pair: the
+   inline half flips span-all into itself. The built-in pair stays
+   behind it as the neither-side-fits last resort, where the spec's
+   block-axis margin swap keeps the gap on the same edge. */
+@position-try --menu-flip-above {
+  position-area: block-start;
+  margin-block-start: 0;
+  margin-block-end: 8px;
 }
 
 .gallery-menu-items {

@@ -175,12 +175,28 @@ describe('the gallery menu\u2019s anchored placement CSS (ticket #102)', () => {
     expect(panel).toMatch(/position-try-fallbacks:[^;]*flip-block/)
   })
 
-  it('keeps the panel un-centred by any UA margin and gapped by the seam\u2019s 8px', () => {
-    // Engines without UA centering must behave identically: the margin
-    // is owned here, and the anchor path's gap is the same 8px the JS
-    // fallback's positioner uses (MENU_GAP_PX in menu-placement.ts).
+  it('keeps the panel un-centred by any UA margin, with the seam\u2019s 8px gap owned by exactly one mechanism per path', () => {
+    // The 8px trigger\u2194panel gap (MENU_GAP_PX in menu-placement.ts)
+    // must live in exactly one mechanism per placement path. The JS
+    // fallback's positioner already counts it into its top, so an
+    // unconditional margin on the base rule would double the below-gap
+    // to 16px and erase the flipped-above gap \u2014 and in the anchor
+    // path the built-in flip would leave margin-top on the wrong side.
     const panel = blockOf('.gallery-menu')
     expect(panel).toMatch(/margin:\s*0/)
-    expect(panel).toMatch(/margin-top:\s*8px/)
+    expect(panel, 'the fallback path inherits this rule: no gap margin here').not.toMatch(/margin-top/)
+    // Anchor engines own the below-gap in the stylesheet, scoped by
+    // exactly the properties the JS feature probe tests, so every
+    // engine applies precisely one of the two mechanisms.
+    const anchorOwned = blockOf('@supports (anchor-name: --a) and (position-area: block-end)')
+    expect(anchorOwned).toMatch(/\.gallery-menu/)
+    expect(anchorOwned).toMatch(/margin-top:\s*8px/)
+    // The flipped-above tack owns its gap on the trigger-facing edge:
+    // the panel's block-end side, which faces the trigger's top when
+    // the panel hangs above it.
+    const tack = blockOf('@position-try --menu-flip-above')
+    expect(tack).toMatch(/position-area:\s*block-start/)
+    expect(tack).toMatch(/margin-block-start:\s*0/)
+    expect(tack).toMatch(/margin-block-end:\s*8px/)
   })
 })

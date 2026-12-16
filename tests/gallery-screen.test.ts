@@ -372,4 +372,45 @@ describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
     expect(menuOf(root).id).toBe('gallery-menu')
     expect(triggerOf(root).getAttribute('aria-controls')).toBe(menuOf(root).id)
   })
+
+  it('the trigger starts collapsed and reports expanded while the menu is open', () => {
+    const { root } = setup()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+    triggerOf(root).click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('a backdrop tap collapses the trigger again', () => {
+    const { root } = setup()
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('true')
+    // The #99 light-dismiss idiom: jsdom delivers a backdrop tap as a
+    // click targeted at the dialog itself.
+    menu.click()
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('routing an item collapses the trigger again', () => {
+    const { root } = setup(fakeClipboard(), {
+      settings: { open: (): void => {}, close(): void {} },
+    })
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    ;(root.querySelector('[data-menu-action="settings"]') as HTMLButtonElement).click()
+    expect(menu.open).toBe(false)
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('the dialog\u2019s close event \u2014 Escape\u2019s path in a browser \u2014 collapses the trigger', () => {
+    const { root } = setup()
+    const menu = menuOf(root)
+    triggerOf(root).click()
+    // jsdom implements no <dialog> methods, so Escape\u2019s close never
+    // fires here; model what the browser does (open flips, then the
+    // event) and pin that the event alone resets the trigger.
+    menu.open = false
+    menu.dispatchEvent(new Event('close'))
+    expect(triggerOf(root).getAttribute('aria-expanded')).toBe('false')
+  })
 })

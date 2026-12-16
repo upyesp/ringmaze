@@ -105,6 +105,19 @@ describe('the tappable rectangles', () => {
       }
     }
   })
+
+  it('the Share button takes the slot the day Results leave free, clear of the siblings it shows with', () => {
+    // The day Maze has no Next (ADR 0025), so its Results show Share
+    // where Next would sit — one free slot in the same row — and Share
+    // never coexists with Next: they share one slot by design.
+    expect(rectsOverlap(RESULTS.share, RESULTS.next)).toBe(true)
+    for (const sibling of [RESULTS.replay, RESULTS.gallery]) {
+      expect(rectsOverlap(RESULTS.share, sibling)).toBe(false)
+    }
+    expect(rectsOverlap(RESULTS.share, RESULTS_CARD)).toBe(true)
+    expect(RESULTS.share.y).toBe(RESULTS.replay.y)
+    expect(RESULTS.share.height).toBe(RESULTS.replay.height)
+  })
 })
 
 describe('the results', () => {

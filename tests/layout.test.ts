@@ -98,6 +98,19 @@ describe('the tappable rectangles', () => {
     }
   })
 
+  it('carries ticket C6’s comfortable hit height, the results row still inside the card', () => {
+    // Ticket #95: at 88 stage units the hit areas ride Apple's 44 pt
+    // minimum — a hair under it on an iPhone at fit-width, by the
+    // ticket's measure — with no margin for a taller safe-area inset.
+    // The ticket fixes 96 units: the per-phone pins below turn that
+    // into ≈ 53 CSS px on the narrowest supported phone, and the row
+    // (888 + 96 = 984) stays inside the card (bottom 990).
+    expect(BUTTON_HIT_HEIGHT).toBeGreaterThanOrEqual(96)
+    for (const button of [RESULTS.next, RESULTS.replay, RESULTS.gallery, RESULTS.share]) {
+      expect(button.y + button.height, JSON.stringify(button)).toBeLessThanOrEqual(RESULTS_CARD.y + RESULTS_CARD.height)
+    }
+  })
+
   it('the results buttons sit side by side inside the card', () => {
     const buttons = [RESULTS.next, RESULTS.replay, RESULTS.gallery]
     for (let i = 0; i < buttons.length; i++) {

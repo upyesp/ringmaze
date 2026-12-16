@@ -58,13 +58,14 @@ export function inMaze(point: StagePoint): StagePoint {
  * Every tappable rectangle on the game screen is this tall, in stage
  * units. The stage fills a phone's width, so on the narrowest phone the
  * game supports (320 × 568) one stage unit is 0.548 CSS px and this is
- * 48 px; on 360 × 640 it is 54 px. That clears Apple's 44 pt and
- * Material's 48 dp minima, where the previous 64-unit areas were 30–35 px
- * on those phones. The visible frame inside the area is shorter
+ * 53 px; on 360 × 640 it is 59 px. That clears Apple's 44 pt and
+ * Material's 48 dp minima with margin (ticket C6: the previous 88-unit
+ * areas rode the minimum, and before them 64-unit areas were 30–35 px
+ * on those phones). The visible frame inside the area is shorter
  * ({@link BUTTON_FRAME_HEIGHT}); the rest is invisible margin, so the
  * buttons look the same and are harder to miss.
  */
-export const BUTTON_HIT_HEIGHT = 88
+export const BUTTON_HIT_HEIGHT = 96
 
 /** The outline drawn inside a button's hit area: what a player aims at. */
 export const BUTTON_FRAME_HEIGHT = 64

@@ -18,6 +18,9 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
+# Day transcription chunks (scripts/mazes-transcribe-files.ts --day-from/--day-to)
+.day-data/
+
 # Environment and logs
 .env
 .env.*

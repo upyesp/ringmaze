@@ -1,0 +1,21 @@
+# Day Maze 102 · Puzzle of the Day · transcribed from seed "daily-102" (generator v4)
+
+maze 102
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 93, span 21
+gate moat-outer at 262, span 28
+gate moat-outer at 155, span 28
+gate moat-outer at 110, span 27
+paddle outer    at 318
+
+# --- Inner Ring ---
+gate moat-inner at 155, span 23
+gate home       at 308, span 30
+paddle inner    at 349
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

@@ -1,0 +1,21 @@
+# Day Maze 109 · Puzzle of the Day · transcribed from seed "daily-109" (generator v4)
+
+maze 109
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 93, span 21
+gate moat-outer at 142, span 27
+gate moat-outer at 100, span 26
+gate moat-outer at 328, span 29
+paddle outer    at 118
+
+# --- Inner Ring ---
+gate moat-inner at 142, span 22
+gate home       at 296, span 35
+paddle inner    at 329
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

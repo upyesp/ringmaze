@@ -1,4 +1,5 @@
 import { loadMazeFile } from '../content/maze-file'
+import { DAY_COUNT, dayKey, dayOfKey, isDayNumber } from '../content/day-identity'
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
 import type { Tier } from '../content/tiers'
@@ -102,9 +103,10 @@ export function mazeStorageKey(tier: Tier, number: number): string {
  */
 interface ProgressPayload {
   readonly version: number
-  /** Best (maximum ever) Stars per Maze key — played and custom alike. */
+  /** Best (maximum ever) Stars per Maze key — played, custom and day alike. */
   readonly bestStars: Record<string, number>
-  /** Best (minimum ever) Solve Time per Maze key, milliseconds. */
+  /** Best (minimum ever) Solve Time per Maze key, milliseconds — played,
+   * custom and day alike. */
   readonly bestSolveTimeMs: Record<string, number>
   /** Whether the device has acknowledged the first-Hint cost dialog. */
   readonly hintConfirmed: boolean
@@ -144,6 +146,19 @@ const emptyPayload = (): ProgressPayload => ({
 /** Stars are 1–3 (spec: "Stars"); nothing else stored is plausible. */
 const isPlausibleStars = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value >= 1 && value <= 3
+
+/**
+ * Whether a key names a day the Day collection does not answer — a
+ * `day:NNN` whose number is outside 1…366 (ADR 0025). An entry under
+ * such a key can never be read back (the day readers refuse the day),
+ * so it drops at parse like any implausible entry: foreign or corrupt
+ * data never accumulates. Keys that are not day keys at all — Tier
+ * keys, custom ids — are not this rule's business.
+ */
+const isForeignDayKey = (key: string): boolean => {
+  const day = dayOfKey(key)
+  return day !== undefined && !isDayNumber(day)
+}
 
 /** Solve Times are positive finite milliseconds. */
 const isPlausibleSolveTimeMs = (value: unknown): value is number =>
@@ -263,13 +278,13 @@ function parsePayload(raw: string | null, expectedVersion: number): ProgressPayl
   }
   const stars: Record<string, number> = {}
   for (const [key, value] of Object.entries(bestStars)) {
-    if (isPlausibleStars(value)) {
+    if (isPlausibleStars(value) && !isForeignDayKey(key)) {
       stars[key] = value
     }
   }
   const times: Record<string, number> = {}
   for (const [key, value] of Object.entries(bestSolveTimeMs)) {
-    if (isPlausibleSolveTimeMs(value)) {
+    if (isPlausibleSolveTimeMs(value) && !isForeignDayKey(key)) {
       times[key] = value
     }
   }
@@ -300,6 +315,22 @@ function parsePayload(raw: string | null, expectedVersion: number): ProgressPayl
         : 0,
     customs,
   }
+}
+
+/**
+ * The day number a day-progress call addresses, validated: the Day
+ * collection answers 1…366 (ADR 0025), and a solve or a best outside it
+ * is a caller bug, not a state — it would write a `day:NNN` key no Day
+ * Maze answers and read as never-solved forever. The key format itself
+ * is the collection's own (day-identity's {@link dayKey}), the very key
+ * the checked-in pars and Routes are transcribed under, so progress and
+ * content name a Day Maze identically by construction.
+ */
+const requireDay = (day: number): number => {
+  if (!isDayNumber(day)) {
+    throw new Error(`no Day Maze for ${day} — day progress answers 1…${DAY_COUNT} (ADR 0025)`)
+  }
+  return day
 }
 
 /**
@@ -602,6 +633,31 @@ export class ProgressStore {
     const previousTime = this.#bestSolveTimeMs[mazeKey]
     this.#bestSolveTimeMs[mazeKey] = previousTime === undefined ? solveTimeMs : Math.min(previousTime, solveTimeMs)
     this.#persist()
+  }
+
+  /**
+   * A solved Attempt on the Puzzle of the Day (ADR 0025): scored
+   * exactly like any Attempt — {@link recordSolve}'s best rules — but
+   * keyed by the day number under the collection's `day:NNN` key, never
+   * a calendar date. A recurring Maze therefore keeps its best across
+   * years (Feb 29's Maze 60 is non-leap Mar 1's Maze 60), and day bests
+   * stay outside the Tier keys the Gallery's lifetime total reads.
+   * Throws outside 1…366: {@link requireDay}.
+   */
+  recordDaySolve(day: number, stars: number, solveTimeMs: number): void {
+    this.recordSolve(dayKey(requireDay(day)), stars, solveTimeMs)
+  }
+
+  /** The best Stars ever recorded for the day-numbered Maze, or null
+   * for none. Throws outside 1…366: {@link requireDay}. */
+  bestDayStars(day: number): number | null {
+    return this.bestStars(dayKey(requireDay(day)))
+  }
+
+  /** The best Solve Time ever recorded for the day-numbered Maze (ms),
+   * or null for none. Throws outside 1…366: {@link requireDay}. */
+  bestDaySolveTimeMs(day: number): number | null {
+    return this.bestSolveTimeMs(dayKey(requireDay(day)))
   }
 
   /** Serialise the whole payload through the adapter; failures are swallowed. */

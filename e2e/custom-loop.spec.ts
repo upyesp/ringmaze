@@ -1,11 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { loadMazeFile, radiansToDegrees, serializeMazeFile } from '../src/content/maze-file'
 import { RESULTS, centreOf } from '../src/presentation/layout'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
-import { STAGE_WIDTH } from '../src/session/stage'
+import { clickStage } from './click-stage'
 import { playedContent } from './played-content'
 import { solveViaRoute } from './play-maze'
-import type { StagePoint } from '../src/presentation/layout'
 
 const { PLAYED_MAZES } = playedContent()
 
@@ -32,13 +31,6 @@ const { PLAYED_MAZES } = playedContent()
  */
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
-
-/** Click a stage point through the canvas's uniform scale (the layout's
- * stage is 9:16, drawn whole inside the canvas rect). */
-const clickStage = async (page: Page, box: { x: number; y: number; width: number }, stage: StagePoint): Promise<void> => {
-  const scale = box.width / STAGE_WIDTH
-  await page.mouse.click(box.x + stage.x * scale, box.y + stage.y * scale)
-}
 
 test('the full Custom Maze loop: author, verify, play, share, import, replace, replay', async ({ page }) => {
   test.setTimeout(420_000)

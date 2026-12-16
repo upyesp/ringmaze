@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { cloneCustomText } from '../src/session/custom-mazes'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { playedContent } from './played-content'
 
@@ -88,7 +88,10 @@ test('the Custom section sits below every Tier section; the menu carries the aut
 
   // Six Tier sections, then the Custom section last (spec story 33 —
   // campaign progression stays the headline, the player's Mazes below).
-  const sections = page.locator('#gallery .tier-sections > section')
+  // The Puzzle of the Day (ADR 0025) is a section too — first, before
+  // the Tiers — but not one of this test's subjects: the count and the
+  // naming below are about the campaign and Custom.
+  const sections = page.locator('#gallery .tier-sections > section:not(.day-section)')
   await expect(sections).toHaveCount(7)
   for (const [index, name] of ['Warm-Up', 'Traps', 'Against the Clock', 'Dense', 'Ramps', 'Black Hole'].entries()) {
     await expect(sections.nth(index).locator('.tier-name')).toHaveText(name)
@@ -236,7 +239,7 @@ test('the Import dialog takes a pasted Maze from parse to verified to its card (
 
   // A friend's paste: a Warm-Up 1 clone under a fresh identity. Focus
   // lands on the paste field (ADR 0011).
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
   const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })
   await expect(dialog.locator('[data-custom-import-paste]')).toBeFocused()
   await dialog.locator('[data-custom-import-paste]').fill(paste)
@@ -270,7 +273,7 @@ test('a duplicate identity asks Replace or Keep both; Escape declines and stores
   const driven = await pageWithCustom(page)
   await openImport(driven)
   const dialog = importDialog(driven)
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
   await dialog.locator('[data-custom-import-paste]').fill(
     serializeMazeFile({ ...file, meta: { ...file.meta, customId: CUSTOM_ID, name: 'Round Two' } }),
   )
@@ -328,7 +331,7 @@ test('cancel mid-verify keeps the card Unverified; Verify from the card verifies
   // dense): heavy enough that its real Worker verification stays in
   // flight for seconds, so the cancel below lands mid-run
   // deterministically (Warm-Up clones verify near-instantly).
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[30]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[30]!)))
   const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'p3nding1', name: 'Pending' } })
 
   // --- Import, cancelled mid-verify ----------------------------------

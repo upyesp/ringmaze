@@ -1,7 +1,10 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
+import { formatDayDateUtc, utcClock, type UtcClock } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
+import type { DayRegistry } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
-import { loadMazeFile, serializeMazeFile } from '../content/maze-file'
+import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
 import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
 import { EditorFlow } from './editor-flow'
@@ -11,12 +14,26 @@ import { GameSession } from './game-session'
 import { SaveGate } from './save-gate'
 import { mazeStorageKey, type ProgressStore } from './progress'
 import { inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
+import type { MazeModel } from '../content/maze'
 import type { Phase } from './snapshot'
 
 /** How many Mazes make a Tier in the played set (GLOSSARY: Tier — ten
  * per Tier, numbered positionally): the boundaries the Tier Unlock
  * banner sits on. */
 const MAZES_PER_TIER = 10
+
+/**
+ * The day solve's Share text (ADR 0025 "The Share", ticket #81): the
+ * ADR's sentence with the day number, the fixed "15 June" date label,
+ * one ⭐ per Star and the Solve Time in the sentence's `6.2s` form (no
+ * space before the unit — the ADR fixes the spacing; the HUD's own
+ * `6.2 s` is the Results' format, not this text's). The session layer
+ * hands the text over and stays DOM-free; what the presentation does
+ * with it — the share sheet, the clipboard fallback, the glyph — is
+ * its own seam.
+ */
+export const formatDayShareText = (day: number, dateLabel: string, stars: number, solveTimeMs: number): string =>
+  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)}s. Can you beat it?`
 
 /**
  * The headless app around the Gallery (spec: "Attempt rules — Phases:
@@ -26,7 +43,8 @@ const MAZES_PER_TIER = 10
  * buttons and the maze screens render its state and never decide a rule.
  *
  * Navigation rules live here so every surface gets them: a locked Maze
- * cannot be opened; Next is the following Maze (across Tier boundaries);
+ * cannot be opened; the Puzzle of the Day is always unlocked and has no
+ * next (ADR 0025); Next is the following Maze (across Tier boundaries);
  * returning to the Gallery abandons the Attempt, saving nothing (the
  * spec's back-button rule). The Phase union's 'gallery' literal is this
  * state: {@link RingMazeApp.phase} reads 'gallery' while no Attempt is
@@ -54,6 +72,23 @@ export class RingMazeApp {
    * at open — the stored entry was validated at save, and re-reading the
    * file on every render would parse per frame. */
   #openCustom: { readonly customId: string; readonly name: string; readonly tier: Tier } | null = null
+  /** The open Attempt's Day Maze (ADR 0025): its day number, or null
+   * while a played or Custom Maze is open — the day analogue of
+   * {@link openIndex}. A day Maze is in no Tier and has no next; its
+   * solve records under its `day:NNN` key. */
+  #openDay: number | null = null
+  /** The clock instant the open day Maze was read at: the same instant
+   * that answered Maze and date label (the ADR's one-instant rule),
+   * kept so the Results' Share (#81) names the very day being played
+   * even if the device clock ticks past UTC midnight mid-Attempt. */
+  #openDayDate: Date | null = null
+  /** The Day registry (ADR 0025), injected at construction: what
+   * {@link openDayMaze} opens from. Null only in compositions that
+   * never offer the day Maze (some tests). */
+  readonly #days: DayRegistry | null
+  /** The clock "today" is read from — the device's by default; tests
+   * pin dates by injecting one (ADR 0025: no override ships). */
+  readonly #clock: UtcClock
   /** Fired after every navigation so the presentation can sync its screens. */
   onChange: (() => void) | null = null
 
@@ -65,11 +100,17 @@ export class RingMazeApp {
    * `verifyExecutor` decides where a Custom Maze's verification actually
    * runs — the browser composition passes a Worker executor (the pinned
    * "Verifying… is cancelable and the UI stays responsive"); tests keep
-   * the inline default.
+   * the inline default. `days` is the Day registry (ADR 0025): without
+   * it the app has no Puzzle of the Day to open, and opening one is a
+   * composition bug named loudly; composed, the gallery also leads with
+   * today's Puzzle of the Day. `clock` reads "today" — the device's
+   * UTC clock by default; tests pin dates by injecting one.
    */
-  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor } = {}) {
+  constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor; readonly days?: DayRegistry; readonly clock?: UtcClock } = {}) {
     this.#mazes = mazes
     this.#progress = progress
+    this.#days = options.days ?? null
+    this.#clock = options.clock ?? utcClock
     this.#saveGate = new SaveGate(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#importFlow = new ImportFlow(progress, options.verifyExecutor ?? inlineVerifyExecutor)
     this.#editorFlow = new EditorFlow({
@@ -156,13 +197,32 @@ export class RingMazeApp {
     return this.#openCustom === null ? null : this.#openCustom.customId
   }
 
+  /** The open Attempt's Day Maze's day number (1…366), or null when a
+   * played or Custom Maze is open — the day analogue of
+   * {@link openIndex} (ADR 0025). */
+  get openDay(): number | null {
+    return this.#openDay
+  }
+
+  /** The clock instant the open day Maze was read at, or null when no
+   * day Maze is open: the one instant that answered both the Maze and
+   * its date label — the Results' Share names the day being played
+   * from it, never a fresh clock read (ADR 0025). */
+  get openDayDate(): Date | null {
+    return this.#openDayDate
+  }
+
   /** The open Maze's Tier, or null at the Gallery — the accent a scene
    * draws the Attempt with (spec: the Tier's accent applies on top). A
    * Custom's Tier is its file's `tier` line: the Template's rules, fixed
-   * at creation (ADR 0022). */
+   * at creation (ADR 0022). A day Maze is in no Tier (ADR 0025): null —
+   * the theme's own accent, no Tier colour borrowed. */
   get openTier(): Tier | null {
     if (this.#openCustom !== null) {
       return this.#openCustom.tier
+    }
+    if (this.#openDay !== null) {
+      return null
     }
     return this.#openIndex === null ? null : this.#mazes[this.#openIndex]!.curated.tier
   }
@@ -173,10 +233,14 @@ export class RingMazeApp {
   }
 
   /** The open Maze's name — "Warm-Up 3", exactly as its Gallery card is
-   * labelled, or a Custom's stored Maze name — or null at the Gallery. */
+   * labelled, a Custom's stored Maze name, or the Puzzle of the Day's
+   * fixed label (ADR 0025) — or null at the Gallery. */
   get openLabel(): string | null {
     if (this.#openCustom !== null) {
       return this.#openCustom.name
+    }
+    if (this.#openDay !== null) {
+      return DAY_MAZE_LABEL
     }
     if (this.#openIndex === null) {
       return null
@@ -190,11 +254,18 @@ export class RingMazeApp {
     return galleryCards(this.#progress, this.#mazes)
   }
 
-  /** Every gallery section in display order: the Tier sections, then
-   * the Custom section last (ADR 0022 — the player's Mazes live below
-   * the campaign). */
+  /** Every gallery section in display order: the Puzzle of the Day
+   * between the header and the progression Cards (ADR 0025) when the
+   * app is composed with the Day registry — the clock read once here,
+   * the same instant answering both the Maze and the date label —, then
+   * the Tier sections, then the Custom section last (ADR 0022 — the
+   * player's Mazes live below the campaign). */
   sections(): readonly GallerySection[] {
-    return gallerySections(this.#progress, this.#mazes)
+    if (this.#days === null) {
+      return gallerySections(this.#progress, this.#mazes)
+    }
+    const date = this.#clock()
+    return gallerySections(this.#progress, this.#mazes, { today: this.#days.puzzleOfDay(date), date })
   }
 
   /** The Custom section alone — the editor flow's entry data (the New
@@ -215,7 +286,11 @@ export class RingMazeApp {
   /**
    * The results screen's Next target: the Maze after the open one —
    * across Tier boundaries, the played set being one progression — or
-   * null when the open Maze is the last loaded.
+   * null when the open Maze is the last loaded. Null too while the
+   * Puzzle of the Day is open (ADR 0025): the day Maze is in no Tier
+   * and has no next Maze, so its Results hide the Next affordance —
+   * this one null is the whole rule, for the scene's button and its
+   * tap guard alike.
    */
   nextIndex(): number | null {
     if (this.#openIndex === null) {
@@ -285,7 +360,9 @@ export class RingMazeApp {
     })
     this.#openIndex = index
     this.#openCustom = null
-    this.#openCoachFor(played)
+    this.#openDay = null
+    this.#openDayDate = null
+    this.#openCoachFor(played.maze)
     this.#emitChange()
     return true
   }
@@ -328,7 +405,7 @@ export class RingMazeApp {
     // always parses — the store validated it at save/import and again at
     // every boot — so a throw here is a store bug, and a loud one beats
     // a Custom that plays a Maze its file does not describe.
-    const file = loadMazeFile(entry.fileText)
+    const file = loadTierMazeFile(entry.fileText)
     this.#session = new GameSession(file.maze, {
       // The stored Pars, passed through untouched — the derivation a
       // played Maze gets from its curated entry.
@@ -348,26 +425,81 @@ export class RingMazeApp {
     })
     this.#openIndex = null
     this.#openCustom = { customId, name: file.meta.name!, tier: file.meta.tier }
+    this.#openDay = null
+    this.#openDayDate = null
     this.#coach = null
     this.#emitChange()
     return true
   }
 
   /**
-   * The first-run coach (ticket #15): only on the first Maze, and only
-   * on a device that has not completed it — the persisted coach-seen
-   * flag is the single gate, so the coach never returns, including
-   * after a reload. The controller is the Attempt's: a fresh opening of
-   * the first Maze (before completion) starts the prompts over, and
-   * completing the second gesture records the flag, which is what ends
-   * the coach for good.
+   * Open today's Puzzle of the Day (ADR 0025) from the Gallery's day
+   * card (ticket #79 builds the card; this is the play path it calls).
+   * Always unlocked — no progression gate exists for it, from a fresh
+   * install or after a reset — and replayable: every open is a fresh
+   * Ready. The Maze is the registry's answer to "today": the clock is
+   * read once, and the same instant that picks the Maze is kept as the
+   * open state's date ({@link openDayDate}) so the Results' Share names
+   * the day being played. The Attempt is scored by the day Maze's
+   * checked-in pars and Route exactly as a played Maze's are — but its
+   * identity is its day: the Session derives its `day:NNN` storage key
+   * and routes the solve through the store's day path (never the Tier
+   * path), while nothing of the progression rides along: no completion
+   * celebration, no Tier Unlock, no next Maze.
+   *
+   * Composing the app without a Day registry and then opening one is a
+   * composition bug, and a loud one.
    */
-  #openCoachFor(played: PlayedMaze): void {
-    if (this.#openIndex !== 0 || this.#progress.coachSeen()) {
+  openDayMaze(): void {
+    if (this.#days === null) {
+      throw new Error('no Day registry was injected — the app cannot open the Puzzle of the Day')
+    }
+    const date = this.#clock()
+    const today = this.#days.puzzleOfDay(date)
+    this.#session = new GameSession(today.maze, {
+      // The checked-in pars and Route, passed through untouched — the
+      // derivation a played Maze gets from its curated entry. A Day Maze
+      // carries no Timer (Warm-Up rules; there is no timerMs to derive).
+      pars: today.pars,
+      route: today.route,
+      timerMs: null,
+      // Not progression (ADR 0025): a day solve completes no game and
+      // unlocks no Tier — the flags stay off, the events never fire.
+      completesGame: false,
+      tierUnlock: null,
+      // Bests record into the shared store through the day path, keyed
+      // by the day the Session derives (`day:NNN`).
+      progress: this.#progress,
+      day: today.day,
+    })
+    this.#openIndex = null
+    this.#openCustom = null
+    this.#openDay = today.day
+    this.#openDayDate = date
+    // A first-time player can meet the coach here: the day Maze is a
+    // valid first Maze (ADR 0025).
+    this.#openCoachFor(today.maze)
+    this.#emitChange()
+  }
+
+  /**
+   * The first-run coach (ticket #15): only on a first Maze — the story's
+   * first, or the Puzzle of the Day (ADR 0025: a first-time player can
+   * meet it there; either is an entry point a new device can open) — and
+   * only on a device that has not completed it — the persisted
+   * coach-seen flag is the single gate, so the coach never returns,
+   * including after a reload. The controller is the Attempt's: a fresh
+   * opening of a coach Maze (before completion) starts the prompts over,
+   * and completing the second gesture records the flag, which is what
+   * ends the coach for good.
+   */
+  #openCoachFor(maze: MazeModel): void {
+    const firstMaze = this.#openIndex === 0 || this.#openDay !== null
+    if (!firstMaze || this.#progress.coachSeen()) {
       this.#coach = null
       return
     }
-    this.#coach = new CoachController(played.maze.spout, {
+    this.#coach = new CoachController(maze.spout, {
       onStepChange: (step) => {
         if (step === 'done') {
           this.#progress.recordCoachSeen()
@@ -401,8 +533,10 @@ export class RingMazeApp {
     this.#session = null
     this.#openIndex = null
     this.#openCustom = null
+    this.#openDay = null
+    this.#openDayDate = null
     // The coach is the Attempt's: abandoned with it (an uncompleted
-    // coach simply shows again next time the first Maze opens).
+    // coach simply shows again next time a coach Maze opens).
     this.#coach = null
     this.#emitChange()
   }
@@ -450,6 +584,34 @@ export class RingMazeApp {
    */
   shareCustomText(customId: string): string {
     return this.#progress.shareCustomText(customId)
+  }
+
+  /**
+   * The day solve's Share text (ADR 0025 "The Share"; ticket #81): the
+   * open day Attempt's score in the ADR's sentence —
+   * {@link formatDayShareText} — naming the day Maze's own date
+   * ({@link openDayDate}: the open instant, so a clock ticking past
+   * UTC midnight mid-Attempt still shares the day being played) and
+   * this Attempt's Stars and Solve Time exactly as the Results show
+   * them. A Share exists only on a solved day Attempt — a story or
+   * Custom Maze has no Share, and an unsolved Attempt has no score to
+   * hand over — so calling this anywhere else is a composition bug,
+   * and a loud one.
+   */
+  dayShareText(): string {
+    if (this.#openDay === null || this.#openDayDate === null) {
+      throw new Error('no day Maze is open — the Share belongs to the day Results alone (ADR 0025)')
+    }
+    const snapshot = this.#session?.snapshot
+    if (snapshot === undefined || snapshot.phase !== 'results' || snapshot.result !== 'solved') {
+      throw new Error('the day Attempt is not solved — a Share hands over a solve’s score (ADR 0025)')
+    }
+    return formatDayShareText(
+      this.#openDay,
+      formatDayDateUtc(this.#openDayDate),
+      snapshot.stars ?? 0,
+      snapshot.solveTimeMs,
+    )
   }
 
   /**

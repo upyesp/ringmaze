@@ -1,15 +1,15 @@
 import {
-  loadMazeFile,
+  loadTierMazeFile,
   MazeFileError,
   radiansToDegrees,
   serializeMazeFile,
   type CoveEntry,
   type GateEntry,
   type JumpEntry,
-  type MazeFile,
   type MazeFileContent,
-  type MazeFileMeta,
   type PaddleEntry,
+  type TierMazeFile,
+  type TierMazeFileMeta,
   type TrapEntry,
   type WallWord,
 } from '../content/maze-file'
@@ -48,7 +48,8 @@ export interface EditorRules {
  * parts have changed since the draft opened.
  */
 export interface EditorDraft {
-  readonly file: MazeFile
+  /** The draft's file: a Tier file — a Day Maze is never a Template (ADR 0025). */
+  readonly file: TierMazeFile
   readonly rules: EditorRules
   /** The parts differ from the draft's starting point (save gating). */
   readonly dirty: boolean
@@ -74,7 +75,7 @@ export type EditorMutation =
   | { readonly ok: false; readonly reason: string }
 
 /** A draft's rules, read straight from its Tier (ADR 0022: rules are not parts). */
-const rulesOf = (meta: MazeFileMeta): EditorRules => {
+const rulesOf = (meta: TierMazeFileMeta): EditorRules => {
   const rules = TIER_RULES[meta.tier]
   return deepFreeze({ timer: rules.timer, gravity: rules.gravity })
 }
@@ -88,7 +89,7 @@ const rulesOf = (meta: MazeFileMeta): EditorRules => {
 const apply = (draft: EditorDraft, content: MazeFileContent): EditorMutation => {
   try {
     const text = serializeMazeFile({ meta: draft.file.meta, content })
-    const file = loadMazeFile(text)
+    const file = loadTierMazeFile(text)
     return {
       ok: true,
       draft: deepFreeze({
@@ -123,8 +124,8 @@ export function beginEditorDraft(templateText: string, identity: DraftIdentity):
   if (identity.name !== undefined && identity.name.includes('#')) {
     throw new MazeFileError(0, `a Maze name cannot contain "#" — everything from a hash is a comment, so "${identity.name}" could never survive a save-and-open round trip`)
   }
-  const template = loadMazeFile(templateText)
-  const meta: MazeFileMeta = {
+  const template = loadTierMazeFile(templateText)
+  const meta: TierMazeFileMeta = {
     tier: template.meta.tier,
     number: template.meta.number,
     provenance: template.meta.provenance,
@@ -132,7 +133,7 @@ export function beginEditorDraft(templateText: string, identity: DraftIdentity):
     ...(identity.name === undefined ? {} : { name: identity.name }),
   }
   const text = serializeMazeFile({ meta, content: template.content })
-  const file = loadMazeFile(text)
+  const file = loadTierMazeFile(text)
   return deepFreeze({ file, rules: rulesOf(file.meta), dirty: false, beginText: text })
 }
 
@@ -151,10 +152,10 @@ export function renameDraft(draft: EditorDraft, name: string): EditorMutation {
       reason: `a Maze name cannot contain "#" — everything from a hash is a comment, so "${name}" could never survive a save-and-open round trip`,
     }
   }
-  const meta: MazeFileMeta = { ...draft.file.meta, name }
+  const meta: TierMazeFileMeta = { ...draft.file.meta, name }
   try {
     const text = serializeMazeFile({ meta, content: draft.file.content })
-    const file = loadMazeFile(text)
+    const file = loadTierMazeFile(text)
     return {
       ok: true,
       draft: deepFreeze({

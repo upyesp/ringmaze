@@ -1,7 +1,10 @@
 import type { MazeModel } from '../content/maze'
+import { formatDayDateUtc } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
+import type { DayMaze } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
-import { loadMazeFile } from '../content/maze-file'
+import { loadTierMazeFile } from '../content/maze-file'
 import { isUnverified, mazeStorageKey, type ProgressStore } from './progress'
 
 /**
@@ -83,7 +86,11 @@ export interface LifetimeTotal {
 /**
  * The header's lifetime total, over the loaded Mazes. Thirty loaded read
  * "n / 90" (spec: 'shown as "n / 90"'); until the full set ships the
- * denominator is the loaded count's.
+ * denominator is the loaded count's. Day Stars are excluded by
+ * construction: the total reads only the loaded played set's `tier:number`
+ * keys, and day bests persist under the collection's `day:NNN` keys
+ * (ADR 0025) — so the header stays the story's X/180, however many day
+ * Stars a device earns. tests/gallery.test.ts pins the exclusion.
  */
 export function lifetimeStars(progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze }[]): LifetimeTotal {
   const earned = mazes.reduce((sum, played) => sum + (progress.bestStars(keyOf(played.curated)) ?? 0), 0)
@@ -242,7 +249,7 @@ const customCard = (progress: ProgressStore, customId: string): CustomCard => {
   if (entry === null) {
     throw new Error(`no Custom Maze “${customId}” is stored`)
   }
-  const file = loadMazeFile(entry.fileText)
+  const file = loadTierMazeFile(entry.fileText)
   const verified = !isUnverified(entry)
   return {
     customId,
@@ -290,15 +297,77 @@ export function customSection(progress: ProgressStore, mazes: readonly { readonl
   }
 }
 
-/** Every gallery section in display order (spec story 33 — the Custom
- * section at the bottom): the Tier sections in progression order, then
- * the Custom section last. Campaign progression stays the headline;
- * the player's Mazes live below it. */
-export function gallerySections(progress: ProgressStore, mazes: readonly { readonly curated: CuratedMaze; readonly maze: MazeModel }[]): readonly GallerySection[] {
-  return [...tierSections(galleryCards(progress, mazes)), customSection(progress, mazes)]
+/** The gallery's Puzzle of the Day card (ADR 0025, "On the Gallery"):
+ * today's Day Maze, as the one button between the header and the
+ * progression Cards renders it. It is not a progression Card — no Tier,
+ * no number, no lock — so it carries none of that identity. */
+export interface DayCard {
+  /** The ordinal day this Maze answers (1…366, ADR 0025) — the key its
+   * bests live under and the identity a click opens. */
+  readonly day: number
+  /** The Maze model its Preview renders from (GLOSSARY: Preview). */
+  readonly maze: MazeModel
+  /** The Stars earned on this Maze (null: never solved — the card
+   * shows no Stars before the first solve). */
+  readonly bestStars: number | null
+  /** Always true: the Puzzle of the Day is always unlocked — playable
+   * from a fresh install, independent of progression (ADR 0025) — the
+   * rule lives here, not in the DOM. */
+  readonly unlocked: true
 }
 
-/** A gallery section: a Tier's group of played cards, or the Custom
- * section. The DOM switches on `kind`; the order is the view-model's
- * rule, not its. */
-export type GallerySection = TierSection | CustomSection
+/** The gallery's Puzzle of the Day section (ADR 0025): between the
+ * header and the progression Cards. One card, and the fixed "15 June"
+ * date label the section's instant answers with. */
+export interface DaySection {
+  readonly kind: 'day'
+  /** The section's — and the card's — name (ADR 0025). */
+  readonly label: string
+  /** Today's date in the fixed "15 June" style (never the locale). */
+  readonly dateLabel: string
+  readonly card: DayCard
+}
+
+/** The Puzzle of the Day section for one instant: the registry's Maze
+ * for that date's ordinal day, the date label from the same date, and
+ * the card's Stars from the store's day reader. Callers read the clock
+ * once and hand the Date in, so one instant answers both the Maze and
+ * the label (the registry's own rule). */
+const daySection = (progress: ProgressStore, today: DayMaze, date: Date): DaySection => ({
+  kind: 'day',
+  label: DAY_MAZE_LABEL,
+  dateLabel: formatDayDateUtc(date),
+  card: {
+    day: today.day,
+    maze: today.maze,
+    bestStars: progress.bestDayStars(today.day),
+    unlocked: true,
+  },
+})
+
+/** Every gallery section in display order (spec story 33 — the Custom
+ * section at the bottom): the Puzzle of the Day between the header and
+ * the progression Cards (ADR 0025) — when the day bundle is given —, then
+ * the Tier sections in progression order, then the Custom section last.
+ * Campaign progression stays the headline; the day Maze leads it
+ * without being part of it; the player's Mazes live below it.
+ *
+ * The day bundle is all or nothing: today's Day Maze and the Date that
+ * answered it (the registry's one-instant rule) travel together or not
+ * at all — a half bundle is a caller bug and throws. */
+export function gallerySections(
+  progress: ProgressStore,
+  mazes: readonly { readonly curated: CuratedMaze; readonly maze: MazeModel }[],
+  day?: { readonly today: DayMaze; readonly date: Date },
+): readonly GallerySection[] {
+  if ((day?.today === undefined) !== (day?.date === undefined)) {
+    throw new Error('the Puzzle of the Day needs the Day Maze and the clock\u2019s date together')
+  }
+  const sections = day !== undefined ? [daySection(progress, day.today, day.date)] : []
+  return [...sections, ...tierSections(galleryCards(progress, mazes)), customSection(progress, mazes)]
+}
+
+/** A gallery section: the Puzzle of the Day, a Tier's group of played
+ * cards, or the Custom section. The DOM switches on `kind`; the order
+ * is the view-model's rule, not its. */
+export type GallerySection = DaySection | TierSection | CustomSection

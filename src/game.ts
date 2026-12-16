@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { RingMazeApp } from './session/app'
-import { playedMazes } from './content/played-mazes'
+import { dayRegistry, playedMazes } from './content/played-mazes'
 import { mountCoach } from './presentation/coach-screen'
 import { mountGallery } from './presentation/gallery-screen'
 import { mountSettings } from './presentation/settings-screen'
@@ -32,6 +32,8 @@ export interface RingMazeDebugHook {
   getPhase(): SessionSnapshot['phase']
   /** The open Maze's position in the played set, or null at the Gallery. */
   getOpenIndex(): number | null
+  /** The open Attempt's Day Maze's day number, or null when none is open. */
+  getOpenDay(): number | null
   /** The HUD's Hint button, first-use dialog, theme and motion flag (read-only). */
   getUiState(): RingMazeDebugUiState
   /** Where Phaser maps pointers through, in page coordinates (read-only). */
@@ -61,6 +63,11 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
   // The session layer stays DOM-free — this is its one composition knob.
   const app = new RingMazeApp(playedMazes(), new ProgressStore(adapter), {
     verifyExecutor: createBrowserVerifyExecutor(),
+    // The Day registry (ADR 0025): what the Gallery's Puzzle of the Day
+    // card opens (ticket #79) and what the gallery section leads with —
+    // dated by the device's UTC clock; the shipped app has no date
+    // override (tests drive the injected clock).
+    days: dayRegistry,
   })
   const preferences = new PreferencesStore(adapter)
   const theme = new ThemeController(preferences, createBrowserThemeDom())
@@ -146,6 +153,7 @@ export function createGame(parent: HTMLElement, galleryRoot: HTMLElement, coachR
     getSnapshot: () => app.session?.snapshot ?? null,
     getPhase: () => app.phase,
     getOpenIndex: () => app.openIndex,
+    getOpenDay: () => app.openDay,
     getUiState: () => scene.uiDebugState(),
     getCanvasBounds: () => {
       const bounds = scene.scale.canvasBounds

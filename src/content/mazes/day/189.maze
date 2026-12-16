@@ -1,0 +1,21 @@
+# Day Maze 189 · Puzzle of the Day · transcribed from seed "daily-189" (generator v4)
+
+maze 189
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 322, span 22
+gate moat-outer at 234, span 28
+gate moat-outer at 320, span 28
+gate moat-outer at 191, span 27
+paddle outer    at 37
+
+# --- Inner Ring ---
+gate moat-inner at 320, span 21
+gate home       at 102, span 34
+paddle inner    at 131
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

@@ -1,0 +1,22 @@
+# Day Maze 47 · Puzzle of the Day · transcribed from seed "daily-047" (generator v4)
+# nudged: paddle inner 79 → 78
+
+maze 47
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 325, span 21
+gate rim        at 258, span 21
+gate moat-outer at 268, span 29
+gate moat-outer at 163, span 29
+paddle outer    at 265
+
+# --- Inner Ring ---
+gate moat-inner at 268, span 22
+gate home       at 54, span 35
+paddle inner    at 78
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

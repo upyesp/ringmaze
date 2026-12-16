@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { dayRegistry, mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import type { VerifiedMaze } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
@@ -61,7 +61,7 @@ const verifiedOutcome = (first: (typeof mazes)[number]): { readonly end: 'verifi
  * `{ verified: false }`, still Unverified: imported, no Route yet. */
 const setup = (
   clipboard: { readonly written: string[]; readonly copyText: (text: string) => Promise<CopyOutcome> } = fakeClipboard(),
-  options: { readonly verified?: boolean; readonly executor?: ScriptedExecutor } = {},
+  options: { readonly verified?: boolean; readonly executor?: ScriptedExecutor; readonly day?: Date } = {},
 ) => {
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -79,7 +79,13 @@ const setup = (
       pars: mazes[0]!.curated.pars,
     })
   }
-  const app = new RingMazeApp(mazes, progress, options.executor ? { verifyExecutor: options.executor } : {})
+  const app = new RingMazeApp(mazes, progress, {
+    ...(options.executor ? { verifyExecutor: options.executor } : {}),
+    // `day` is the test's pinned instant: compose the real Day registry
+    // with a clock frozen there (the shipped app composes the device
+    // clock — game.ts; tests drive the same seam).
+    ...(options.day ? { days: dayRegistry, clock: () => options.day! } : {}),
+  })
   const gallery = mountGallery(root, app, {
     settings: { open(): void {}, close(): void {} },
     copyText: clipboard.copyText,
@@ -156,7 +162,7 @@ describe('the gallery screen\u2019s share and import (ticket #48)', () => {
 
     openImportFromMenu(root)
     const paste = root.querySelector('[data-custom-import-paste]') as HTMLTextAreaElement
-    const file = loadMazeFile(serializeMazeFile(mazeFileFor(mazes[0]!.curated)))
+    const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(mazes[0]!.curated)))
     paste.value = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })
     ;(root.querySelector('[data-custom-import-action="import"]') as HTMLButtonElement).click()
     // The inline executor's real verification settles on a later tick.
@@ -246,5 +252,69 @@ describe('the gallery screen\u2019s verify affordance (ticket #55)', () => {
     expect(card.querySelector('[data-custom-action="play"]')).not.toBeNull()
     // The gate really opened: the store holds the Route now.
     expect(app.openCustomMaze('abcd1234')).toBe(true)
+  })
+})
+
+describe('the gallery screen\u2019s Puzzle of the Day (ticket #79)', () => {
+  /** 15 June 2026 — ordinal day 166, the ADR's example date. */
+  const JUNE_15_2026 = new Date(Date.UTC(2026, 5, 15))
+
+  it('renders the day section between the header and the first Tier section', () => {
+    const { root } = setup(fakeClipboard(), { day: JUNE_15_2026 })
+    const list = root.querySelector('.tier-sections')!
+    const children = [...list.children] as HTMLElement[]
+    expect(children[0]?.dataset.section).toBe('day')
+    expect(children[1]?.querySelector('.tier-name')?.textContent).toBe('Warm-Up')
+  })
+
+  it('renders one always-unlocked button: the model-drawn Preview, the name, the fixed date, no Stars before a solve', () => {
+    const { root } = setup(fakeClipboard(), { day: JUNE_15_2026 })
+    const button = root.querySelector('[data-day-card]') as HTMLButtonElement
+    expect(button).not.toBeNull()
+    // Always unlocked (ADR 0025): never disabled, never lock-marked.
+    expect(button.disabled).toBe(false)
+    expect(button.className).not.toContain('locked')
+    expect(button.getAttribute('aria-label')).toBe('Puzzle of the Day, 15 June')
+    expect(button.dataset.day).toBe('166')
+    // The Preview renders from the Maze model, as on every card
+    // (GLOSSARY: Preview — never from screenshots).
+    expect(button.querySelector('svg.maze-preview')).not.toBeNull()
+    expect(button.querySelector('.maze-name')?.textContent).toBe('Puzzle of the Day')
+    expect(root.querySelector('[data-day-date]')?.textContent).toBe('15 June')
+    // Before a solve the card shows no Stars.
+    expect(root.querySelector('[data-day-stars]')?.textContent).toBe('')
+  })
+
+  it('shows the Stars earned once solved', () => {
+    const { root, progress, gallery } = setup(fakeClipboard(), { day: JUNE_15_2026 })
+    expect(root.querySelector('[data-day-stars]')?.textContent).toBe('')
+    // A solve of the offered day Maze, recorded as the store records
+    // day results; the refresh is the composition's announcement path.
+    progress.recordDaySolve(166, 2, 4000)
+    gallery.refresh()
+    expect(root.querySelector('[data-day-stars]')?.textContent).toBe('\u2605\u2605\u2606')
+  })
+
+  it('activates through the app: the card\u2019s click is the day-open intent', () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    // A hand-rolled double (the ScriptedExecutor idiom): records the
+    // day-open requests instead of running #80's play path.
+    class DayRequestSpyApp extends RingMazeApp {
+      readonly dayRequests: number[] = []
+      override openDayMaze(): void {
+        this.dayRequests.push(this.dayRequests.length + 1)
+      }
+    }
+    const app = new DayRequestSpyApp(mazes, new ProgressStore(new InMemoryProgressAdapter()), {
+      days: dayRegistry,
+      clock: () => JUNE_15_2026,
+    })
+    mountGallery(root, app, {
+      settings: { open(): void {}, close(): void {} },
+      copyText: fakeClipboard().copyText,
+    })
+    ;(root.querySelector('[data-day-card]') as HTMLButtonElement).click()
+    expect(app.dayRequests).toHaveLength(1)
   })
 })

@@ -37,6 +37,8 @@ import {
   RESULTS_CARD,
   RESULT_ROWS,
   RESULT_TEXT,
+  SHARE_NOTICE_FONT_SIZE,
+  SHARE_NOTICE_POINT,
   centreOf,
   frameOf,
   hintDialogLayout,
@@ -47,6 +49,8 @@ import {
   type StagePoint,
   type StageRect,
 } from './layout'
+import { browserShareDeps, type ShareDeps } from './share'
+import { shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
 
@@ -90,6 +94,16 @@ export interface RingMazeDebugUiState {
     readonly enabled: boolean
     readonly unlocked: boolean
     readonly contextState: AudioContextState
+  }
+  /** The day solve's Share (ADR 0025, ticket #81) as drawn: the
+   * button's visibility (solved day Results only), its label, the
+   * platform family its glyph is drawn for, and the outcome notice
+   * ('Link copied…' / the failure line), null while none is showing. */
+  share: {
+    readonly visible: boolean
+    readonly label: string
+    readonly family: SharePlatformFamily
+    readonly notice: string | null
   }
 }
 
@@ -179,6 +193,8 @@ export class GameScene extends Phaser.Scene {
   #nextText: Phaser.GameObjects.Text | undefined
   #replayText: Phaser.GameObjects.Text | undefined
   #galleryText: Phaser.GameObjects.Text | undefined
+  #shareText: Phaser.GameObjects.Text | undefined
+  #shareNoticeText: Phaser.GameObjects.Text | undefined
   #failText: Phaser.GameObjects.Text | undefined
   #celebrationTitleText: Phaser.GameObjects.Text | undefined
   #celebrationBodyText: Phaser.GameObjects.Text | undefined
@@ -196,6 +212,13 @@ export class GameScene extends Phaser.Scene {
   /** The audio engine (ticket #14): the scene is the Session's event
    * stream's consumer — it drains once per frame. */
   #sound: SoundEngine
+  /** The day solve's Share (ADR 0025, ticket #81): the mechanics and
+   * the platform sniff, injected at composition — the browser's real
+   * port by default, fakes in any future headless harness. */
+  readonly #share: ShareDeps
+  /** The Share notice's current semantic, so a theme re-application
+   * can re-colour the standing message ('copied' | 'failed' | none). */
+  #shareNotice: 'copied' | 'failed' | null = null
   /** True while the first-use Hint dialog is on screen: it owns every
    * gesture until it is answered. */
   #hintDialogOpen = false
@@ -222,11 +245,12 @@ export class GameScene extends Phaser.Scene {
   #popAtMs: number | null = null
   readonly #gateGlow = new GateGlow()
 
-  constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine) {
+  constructor(app: RingMazeApp, controller: ThemeController, sound: SoundEngine, share: ShareDeps = browserShareDeps()) {
     super('game')
     this.#app = app
     this.#controller = controller
     this.#sound = sound
+    this.#share = share
     this.#palette = controller.palette
     controller.onApplied(({ palette }) => {
       this.#palette = palette
@@ -266,6 +290,8 @@ export class GameScene extends Phaser.Scene {
     this.#nextText?.setColor(palette.text)
     this.#replayText?.setColor(palette.muted)
     this.#galleryText?.setColor(palette.muted)
+    this.#shareText?.setColor(palette.muted)
+    this.#shareNoticeText?.setColor(this.#shareNotice === 'failed' ? palette.fail : palette.accent)
     this.#failText?.setColor(palette.fail)
     this.#hintText?.setColor(palette.muted)
     this.#dialogTitleText?.setColor(accent)
@@ -329,6 +355,16 @@ export class GameScene extends Phaser.Scene {
     this.#nextText = buttonLabel(RESULTS.next, 'Next', { ...textStyle, fontStyle: 'bold', color: palette.text })
     this.#replayText = buttonLabel(RESULTS.replay, 'Replay')
     this.#galleryText = buttonLabel(RESULTS.gallery, 'Gallery')
+    this.#shareText = buttonLabel(RESULTS.share, 'Share')
+    // The Share's outcome notice (ticket #81): a stage-level line under
+    // the Maze — the band the fail banner speaks from, which a solved
+    // Attempt never uses — shown until the Attempt changes.
+    this.#shareNoticeText = text(SHARE_NOTICE_POINT.x, SHARE_NOTICE_POINT.y, '', {
+      fontFamily,
+      fontSize: `${SHARE_NOTICE_FONT_SIZE}px`,
+      color: accent,
+    }, [0.5, 0])
+    this.#shareNoticeText.setVisible(false)
 
     // What belongs to the Maze: the fail banner and the celebration, in
     // the Maze's coordinates, moving with it.
@@ -386,6 +422,8 @@ export class GameScene extends Phaser.Scene {
             this.#app.toGallery()
           } else if (button === 'next') {
             this.#app.next()
+          } else if (button === 'share') {
+            this.#shareSolve()
           } else if (button === 'hint') {
             this.#requestHint(session)
           } else {
@@ -440,8 +478,8 @@ export class GameScene extends Phaser.Scene {
     })
   }
 
-  /** A live button at the stage point, if any: 'back', 'hint', or one of the results' three. */
-  #buttonAt(stage: StagePoint): 'back' | 'hint' | 'next' | 'replay' | 'gallery' | null {
+  /** A live button at the stage point, if any: 'back', 'hint', or one of the results' four. */
+  #buttonAt(stage: StagePoint): 'back' | 'hint' | 'next' | 'replay' | 'gallery' | 'share' | null {
     if (pointInRect(stage, HUD.back)) {
       return 'back'
     }
@@ -451,6 +489,11 @@ export class GameScene extends Phaser.Scene {
     const snapshot = this.#app.session?.snapshot
     if (snapshot?.phase !== 'results' || snapshot.result !== 'solved') {
       return null
+    }
+    // The Share first: it takes the slot Next would sit in (the day
+    // Maze has no Next), so on day Results this is the first hit.
+    if (pointInRect(stage, RESULTS.share) && this.#app.openDay !== null) {
+      return 'share'
     }
     if (pointInRect(stage, RESULTS.next) && this.#app.nextIndex() !== null) {
       return 'next'
@@ -553,6 +596,8 @@ export class GameScene extends Phaser.Scene {
       this.#solvedAtMs = null
       this.#trail.clear()
       this.#gateGlow.clear()
+      // Its Share notice belonged to the last Attempt's Results.
+      this.#setShareNotice(null)
       // Its name goes under the HUD; none at the Gallery.
       this.#mazeTitleText?.setText(this.#app.openLabel ?? '')
     }
@@ -840,6 +885,19 @@ export class GameScene extends Phaser.Scene {
     this.#replayText?.setVisible(solved)
     this.#galleryText?.setVisible(solved)
     this.#nextText?.setVisible(solved && this.#app.nextIndex() !== null)
+    // The day Maze's Share (ADR 0025, ticket #81): solved day Results
+    // only — never on a story or Custom solve, never on a fail. The day
+    // Maze hides Next already (no Tier, no next); its slot is Share's.
+    const shareVisible = solved && this.#app.openDay !== null
+    this.#shareText?.setVisible(shareVisible)
+    if (shareVisible) {
+      this.#drawButton(hud, this.#shareText, RESULTS.share)
+      this.#drawShareGlyph(hud, this.#shareText)
+    } else {
+      // A stale notice belongs to the Attempt that earned it; a Results
+      // without the Share button has none.
+      this.#setShareNotice(null)
+    }
     this.#failText?.setVisible(failed)
     if (solved) {
       this.#drawResultsCard()
@@ -889,6 +947,77 @@ export class GameScene extends Phaser.Scene {
       this.#failText?.setText(word).setAlpha(pulse)
     }
     this.#drawHintDialog()
+  }
+
+  /**
+   * The day solve's Share action (ADR 0025, ticket #81): hand the
+   * app's Share text and the game's root address to the injected
+   * mechanics — the device sheet, falling back to the clipboard — and
+   * speak the outcome in the notice. A sheet the player dismissed or
+   * one that opened at all is its own feedback: only the copy and the
+   * failure leave a message. A solved Attempt can move on while the
+   * sheet is open (Restart, Back) — the notice belongs to a solved
+   * day's Results or nowhere.
+   */
+  #shareSolve(): void {
+    const payload = { text: this.#app.dayShareText(), url: this.#share.url() }
+    void this.#share.share(payload).then((outcome) => {
+      const snapshot = this.#app.session?.snapshot
+      const stillSolvedDay = this.#app.openDay !== null && snapshot?.phase === 'results' && snapshot.result === 'solved'
+      if (outcome === 'copied' && stillSolvedDay) {
+        this.#setShareNotice('copied')
+      } else if (outcome === 'failed' && stillSolvedDay) {
+        this.#setShareNotice('failed')
+      } else {
+        this.#setShareNotice(null)
+      }
+    })
+  }
+
+  /** The Share notice's two lines (ADR 0022's "Link copied" style): the
+   * copy says where the share landed; the failure says so and asks
+   * again — never a silent ending. */
+  #setShareNotice(kind: 'copied' | 'failed' | null): void {
+    this.#shareNotice = kind
+    const text = kind === 'copied' ? 'Link copied to the clipboard.' : kind === 'failed' ? 'Sharing failed — try again.' : ''
+    this.#shareNoticeText?.setText(text)
+    this.#shareNoticeText?.setVisible(kind !== null)
+    this.#shareNoticeText?.setColor(kind === 'failed' ? this.#palette.fail : this.#palette.accent)
+  }
+
+  /**
+   * The Share glyph (ADR 0025, ticket #81): the platform family's icon,
+   * drawn from {@link shareGlyphPrimitives} to the left of the label —
+   * the same primitives the inline SVG string describes, so the two
+   * renderings cannot disagree.
+   */
+  #drawShareGlyph(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined): void {
+    const centre = centreOf(frameOf(RESULTS.share))
+    const cx = centre.x - (label?.width ?? 0) / 2 - 22
+    const cy = centre.y
+    const color = hexToInt(this.#palette.muted)
+    for (const primitive of shareGlyphPrimitives(this.#share.family())) {
+      if (primitive.kind === 'dot') {
+        g.fillStyle(color, 1)
+        g.fillCircle(cx + primitive.cx, cy + primitive.cy, primitive.r)
+        continue
+      }
+      g.lineStyle(2, color, 1)
+      g.beginPath()
+      for (const command of primitive.commands) {
+        if (command.c === 'M') {
+          g.moveTo(cx + command.x, cy + command.y)
+        } else if (command.c === 'L') {
+          g.lineTo(cx + command.x, cy + command.y)
+        } else {
+          // Centre-form arcs, in the canvas's own angle convention
+          // (clockwise degrees from +x, y down): decreasing to draws
+          // counter-clockwise, the rounded corners' direction.
+          g.arc(cx + command.cx, cy + command.cy, command.r, Phaser.Math.DegToRad(command.from), Phaser.Math.DegToRad(command.to), command.to < command.from, 0)
+        }
+      }
+      g.strokePath()
+    }
   }
 
   /** The results card: a panel of its own under the Maze, so the results
@@ -1142,6 +1271,12 @@ export class GameScene extends Phaser.Scene {
         enabled: this.#sound.enabled,
         unlocked: this.#sound.unlocked,
         contextState: this.#sound.contextState(),
+      },
+      share: {
+        visible: snapshot?.phase === 'results' && snapshot.result === 'solved' && this.#app.openDay !== null,
+        label: this.#shareText?.text ?? '',
+        family: this.#share.family(),
+        notice: this.#shareNotice === null ? null : this.#shareNoticeText?.text ?? null,
       },
     }
   }

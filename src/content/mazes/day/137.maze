@@ -1,0 +1,20 @@
+# Day Maze 137 · Puzzle of the Day · transcribed from seed "daily-137" (generator v4)
+
+maze 137
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 238, span 21
+gate moat-outer at 310, span 30
+gate moat-outer at 111, span 26
+paddle outer    at 346
+
+# --- Inner Ring ---
+gate moat-inner at 310, span 21
+gate home       at 105, span 32
+paddle inner    at 136
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

@@ -1,5 +1,5 @@
 import type { SolveAttempt, SolveClock } from '../content/solver'
-import { loadMazeFile } from '../content/maze-file'
+import { loadTierMazeFile } from '../content/maze-file'
 import type { CustomMazeDraft } from './custom-mazes'
 import type { ProgressStore } from './progress'
 import { VerificationRunner, inlineVerifyExecutor, type VerifyExecutor } from './verify-runner'
@@ -85,7 +85,7 @@ export class SaveGate {
    * ladder's first rung. Nothing is stored until the verified verdict.
    */
   save(draft: CustomMazeDraft): void {
-    const file = loadMazeFile(draft.fileText)
+    const file = loadTierMazeFile(draft.fileText)
     this.#draft = draft
     this.#runner.start(file.maze, draft.customId, file.meta.tier)
   }

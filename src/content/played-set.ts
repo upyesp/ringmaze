@@ -1,9 +1,10 @@
 import type { MazeModel } from './maze'
-import { MAZE_FILE_VERSION, parseMazeFile, type MazeFile } from './maze-file'
+import { MAZE_FILE_VERSION, parseMazeFile, type DayMazeFile, type MazeFile } from './maze-file'
 import { timerFor } from './pars'
 import type { Route } from './solver'
 import { TIERS, type Tier } from './tiers'
 import type { CuratedMaze } from './verify'
+import { dayKey } from './day-identity'
 
 /**
  * The played content (ADR 0020): sixty Maze files, one per Maze, are the
@@ -721,10 +722,17 @@ export function buildPlayedSet(mazeTexts: Readonly<Record<string, string>>): Pla
       // The played set's contract stays curated-only (ADR 0022): a
       // custom-marked file never joins it, so no solve ever runs at
       // launch. Refused before the count check, so the specific error
-      // is the one that surfaces.
+      // is the one that surfaces. A Day Maze is refused too (ADR 0025):
+      // it is not progression content — it answers to the Day registry,
+      // never to a Tier.
       if (file.meta.customId !== undefined) {
         throw new Error(
           `${file.meta.tier}:${file.meta.number} is custom-marked ("custom ${file.meta.customId}") — the played set is the curated sixty and never contains custom Mazes`,
+        )
+      }
+      if (file.meta.collection !== undefined) {
+        throw new Error(
+          `${dayKey((file as DayMazeFile).meta.number)} is a Day Maze — the played set is the curated sixty; a Day Maze is not progression content and never joins a Tier (ADR 0025)`,
         )
       }
       return [`${file.meta.tier}:${file.meta.number}`, file]

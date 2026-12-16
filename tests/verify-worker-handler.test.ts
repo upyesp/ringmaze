@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHandmadeMaze } from '../src/content/maze'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import { verifyMazeBounded } from '../src/content/verify'
 import { verifyInWorker, type VerifyWorkerResponse } from '../src/presentation/verify-worker-handler'
@@ -18,7 +18,7 @@ import { verifyInWorker, type VerifyWorkerResponse } from '../src/presentation/v
 /** A played Maze's file, re-headed as a custom draft — the real payload shape. */
 const customWarmUp = (): string => {
   const text = MAZE_TEXTS['./mazes/warm-up/01.maze']!
-  const file = loadMazeFile(text)
+  const file = loadTierMazeFile(text)
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'abcd1234', name: 'Worker Bait' } })
 }
 

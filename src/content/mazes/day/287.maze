@@ -1,0 +1,21 @@
+# Day Maze 287 · Puzzle of the Day · transcribed from seed "daily-287" (generator v4)
+
+maze 287
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 241, span 21
+gate moat-outer at 323, span 27
+gate moat-outer at 115, span 25
+gate moat-outer at 207, span 27
+paddle outer    at 63
+
+# --- Inner Ring ---
+gate moat-inner at 115, span 21
+gate home       at 262, span 33
+paddle inner    at 297
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

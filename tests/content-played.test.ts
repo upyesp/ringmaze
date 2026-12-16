@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MAZE_FILE_VERSION } from '../src/content/maze-file'
 import { TIMER_PAR_MULTIPLE, timerFor, withinTierBand } from '../src/content/pars'
-import { playedMazes, PLAYED_MAZES } from '../src/content/played-mazes'
+import { DAY_PARS, DAY_ROUTES } from '../src/content/day-set'
+import { dayMazeFor, dayMazes, playedMazes, PLAYED_MAZES, puzzleOfDay } from '../src/content/played-mazes'
+import { DAY_MAZE_TEXTS, MAZE_TEXTS, TIER_MAZE_TEXTS } from '../src/content/maze-texts'
 import { PAR_PIN_DIGITS, TIME_PIN_TICKS } from './helpers/platform'
 import { TICK_MS } from './helpers/drive'
 import type { Route } from '../src/content/solver'
@@ -149,5 +151,39 @@ describe('the played set of Mazes', () => {
       expect(last?.wall).toBe('home')
       expect(last?.role).toBe('align')
     }
+  })
+})
+
+describe('the bundled texts and the Day registry beside the played set', () => {
+  it('splits the shipped files into the story sixty and the Day collection', () => {
+    // The bundle inlines every Maze file (ADR 0020); the assembly reads
+    // the two collections apart by path, and each builder still pins
+    // its own completeness. (ADR 0025: the Day collection joins the
+    // bundle in ticket #77's flip.)
+    expect(Object.keys(MAZE_TEXTS)).toHaveLength(60 + 366)
+    expect(Object.keys(TIER_MAZE_TEXTS)).toHaveLength(60)
+    expect(Object.keys(DAY_MAZE_TEXTS)).toHaveLength(366)
+    for (const key of Object.keys(DAY_MAZE_TEXTS)) {
+      expect(key.startsWith('./mazes/day/'), `${key} sits under mazes/day/`).toBe(true)
+    }
+    for (const key of Object.keys(TIER_MAZE_TEXTS)) {
+      expect(key.startsWith('./mazes/day/'), `${key} sits outside mazes/day/`).toBe(false)
+    }
+  })
+
+  it('wires the Day registry with the same checked-in data the tests read from disk', () => {
+    expect(dayMazes()).toHaveLength(366)
+    const first = dayMazeFor(1)
+    expect(first.day).toBe(1)
+    expect(first.pars).toBe(DAY_PARS.get('day:001'))
+    expect(first.route).toBe(DAY_ROUTES.get('day:001'))
+  })
+
+  it('answers the UTC calendar with the shipped Maze of that day', () => {
+    // A fixed date — the pin drives the calendar, never the clock
+    // (ADR 0025: tests pin dates by driving the clock; here, the Date).
+    const midsummer = new Date(Date.UTC(2026, 5, 15))
+    expect(puzzleOfDay(midsummer).day).toBe(166)
+    expect(puzzleOfDay(midsummer)).toBe(dayMazeFor(166))
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import type { SolveAttempt } from '../src/content/solver'
 import type { Tier } from '../src/content/tiers'
@@ -79,7 +79,7 @@ const playedText = (tier: Tier, number: number): string => {
 
 /** A Custom Maze file as a friend would have shared it. */
 const sharedText = (id: string, name: string): string => {
-  const file = loadMazeFile(playedText('warm-up', 1))
+  const file = loadTierMazeFile(playedText('warm-up', 1))
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: id, name } })
 }
 

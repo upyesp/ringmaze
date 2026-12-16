@@ -23,6 +23,16 @@
 export type SharePlatformFamily = 'ios' | 'macos' | 'android' | 'windows' | 'linux'
 
 /**
+ * The icon box every family's primitives are drawn in: 24 units square,
+ * origin top-left — the box the inline SVG's viewBox declares and the
+ * scene scales around its centre (see {@link SHARE_GLYPH_SCALE} in
+ * layout.ts). Every family's ink is horizontally centred in the box, so
+ * centring the box centres the drawing; vertically the families differ
+ * by a unit or so, which the scene's cap-height anchor absorbs.
+ */
+export const SHARE_GLYPH_BOX = 24
+
+/**
  * The operating system of a user agent: iOS for iPhone, iPod and iPad;
  * macOS for a `Macintosh` without touch — an iPadOS device also
  * reports `Macintosh`, but reports touch, so the touch points tell the

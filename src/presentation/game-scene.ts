@@ -28,6 +28,7 @@ import type { ThemeController } from './theme'
 import type { AudioContextState, SoundEngine } from './sound-engine'
 import {
   HUD,
+  HUD_READOUTS,
   HINT_DIALOG_PADDING,
   HINT_DIALOG_WIDTH,
   MAZE_DRAW_OFFSET_Y,
@@ -39,18 +40,24 @@ import {
   RESULT_TEXT,
   SHARE_NOTICE_FONT_SIZE,
   SHARE_NOTICE_POINT,
+  SHARE_GLYPH_SCALE,
+  TEXT_FONT_FAMILY,
+  TEXT_FONT_SIZE,
   centreOf,
   frameOf,
   hintDialogLayout,
   inMaze,
   onStage,
   pointInRect,
+  replayRectFor,
+  shareGlyphGroupLayout,
   type HintDialogLayout,
   type StagePoint,
   type StageRect,
 } from './layout'
 import { browserShareDeps, shareDiagnostics, type ShareDeps } from './share'
-import { shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
+import { SHARE_GLYPH_BOX, shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
+import { resultBestLine } from './result-lines'
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
 
@@ -110,11 +117,32 @@ export interface RingMazeDebugUiState {
     readonly sheet: boolean | null
     readonly sheetError: string | null
   }
+  /** The HUD read-outs and the card's best line, as drawn (ticket #91):
+   * whether the frozen Solve and ★ pace read-outs stand (a solved
+   * Results hides both — the card is that screen's single source of
+   * truth), and the best line's exact text (empty until a solved
+   * Results draws it). */
+  results: {
+    readonly solveTimeVisible: boolean
+    readonly starPaceVisible: boolean
+    readonly best: string
+  }
 }
 
 /** The Spout's pulse: period and amplitude of the breathing radius. */
 const SPOUT_PULSE_PERIOD_MS = 1100
 const SPOUT_PULSE_AMPLITUDE = 3
+
+/** A scratch canvas's 2d context for measuring text off the labels'
+ * rendering contexts: the same font string yields the same metrics
+ * here as on a label's own canvas, so nothing on the label — canvas,
+ * context or style — is touched mid-measure. Built lazily; null only
+ * where a 2d context is unavailable (then the measure falls back). */
+let labelMeasureContext: CanvasRenderingContext2D | null | undefined
+const textMeasureContext = (): CanvasRenderingContext2D | null => {
+  labelMeasureContext ??= document.createElement('canvas').getContext('2d')
+  return labelMeasureContext
+}
 
 /** The results Stars' reveal: one Star appears every so many ms. */
 const STAR_REVEAL_MS = 350
@@ -319,8 +347,8 @@ export class GameScene extends Phaser.Scene {
     this.#mazeLayer = this.add.container(0, MAZE_DRAW_OFFSET_Y, [this.#mazeGraphics])
     this.#hudGraphics = this.add.graphics()
     const palette = this.#palette
-    const fontFamily = 'system-ui, sans-serif'
-    const textStyle: TextStyle = { fontFamily, fontSize: '28px', color: palette.muted }
+    const fontFamily = TEXT_FONT_FAMILY
+    const textStyle: TextStyle = { fontFamily, fontSize: `${TEXT_FONT_SIZE}px`, color: palette.muted }
     const text = (x: number, y: number, content: string, style: TextStyle, origin: [number, number] = [0, 0]): Phaser.GameObjects.Text =>
       this.add.text(x, y, content, style).setOrigin(origin[0], origin[1])
     /** A button's label, centred in the frame drawn inside its hit area. */
@@ -333,10 +361,14 @@ export class GameScene extends Phaser.Scene {
 
     const accent = this.#accent(this.#openTier())
     // The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
-    // countdown"), top-right.
-    this.#solveTimeText = text(STAGE_WIDTH - 16, 16, '', { ...textStyle, color: accent }, [1, 0])
-    this.#starPaceText = text(STAGE_WIDTH - 16, 56, '', { ...textStyle, color: palette.star }, [1, 0])
-    this.#timerText = text(STAGE_WIDTH - 16, 96, '', { ...textStyle, color: palette.fail }, [1, 0])
+    // countdown"), one calm header with Back (ticket C3): the placement
+    // is the layout's HUD_READOUTS — right-aligned to the results card's
+    // right edge, the first line on the Back row's line, one pitch per
+    // read-out — the same values the pixels e2e derives its strips and
+    // marks from.
+    this.#solveTimeText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[0], '', { ...textStyle, color: accent }, [1, 0.5])
+    this.#starPaceText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[1], '', { ...textStyle, color: palette.star }, [1, 0.5])
+    this.#timerText = text(HUD_READOUTS.rightEdge, HUD_READOUTS.lineYs[2], '', { ...textStyle, color: palette.fail }, [1, 0.5])
     this.#backText = buttonLabel(HUD.back, '← Back')
     this.#hintText = buttonLabel(HUD.hint, '')
     // The open Maze's name, under the HUD: which Maze this is, without
@@ -503,7 +535,7 @@ export class GameScene extends Phaser.Scene {
     if (pointInRect(stage, RESULTS.next) && this.#app.nextIndex() !== null) {
       return 'next'
     }
-    if (pointInRect(stage, RESULTS.replay)) {
+    if (pointInRect(stage, replayRectFor(this.#app.openDay))) {
       return 'replay'
     }
     if (pointInRect(stage, RESULTS.gallery) && this.#app.openDay === null) {
@@ -850,8 +882,11 @@ export class GameScene extends Phaser.Scene {
    * The HUD and the results (spec: "HUD — Solve Time, live star-pace,
    * back button", "Results — animated Stars, Solve Time and Rotation
    * against Pars, Hints used, best markers, Replay"), read from the
-   * snapshot, no rules here. The fail animation is the red pulse; the
-   * restart itself is the Session's, one simulated second after the Trap.
+   * snapshot — with one presentation rule, ticket #91's: on a solved
+   * Results the card is the single source of truth, so the frozen
+   * Solve and ★ pace read-outs leave the screen. The fail animation is
+   * the red pulse; the restart itself is the Session's, one simulated
+   * second after the Trap.
    */
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
     const hud = this.#hudGraphics
@@ -860,7 +895,17 @@ export class GameScene extends Phaser.Scene {
     }
     this.#drawButton(hud, this.#backText, HUD.back)
     this.#drawHintButton(snapshot)
-    this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
+    const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
+    // The frozen solve time (ticket #91): a solved Results' card owns
+    // the time — its detail line reads it against the par — so the
+    // read-out leaves the screen there. Back and the Timer keep their
+    // own rules.
+    const solveTimeVisible = !solved
+    this.#solveTimeText?.setVisible(solveTimeVisible)
+    if (solveTimeVisible) {
+      this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    }
     // The Timer countdown, only for Mazes whose Maze data hasTimer
     // (snapshot.timerRemainingMs is null otherwise, so the text stays
     // hidden for Warm-Up and Traps). It shows the full duration before
@@ -874,15 +919,15 @@ export class GameScene extends Phaser.Scene {
       this.#timerText?.setText(`Timer ${(Math.max(0, timerRemainingMs) / 1000).toFixed(1)} s`)
     }
     // The live star-pace: what the Attempt would earn right now. Hidden
-    // once a failed Attempt has ended (nothing left to earn).
-    const paceVisible = snapshot.starPace !== null && !(snapshot.phase === 'results' && snapshot.result === 'failed')
+    // once a failed Attempt has ended (nothing left to earn — the pace
+    // itself is null there) and while a solved Results shows (ticket
+    // #91): the card's Stars row is the count's one rendering.
+    const paceVisible = snapshot.starPace !== null && !solved
     this.#starPaceText?.setVisible(paceVisible)
     if (paceVisible) {
       this.#starPaceText?.setText(`★ pace ${snapshot.starPace}`)
     }
 
-    const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
-    const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
     this.#resultStarsText?.setVisible(solved)
     this.#resultTitleText?.setVisible(solved)
     this.#resultDetailText?.setVisible(solved)
@@ -915,7 +960,12 @@ export class GameScene extends Phaser.Scene {
         this.#drawButton(hud, this.#shareText, RESULTS.share)
         this.#drawShareGlyph(hud, this.#shareText)
       }
-      this.#drawButton(hud, this.#replayText, RESULTS.replay)
+      // The day row mirrors the card (ticket #92): Replay right-aligns
+      // to Share's far side, so the row spans the card — the story and
+      // Custom Replay keep the middle slot (ADR 0025 amendment,
+      // 2026-12-16). The slot follows the open day through the same
+      // replayRectFor the hit test reads (the rule's one home).
+      this.#drawButton(hud, this.#replayText, replayRectFor(this.#app.openDay))
       if (galleryVisible) {
         this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
       }
@@ -944,10 +994,11 @@ export class GameScene extends Phaser.Scene {
       const parDegrees = pars === null ? '—' : Math.round((pars.rotationPar * 180) / Math.PI)
       this.#resultDetailText?.setText(`${seconds} s (par ${parSeconds} s) · ${degrees}° (par ${parDegrees}°)`)
       // Hints used, and the best markers from the snapshot's
-      // never-regressing bests.
+      // never-regressing bests, in the card's pictorial notation
+      // (ticket #91 — resultBestLine owns the copy, the unit suite pins it).
       const hintsUsed = HINTS_PER_ATTEMPT - snapshot.hintsRemaining
-      const bestTime = snapshot.bestSolveTimeMs === null ? '—' : `${(snapshot.bestSolveTimeMs / 1000).toFixed(1)} s`
-      this.#resultBestText?.setText(`${hintsUsed} ${hintsUsed === 1 ? 'Hint' : 'Hints'} · Best ★ ${snapshot.bestStars ?? '—'} · ${bestTime}`)
+      const hints = `${hintsUsed} ${hintsUsed === 1 ? 'Hint' : 'Hints'}`
+      this.#resultBestText?.setText(`${hints} · ${resultBestLine(snapshot.bestStars, snapshot.bestSolveTimeMs)}`)
     }
     if (failed) {
       // The fail animation: a red pulse for the second the Session gives
@@ -1002,38 +1053,76 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * The Share glyph (ADR 0025, ticket #81): the platform family's icon,
-   * drawn from {@link shareGlyphPrimitives} to the left of the label —
-   * the same primitives the inline SVG string describes, so the two
-   * renderings cannot disagree.
+   * The Share button's glyph + label group (ADR 0025, tickets #81 and
+   * #94): the platform family's icon drawn from
+   * {@link shareGlyphPrimitives} beside its label, laid out by
+   * {@link shareGlyphGroupLayout} as one centred group in the button
+   * frame — the label re-centred to make room — and rendered larger
+   * than its 24-unit box about the box's centre, anchored at the
+   * label's cap-height centre so the icon sits on the word's own line.
+   * The same primitives the inline SVG string describes, so the two
+   * renderings cannot disagree in shape; the scene owns the size and
+   * the placement.
    */
   #drawShareGlyph(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined): void {
     const centre = centreOf(frameOf(RESULTS.share))
-    const cx = centre.x - (label?.width ?? 0) / 2 - 22
-    const cy = centre.y
+    const group = shareGlyphGroupLayout(centre.x, label?.width ?? 0)
+    label?.setX(group.labelCentreX)
+    const glyphX = group.glyphCentreX
+    const glyphY = label === undefined ? centre.y : this.#capCentreY(label)
+    const scale = SHARE_GLYPH_SCALE
+    const half = SHARE_GLYPH_BOX / 2
     const color = hexToInt(this.#palette.muted)
+    // The box renders scaled about its own centre: a box point p lands
+    // at (glyphX, glyphY) + (p − half) · scale.
     for (const primitive of shareGlyphPrimitives(this.#share.family())) {
       if (primitive.kind === 'dot') {
         g.fillStyle(color, 1)
-        g.fillCircle(cx + primitive.cx, cy + primitive.cy, primitive.r)
+        g.fillCircle(glyphX + (primitive.cx - half) * scale, glyphY + (primitive.cy - half) * scale, primitive.r * scale)
         continue
       }
-      g.lineStyle(2, color, 1)
+      g.lineStyle(2 * scale, color, 1)
       g.beginPath()
       for (const command of primitive.commands) {
         if (command.c === 'M') {
-          g.moveTo(cx + command.x, cy + command.y)
+          g.moveTo(glyphX + (command.x - half) * scale, glyphY + (command.y - half) * scale)
         } else if (command.c === 'L') {
-          g.lineTo(cx + command.x, cy + command.y)
+          g.lineTo(glyphX + (command.x - half) * scale, glyphY + (command.y - half) * scale)
         } else {
           // Centre-form arcs, in the canvas's own angle convention
           // (clockwise degrees from +x, y down): decreasing to draws
           // counter-clockwise, the rounded corners' direction.
-          g.arc(cx + command.cx, cy + command.cy, command.r, Phaser.Math.DegToRad(command.from), Phaser.Math.DegToRad(command.to), command.to < command.from, 0)
+          g.arc(glyphX + (command.cx - half) * scale, glyphY + (command.cy - half) * scale, command.r * scale, Phaser.Math.DegToRad(command.from), Phaser.Math.DegToRad(command.to), command.to < command.from, 0)
         }
       }
       g.strokePath()
     }
+  }
+
+  /** A label's cap-height centre y: the band from the baseline to the
+   * capitals' top, measured with the same font string the label renders
+   * at — the drawn word's ink ascent over its descent inside the font's
+   * line box — so the glyph hangs on the word's own line whatever font
+   * the platform serves. The measure runs on a scratch canvas built
+   * here: the label's own canvas, context and style are never touched
+   * mid-measure, and the font string is the exact one Phaser syncs into
+   * a rendering context (TextStyle's own `[fontStyle, fontSize,
+   * fontFamily].join(' ').trim()`), so the metrics are identical.
+   * Falls back to the label's centre where the ink metrics are
+   * unavailable (for the common system fonts it sits within a unit of
+   * the cap band's centre anyway). */
+  #capCentreY(label: Phaser.GameObjects.Text): number {
+    const context = textMeasureContext()
+    if (context === null) {
+      return label.y
+    }
+    context.font = [label.style.fontStyle, label.style.fontSize, label.style.fontFamily].join(' ').trim()
+    const ink = context.measureText(label.text)
+    if (ink.fontBoundingBoxAscent === undefined || ink.actualBoundingBoxAscent === undefined) {
+      return label.y
+    }
+    const baseline = label.y + (ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2
+    return baseline - (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
   }
 
   /** The results card: a panel of its own under the Maze, so the results
@@ -1100,6 +1189,10 @@ export class GameScene extends Phaser.Scene {
    * filled frame for the primary action), plus its label. */
   #drawButton(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined, hit: StageRect, look: ButtonLook = 'outline'): void {
     const frame = frameOf(hit)
+    // The label follows its frame: a button whose hit area moves between
+    // draws (the day row's mirrored Replay, ticket #92) keeps its label
+    // centred, so what is drawn and what is labelled cannot drift apart.
+    label?.setPosition(centreOf(frame).x, centreOf(frame).y)
     const accent = hexToInt(this.#accent(this.#openTier()))
     if (look === 'primary') {
       // A wash of the accent, so the one primary action reads as filled
@@ -1295,6 +1388,11 @@ export class GameScene extends Phaser.Scene {
         notice: this.#shareNotice === null ? null : this.#shareNoticeText?.text ?? null,
         sheet: shareDiagnostics.last?.sheetAvailable ?? null,
         sheetError: shareDiagnostics.last?.sheetError ?? null,
+      },
+      results: {
+        solveTimeVisible: this.#solveTimeText?.visible ?? false,
+        starPaceVisible: this.#starPaceText?.visible ?? false,
+        best: this.#resultBestText?.text ?? '',
       },
     }
   }

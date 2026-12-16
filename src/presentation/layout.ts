@@ -1,5 +1,6 @@
 import { SPOUT_HIT_RADIUS } from '../session/game-session'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
+import { SHARE_GLYPH_BOX } from './share-icons'
 
 /**
  * The game screen's layout, in stage units: where the Maze is drawn on
@@ -34,12 +35,15 @@ export interface StageRect {
  * right for the physics and wrong for a thumb: one-handed, the hand
  * covers the empty bottom of the screen while the Rings sit up top. The
  * scene draws every Maze coordinate this much lower, putting the centre
- * at 44% of the stage height, and maps Maze gestures back by the same
- * amount (ADR 0013). The Maze's coordinates — and everything derived
- * from them: the generator, the solver, the Route, the physics — are
- * untouched.
+ * at 42% of the stage height, and maps Maze gestures back by the same
+ * amount (ADR 0013; rebalanced in 2026's UI polish, ticket #96: the
+ * Maze's lowest ink must clear the results card's top border by a
+ * breathing band, and the column must not leave a dead band between the
+ * header and the Maze's top). The Maze's coordinates — and everything
+ * derived from them: the generator, the solver, the Route, the physics —
+ * are untouched.
  */
-export const MAZE_DRAW_OFFSET_Y = 100
+export const MAZE_DRAW_OFFSET_Y = 76
 
 /** A point in the Maze's own coordinates, at its drawn position on the
  * stage: where the scene draws it and where a player sees it. */
@@ -57,13 +61,14 @@ export function inMaze(point: StagePoint): StagePoint {
  * Every tappable rectangle on the game screen is this tall, in stage
  * units. The stage fills a phone's width, so on the narrowest phone the
  * game supports (320 × 568) one stage unit is 0.548 CSS px and this is
- * 48 px; on 360 × 640 it is 54 px. That clears Apple's 44 pt and
- * Material's 48 dp minima, where the previous 64-unit areas were 30–35 px
- * on those phones. The visible frame inside the area is shorter
+ * 53 px; on 360 × 640 it is 59 px. That clears Apple's 44 pt and
+ * Material's 48 dp minima with margin (ticket #95: the previous 88-unit
+ * areas rode the minimum, and before them 64-unit areas were 30–35 px
+ * on those phones). The visible frame inside the area is shorter
  * ({@link BUTTON_FRAME_HEIGHT}); the rest is invisible margin, so the
  * buttons look the same and are harder to miss.
  */
-export const BUTTON_HIT_HEIGHT = 88
+export const BUTTON_HIT_HEIGHT = 96
 
 /** The outline drawn inside a button's hit area: what a player aims at. */
 export const BUTTON_FRAME_HEIGHT = 64
@@ -82,6 +87,45 @@ export const HUD = {
   /** Between the back button and the Solve Time read-out. */
   hint: { x: 170, y: 0, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
+
+/**
+ * Every text the game screen draws shares one font family and one
+ * default size (the scene's base text style): the read-outs, the
+ * buttons' labels and the results rows inherit it, and the pixel e2e
+ * re-measures the Share label with the same two values, so the probe
+ * and the drawing cannot drift apart.
+ */
+export const TEXT_FONT_FAMILY = 'system-ui, sans-serif'
+export const TEXT_FONT_SIZE = 28
+
+/** The vertical pitch between the HUD read-out lines
+ * ({@link HUD_READOUTS}): a timed Maze can show all three at once, so
+ * they never share a line. */
+const READOUT_PITCH = 40
+
+/**
+ * The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
+ * countdown"): right-aligned lines stacked at the stage's top right,
+ * beside the Back button — Solve Time, star pace, Timer, top to bottom.
+ * One home for the placement (ADR 0013): the scene draws the lines from
+ * it and the pixels e2e derives its ink strips and marks from it, so
+ * what is drawn and what is probed cannot drift apart.
+ */
+export const HUD_READOUTS = {
+  /** Every line's shared right edge: the results card's right margin
+   * (24 units in from the stage's edge), not the screen's 16 — the
+   * header and the card share one right line. */
+  rightEdge: STAGE_WIDTH - 24,
+  /** The lines' centre ys, top to bottom. The first sits on the Back
+   * row's line (its frame's centre), so the header reads as one calm
+   * row instead of a line floating above the button; the rest follow at
+   * {@link READOUT_PITCH}. */
+  lineYs: [
+    centreOf(frameOf(HUD.back)).y,
+    centreOf(frameOf(HUD.back)).y + READOUT_PITCH,
+    centreOf(frameOf(HUD.back)).y + 2 * READOUT_PITCH,
+  ],
+} as const
 
 /** The open Maze's name (its card's label) sits under the HUD, at the
  * left: the right of that band is the Timer's. */
@@ -108,11 +152,70 @@ export const RESULTS = {
    * free on day Results — day Mazes are in no Tier and have no next
    * Maze. Hidden on story and Custom solves. */
   share: { x: 40, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
+  /** The day Results' Replay (ADR 0025 amendment, 2026-12-16, ticket
+   * #92): the two-button day row spans the card — Share keeps its slot
+   * and Replay takes the row's rightmost slot, the mirror of Share
+   * about the card's centre, so the card's right third no longer reads
+   * as missing. It never coexists with Gallery (a day Results has
+   * none), so the two share the slot exactly as Share and Next share
+   * theirs. Story and Custom Replay keep {@link replay}'s middle
+   * slot. */
+  dayReplay: { x: 372, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
+
+/** The Replay button's rectangle for the Attempt on screen: a day
+ * Maze's Replay is the mirrored rightmost slot (ADR 0025 amendment,
+ * ticket #92 — a day Results has no Gallery), a story or Custom Replay
+ * keeps the middle slot. One home for the rule: the scene's hit test
+ * and its draw pass both read it, so the tap and the frame cannot
+ * disagree about which slot Replay sits in. */
+export function replayRectFor(openDay: unknown): StageRect {
+  return openDay !== null ? RESULTS.dayReplay : RESULTS.replay
+}
 
 /** The rows' font sizes, and where each row's top sits. */
 export const RESULT_TEXT = { stars: 44, title: 34, detail: 24, best: 24 } as const
 export const RESULT_ROWS = { stars: 696, title: 760, detail: 810, best: 848 } as const
+
+/**
+ * How much the Share glyph renders larger than its {@link SHARE_GLYPH_BOX}-unit
+ * icon box (ticket #94): 9/8 grows every family's ink about two stage
+ * units, so the icon reads beside the label at phone size instead of
+ * as a stray mark.
+ */
+export const SHARE_GLYPH_SCALE = 9 / 8
+
+/**
+ * The gap between the scaled glyph box's right edge and the label's
+ * left edge (ticket #94): one deliberate icon-plus-label group, not a
+ * drawing glued to the word.
+ */
+export const SHARE_GLYPH_GAP = 8
+
+/** Where the Share glyph and its label sit when drawn as one centred
+ * group (ticket #94): the total — scaled glyph box, gap, label —
+ * centred horizontally in the button frame, the glyph's box left of the
+ * frame centre and the label right of it. The glyph's vertical anchor
+ * is the label's cap-height centre, which only the scene knows (it
+ * reads the label's own ink), so this contract is horizontal only. */
+export interface ShareGlyphGroupLayout {
+  /** The scaled glyph box's centre x in the frame. */
+  readonly glyphCentreX: number
+  /** The label's centre x beside it. */
+  readonly labelCentreX: number
+}
+
+/** Lay the Share button's glyph + label group out from the frame's
+ * centre x and the label's drawn width. The scene passes its label's
+ * live width at draw time and the pixel e2e measures the same string
+ * the same way, so probe and drawing cannot drift apart. */
+export function shareGlyphGroupLayout(frameCentreX: number, labelWidth: number): ShareGlyphGroupLayout {
+  const box = SHARE_GLYPH_BOX * SHARE_GLYPH_SCALE
+  return {
+    glyphCentreX: frameCentreX - (labelWidth + SHARE_GLYPH_GAP) / 2,
+    labelCentreX: frameCentreX + (box + SHARE_GLYPH_GAP) / 2,
+  }
+}
 
 /** The Share's outcome notice ("Link copied…"): a stage-level line
  * under the Maze, clear of the results card's own rows — the same band

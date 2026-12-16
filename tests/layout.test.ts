@@ -7,11 +7,16 @@ import {
   BUTTON_FRAME_HEIGHT,
   BUTTON_HIT_HEIGHT,
   HUD,
+  HUD_READOUTS,
   MAZE_DRAW_OFFSET_Y,
+  MAZE_TITLE_FONT_SIZE,
+  MAZE_TITLE_POINT,
   RESULTS,
   RESULTS_CARD,
   RESULT_ROWS,
   RESULT_TEXT,
+  SHARE_GLYPH_GAP,
+  SHARE_GLYPH_SCALE,
   centreOf,
   circleMeetsRect,
   frameOf,
@@ -20,8 +25,11 @@ import {
   onStage,
   pointInRect,
   rectsOverlap,
+  replayRectFor,
+  shareGlyphGroupLayout,
   type StageRect,
 } from '../src/presentation/layout'
+import { SHARE_GLYPH_BOX, shareGlyphPrimitives } from '../src/presentation/share-icons'
 
 /**
  * The game screen's layout invariants, headlessly (the scene draws from
@@ -34,7 +42,14 @@ const maze = createHandmadeMaze()
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 
 /** Every tappable rectangle on the game screen. */
-const EVERY_BUTTON: readonly StageRect[] = [HUD.back, HUD.hint, RESULTS.next, RESULTS.replay, RESULTS.gallery]
+const EVERY_BUTTON: readonly StageRect[] = [
+  HUD.back,
+  HUD.hint,
+  RESULTS.next,
+  RESULTS.replay,
+  RESULTS.dayReplay,
+  RESULTS.gallery,
+]
 
 /** A text row is never taller than this multiple of its font size (the
  * tallest common system-ui line boxes come in under 1.25). */
@@ -51,6 +66,25 @@ describe('where the Maze sits on the game screen', () => {
     expect(onStage(maze.spout).y - SPOUT_HIT_RADIUS).toBeGreaterThan(HUD.hint.y + HUD.hint.height)
     const paddleTips = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
     expect(onStage(maze.centre).y + paddleTips).toBeLessThan(STAGE_HEIGHT)
+  })
+
+  it('clears the results card’s top border by a breathing band, whatever angle the Rings froze at', () => {
+    // Ticket #96: with the Maze’s centre 100 units down, the lowest
+    // possible maze ink — a Paddle tip at its 240-unit reach, plus half
+    // the scene’s 5-wide paddle stroke — sat 3.5 units above the card’s
+    // border: grazing, merged with it by antialiasing on a phone (the
+    // screenshot the UI review came from). The card must be clear by a
+    // breathing band (24 stage units ≈ 15 CSS px at fit-width on a
+    // 360-wide phone), and the Maze’s top ink must still clear the
+    // header block — pulling the Maze up is bounded by the Maze’s name.
+    const paddleTip = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
+    const lowestMazeInk = onStage(maze.centre).y + paddleTip + 2.5
+    const BREATHING_BAND = 24
+    expect(RESULTS_CARD.y - lowestMazeInk).toBeGreaterThanOrEqual(BREATHING_BAND)
+
+    const rimTopInk = onStage(maze.centre).y - (maze.outer.outerWall.radius + 2.5)
+    const titleBottom = MAZE_TITLE_POINT.y + MAZE_TITLE_FONT_SIZE * MAX_LINE_BOX
+    expect(rimTopInk - titleBottom).toBeGreaterThanOrEqual(12)
   })
 
   it('converts between Maze and stage coordinates by exactly the draw offset', () => {
@@ -94,6 +128,19 @@ describe('the tappable rectangles', () => {
     }
   })
 
+  it('carries ticket #95’s comfortable hit height, the results row still inside the card', () => {
+    // Ticket #95: at 88 stage units the hit areas ride Apple's 44 pt
+    // minimum — a hair under it on an iPhone at fit-width, by the
+    // ticket's measure — with no margin for a taller safe-area inset.
+    // The ticket fixes 96 units: the per-phone pins below turn that
+    // into ≈ 53 CSS px on the narrowest supported phone, and the row
+    // (888 + 96 = 984) stays inside the card (bottom 990).
+    expect(BUTTON_HIT_HEIGHT).toBeGreaterThanOrEqual(96)
+    for (const button of [RESULTS.next, RESULTS.replay, RESULTS.gallery, RESULTS.share]) {
+      expect(button.y + button.height, JSON.stringify(button)).toBeLessThanOrEqual(RESULTS_CARD.y + RESULTS_CARD.height)
+    }
+  })
+
   it('the results buttons sit side by side inside the card', () => {
     const buttons = [RESULTS.next, RESULTS.replay, RESULTS.gallery]
     for (let i = 0; i < buttons.length; i++) {
@@ -117,6 +164,28 @@ describe('the tappable rectangles', () => {
     expect(rectsOverlap(RESULTS.share, RESULTS_CARD)).toBe(true)
     expect(RESULTS.share.y).toBe(RESULTS.replay.y)
     expect(RESULTS.share.height).toBe(RESULTS.replay.height)
+  })
+
+  it('the day Results row mirrors the card: Replay right-aligns while Share keeps the left slot', () => {
+    // Ticket C2 (#92): the two-button day row left-packed, leaving a
+    // 32%-of-card empty band on the right that read as missing content,
+    // so the row now spans the card — Share keeps its leftmost slot and
+    // Replay takes the rightmost, the mirror of Share about the card's
+    // centre (x 372: the ticket's worked x 602 assumed an 800-unit
+    // stage, but the stage is 562.5 wide). The story and Custom Replay
+    // keep the middle slot (ADR 0025 amendment, 2026-12-16).
+    expect(RESULTS.dayReplay.x).toBe(372)
+    expect(RESULTS.dayReplay.width).toBe(RESULTS.replay.width)
+    expect(RESULTS.dayReplay.y).toBe(RESULTS.share.y)
+    expect(RESULTS.dayReplay.height).toBe(RESULTS.share.height)
+    // It never coexists with Gallery — a day Results has none — so the
+    // two share the rightmost slot by design, exactly as Share and Next
+    // share the left one; the slots it never shares with stay clear.
+    expect(rectsOverlap(RESULTS.dayReplay, RESULTS.gallery)).toBe(true)
+    for (const sibling of [RESULTS.share, RESULTS.next, RESULTS.replay]) {
+      expect(rectsOverlap(RESULTS.dayReplay, sibling)).toBe(false)
+    }
+    expect(rectsOverlap(RESULTS.dayReplay, RESULTS_CARD)).toBe(true)
   })
 })
 
@@ -147,6 +216,66 @@ describe('the results', () => {
     // And inside the card, top and bottom.
     expect(RESULT_ROWS.stars).toBeGreaterThan(RESULTS_CARD.y)
     expect(RESULTS.next.y + RESULTS.next.height).toBeLessThan(RESULTS_CARD.y + RESULTS_CARD.height)
+  })
+})
+
+/**
+ * The Share glyph and its label draw as one centred group (ticket #94):
+ * the glyph enlarged from its 24-unit icon box and the label beside it,
+ * together centred in the button frame the way Replay's label alone
+ * already is. The scene and the pixel e2e's probe band (share-button.spec.ts)
+ * read the same function, so the contract has one home.
+ */
+describe('the Share button’s centred glyph group', () => {
+  const frame = frameOf(RESULTS.share)
+  const centreX = centreOf(frame).x
+  const box = SHARE_GLYPH_BOX * SHARE_GLYPH_SCALE
+
+  it('centres glyph + gap + label as one group in the button frame', () => {
+    for (const labelWidth of [40, 60, 76, 90]) {
+      const group = shareGlyphGroupLayout(centreX, labelWidth)
+      const groupLeft = group.glyphCentreX - box / 2
+      const groupRight = group.labelCentreX + labelWidth / 2
+      expect((groupLeft + groupRight) / 2, `label width ${labelWidth}`).toBeCloseTo(centreX, 6)
+    }
+  })
+
+  it('keeps the scaled glyph clear of the label by the shared gap, inside the frame', () => {
+    // “Share” at the label size measures ~70–80 units on every common
+    // system font; 76 stands in for it.
+    const group = shareGlyphGroupLayout(centreX, 76)
+    expect(group.labelCentreX - 76 / 2 - (group.glyphCentreX + box / 2)).toBe(SHARE_GLYPH_GAP)
+    expect(group.glyphCentreX - box / 2).toBeGreaterThanOrEqual(frame.x)
+    expect(group.labelCentreX + 76 / 2).toBeLessThanOrEqual(frame.x + frame.width)
+  })
+
+  it('puts the glyph left of the frame centre and the label right of it', () => {
+    const group = shareGlyphGroupLayout(centreX, 76)
+    expect(group.glyphCentreX).toBeLessThan(centreX)
+    expect(group.labelCentreX).toBeGreaterThan(centreX)
+  })
+
+  it('enlarges the glyph’s ink about two stage units over the unscaled 24-unit box', () => {
+    // The widest family's ink (Material's three dots), stroke included,
+    // measured from the same exported primitives the scene renders.
+    let left = SHARE_GLYPH_BOX
+    let right = 0
+    for (const primitive of shareGlyphPrimitives('android')) {
+      const mark = (x: number, r: number): void => {
+        left = Math.min(left, x - r)
+        right = Math.max(right, x + r)
+      }
+      if (primitive.kind === 'dot') mark(primitive.cx, primitive.r)
+      else {
+        for (const command of primitive.commands) {
+          if (command.c === 'A') mark(command.cx, command.r + 1)
+          else mark(command.x, 1)
+        }
+      }
+    }
+    const ink = right - left
+    expect(ink * SHARE_GLYPH_SCALE - ink, 'ink growth in stage units').toBeGreaterThan(1.5)
+    expect(ink * SHARE_GLYPH_SCALE - ink).toBeLessThan(2.5)
   })
 })
 
@@ -188,6 +317,27 @@ describe('the first-use Hint dialog', () => {
  * real sheet, so raising them again fails here, where it would shrink
  * every target on the screen.
  */
+describe('the HUD read-outs’ placement', () => {
+  it('hangs the read-out lines off the Back row’s line at one pitch — the scene and the pixels e2e read the one export', () => {
+    // Ticket #91's read-outs (ADR 0013's one-home rule): the scene
+    // draws the lines from HUD_READOUTS and the pixels e2e derives its
+    // strips and marks from it, so a drift here fails both at once.
+    expect(HUD_READOUTS.rightEdge).toBe(STAGE_WIDTH - 24)
+    expect(HUD_READOUTS.lineYs[0]).toBe(centreOf(frameOf(HUD.back)).y)
+    expect(HUD_READOUTS.lineYs[1]).toBe(HUD_READOUTS.lineYs[0] + 40)
+    expect(HUD_READOUTS.lineYs[2]).toBe(HUD_READOUTS.lineYs[1] + 40)
+  })
+})
+
+describe('the Replay slot', () => {
+  it('follows the open day: the middle slot for story and Custom, the mirrored rightmost slot for a day Maze', () => {
+    // ADR 0025 amendment, ticket #92 — one home (replayRectFor) for the
+    // rule the scene's hit test and its draw pass both read.
+    expect(replayRectFor(null)).toBe(RESULTS.replay)
+    expect(replayRectFor(167)).toBe(RESULTS.dayReplay)
+  })
+})
+
 describe('on a phone, given the stylesheet', () => {
   /** A top-level selector's rule block, brace-counted, matched at the
    * start of a line so `body` is not found inside `html, body`. */

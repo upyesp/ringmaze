@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { playedContent } from './played-content'
 import { planFromRoute } from '../tests/helpers/routes'
-import { HUD, RESULTS, RESULT_ROWS, RESULTS_CARD, centreOf, frameOf, onStage, spoutTargetOnStage, type StagePoint, type StageRect } from '../src/presentation/layout'
+import { HUD, HUD_READOUTS, RESULTS, RESULT_ROWS, RESULTS_CARD, centreOf, frameOf, onStage, spoutTargetOnStage, type StagePoint, type StageRect } from '../src/presentation/layout'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { STAGE_WIDTH } from '../src/session/stage'
 
@@ -602,8 +602,8 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     marks.push({ term: 'HUD', x: box.x + box.width * 0.55, y: box.y + 6 })
     stageMark('Back button', centreOf(frameOf(HUD.back)), {}, 'Abandon')
     stageMark('Hint button', centreOf(frameOf(HUD.hint)), {}, 'Hint')
-    stageMark('Solve Time read-out', { x: STAGE_WIDTH - 16, y: 26 }, { dx: -48, dy: -12 }, 'Solve Time')
-    stageMark('Star pace read-out', { x: STAGE_WIDTH - 16, y: 68 }, { dx: -48, dy: 0 }, 'Star pace')
+    stageMark('Solve Time read-out', { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[0] }, { dx: -48, dy: -24 }, 'Solve Time')
+    stageMark('Star pace read-out', { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[1] }, { dx: -48, dy: 0 }, 'Star pace')
     stageMark('Maze name', { x: 90, y: 110 }, { dy: -30 })
     const spout = clientOf(box, s.maze.spout)
     marks.push({ term: 'Spout tap target', x: spout.x, y: spout.y, dy: -44, see: 'Spout' })
@@ -673,9 +673,9 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     await page.waitForTimeout(1200)
     const running = await snap()
     const marks: Mark[] = []
-    const clock = stageToClient(box, { x: STAGE_WIDTH - 16, y: 26 })
-    marks.push({ term: 'Solve Time read-out', x: clock.x, y: clock.y, dx: -48, dy: -12, see: 'Solve Time' })
-    const pace = stageToClient(box, { x: STAGE_WIDTH - 16, y: 68 })
+    const clock = stageToClient(box, { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[0] })
+    marks.push({ term: 'Solve Time read-out', x: clock.x, y: clock.y, dx: -48, dy: -24, see: 'Solve Time' })
+    const pace = stageToClient(box, { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[1] })
     marks.push({ term: 'Star pace read-out', x: pace.x, y: pace.y, dx: -48, dy: 0, see: 'Star pace' })
     const ball = clientOf(box, running.ball)
     marks.push({ term: 'Ball', x: ball.x, y: ball.y, dy: -56, see: 'Ball' })
@@ -807,9 +807,9 @@ test('captures the UI glossary screenshots', async ({ page }) => {
       const c = stageToClient(box, stage)
       marks.push({ term, x: c.x, y: c.y, see, ...offset })
     }
-    stageMark('Timer read-out', { x: STAGE_WIDTH - 16, y: 110 }, { dx: -48, dy: 4 }, 'Timer')
-    stageMark('Solve Time read-out', { x: STAGE_WIDTH - 16, y: 26 }, { dx: -48, dy: -12 }, 'Solve Time')
-    stageMark('Star pace read-out', { x: STAGE_WIDTH - 16, y: 68 }, { dx: -48, dy: 0 }, 'Star pace')
+    stageMark('Timer read-out', { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[2] }, { dx: -48, dy: 4 }, 'Timer')
+    stageMark('Solve Time read-out', { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[0] }, { dx: -48, dy: -24 }, 'Solve Time')
+    stageMark('Star pace read-out', { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[1] }, { dx: -48, dy: 0 }, 'Star pace')
     stageMark('Maze name', { x: 90, y: 110 }, { dy: -30 })
     await shoot('timer-ready', marks)
   }
@@ -819,7 +819,7 @@ test('captures the UI glossary screenshots', async ({ page }) => {
     await release(box, s.maze)
     // The countdown runs; grab it part-way.
     await page.waitForTimeout(2500)
-    const timer = stageToClient(box, { x: STAGE_WIDTH - 16, y: 110 })
+    const timer = stageToClient(box, { x: HUD_READOUTS.rightEdge, y: HUD_READOUTS.lineYs[2] })
     await shoot('timer-running', [{ term: 'Timer read-out', x: timer.x, y: timer.y, dx: -48, dy: 4, see: 'Timer' }])
     // Let the clock run out: the Attempt fails with the Ball still free.
     const failed = await waitFor((cur) => cur.result === 'failed', 60_000, 'the Timer expiring')

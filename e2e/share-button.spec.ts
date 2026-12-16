@@ -3,7 +3,7 @@ import { solveViaRoute } from './play-maze'
 import { dayContent } from './played-content'
 import { clickStage } from './click-stage'
 import { countNotTheme } from './canvas-pixels'
-import { RESULTS, centreOf } from '../src/presentation/layout'
+import { RESULTS, centreOf, frameOf, shareGlyphGroupLayout } from '../src/presentation/layout'
 
 const { dayMazeFor } = dayContent()
 
@@ -91,9 +91,20 @@ test('the solved day Results paint the Share frame and glyph above the card', as
   // The frame's left border, inside the button's hit area: the outline
   // a player aims at, drawn by the same pass as Replay's and Gallery's.
   const frameStrip = { x: RESULTS.share.x + 4, y: RESULTS.share.y + 34, width: 8, height: 20 }
-  // The glyph's strip: the interior left of the label — the family icon
-  // is drawn at the frame's left, the label centred beside it.
-  const glyphStrip = { x: RESULTS.share.x + 12, y: RESULTS.share.y + 18, width: 18, height: 52 }
+  // The glyph's strip follows the centred group (ticket #94): the scene
+  // lays glyph + gap + label out from the frame's centre by
+  // shareGlyphGroupLayout, reading the label's live drawn width; the
+  // probe measures the same string the same canvas way, so the band
+  // tracks the group centre and a drift back to the frame's left edge
+  // starves it of ink.
+  const labelWidth = await page.evaluate(() => {
+    const context = document.createElement('canvas').getContext('2d')
+    if (context === null) throw new Error('no 2d context')
+    context.font = '28px system-ui, sans-serif'
+    return context.measureText('Share').width
+  })
+  const group = shareGlyphGroupLayout(centreOf(frameOf(RESULTS.share)).x, labelWidth)
+  const glyphStrip = { x: group.glyphCentreX - 14, y: RESULTS.share.y + 16, width: 28, height: 48 }
 
   await expect.poll(async () => countNotSurface(page, frameStrip)).toBeGreaterThanOrEqual(8)
   await expect.poll(async () => countNotSurface(page, glyphStrip)).toBeGreaterThanOrEqual(20)

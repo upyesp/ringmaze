@@ -39,18 +39,20 @@ import {
   RESULT_TEXT,
   SHARE_NOTICE_FONT_SIZE,
   SHARE_NOTICE_POINT,
+  SHARE_GLYPH_SCALE,
   centreOf,
   frameOf,
   hintDialogLayout,
   inMaze,
   onStage,
   pointInRect,
+  shareGlyphGroupLayout,
   type HintDialogLayout,
   type StagePoint,
   type StageRect,
 } from './layout'
 import { browserShareDeps, shareDiagnostics, type ShareDeps } from './share'
-import { shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
+import { SHARE_GLYPH_BOX, shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
 import { resultBestLine } from './result-lines'
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
@@ -1037,38 +1039,71 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * The Share glyph (ADR 0025, ticket #81): the platform family's icon,
-   * drawn from {@link shareGlyphPrimitives} to the left of the label —
-   * the same primitives the inline SVG string describes, so the two
-   * renderings cannot disagree.
+   * The Share button's glyph + label group (ADR 0025, tickets #81 and
+   * #94): the platform family's icon drawn from
+   * {@link shareGlyphPrimitives} beside its label, laid out by
+   * {@link shareGlyphGroupLayout} as one centred group in the button
+   * frame — the label re-centred to make room — and rendered larger
+   * than its 24-unit box about the box's centre, anchored at the
+   * label's cap-height centre so the icon sits on the word's own line.
+   * The same primitives the inline SVG string describes, so the two
+   * renderings cannot disagree in shape; the scene owns the size and
+   * the placement.
    */
   #drawShareGlyph(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined): void {
     const centre = centreOf(frameOf(RESULTS.share))
-    const cx = centre.x - (label?.width ?? 0) / 2 - 22
-    const cy = centre.y
+    const group = shareGlyphGroupLayout(centre.x, label?.width ?? 0)
+    label?.setX(group.labelCentreX)
+    const glyphX = group.glyphCentreX
+    const glyphY = label === undefined ? centre.y : this.#capCentreY(label)
+    const scale = SHARE_GLYPH_SCALE
+    const half = SHARE_GLYPH_BOX / 2
     const color = hexToInt(this.#palette.muted)
+    // The box renders scaled about its own centre: a box point p lands
+    // at (glyphX, glyphY) + (p − half) · scale.
     for (const primitive of shareGlyphPrimitives(this.#share.family())) {
       if (primitive.kind === 'dot') {
         g.fillStyle(color, 1)
-        g.fillCircle(cx + primitive.cx, cy + primitive.cy, primitive.r)
+        g.fillCircle(glyphX + (primitive.cx - half) * scale, glyphY + (primitive.cy - half) * scale, primitive.r * scale)
         continue
       }
-      g.lineStyle(2, color, 1)
+      g.lineStyle(2 * scale, color, 1)
       g.beginPath()
       for (const command of primitive.commands) {
         if (command.c === 'M') {
-          g.moveTo(cx + command.x, cy + command.y)
+          g.moveTo(glyphX + (command.x - half) * scale, glyphY + (command.y - half) * scale)
         } else if (command.c === 'L') {
-          g.lineTo(cx + command.x, cy + command.y)
+          g.lineTo(glyphX + (command.x - half) * scale, glyphY + (command.y - half) * scale)
         } else {
           // Centre-form arcs, in the canvas's own angle convention
           // (clockwise degrees from +x, y down): decreasing to draws
           // counter-clockwise, the rounded corners' direction.
-          g.arc(cx + command.cx, cy + command.cy, command.r, Phaser.Math.DegToRad(command.from), Phaser.Math.DegToRad(command.to), command.to < command.from, 0)
+          g.arc(glyphX + (command.cx - half) * scale, glyphY + (command.cy - half) * scale, command.r * scale, Phaser.Math.DegToRad(command.from), Phaser.Math.DegToRad(command.to), command.to < command.from, 0)
         }
       }
       g.strokePath()
     }
+  }
+
+  /** A label's cap-height centre y: the band from the baseline to the
+   * capitals' top, read from the label's own canvas — the drawn word's
+   * ink ascent over its descent inside the font's line box — so the
+   * glyph hangs on the word's own line whatever font the platform
+   * serves. Falls back to the label's centre where the ink metrics are
+   * unavailable (for the common system fonts it sits within a unit of
+   * the cap band's centre anyway). */
+  #capCentreY(label: Phaser.GameObjects.Text): number {
+    const context = label.context
+    if (context === null || context === undefined) {
+      return label.y
+    }
+    label.style.syncFont(label.canvas, context)
+    const ink = context.measureText(label.text)
+    if (ink.fontBoundingBoxAscent === undefined || ink.actualBoundingBoxAscent === undefined) {
+      return label.y
+    }
+    const baseline = label.y + (ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2
+    return baseline - (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
   }
 
   /** The results card: a panel of its own under the Maze, so the results

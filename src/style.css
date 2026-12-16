@@ -227,7 +227,8 @@ h1 {
 }
 
 /* The gallery menu button (the header's only control): a real button,
-   like every control (spec: "buttons are real DOM buttons"). */
+   like every control (spec: "buttons are real DOM buttons"). The
+   button is the named anchor the open menu hangs from (ticket #102). */
 .menu-button {
   min-height: 48px;
   padding: 8px 16px;
@@ -238,11 +239,29 @@ h1 {
   font: inherit;
   font-size: 15px;
   cursor: pointer;
+  anchor-name: --gallery-menu-trigger;
 }
 
 /* The gallery menu (Settings · New Custom Maze · Import): the settings
-   sheet's dialog chrome, sized like the delete confirmation's. */
+   sheet's dialog chrome, sized like the delete confirmation's.
+
+   Placement is the app's, not the UA's (ticket #102): the universal
+   reset already removed the UA's margin auto centering, which left the
+   open menu flush at (0,0) under the notch. Engines with CSS anchor
+   positioning hang the panel from the trigger — below it, centred on
+   it, flipping above when the trigger sits near the viewport bottom.
+   Engines without it get the same popover from the feature-detected
+   JS positioner (menu-placement.ts), which writes the dialog's
+   left/top; the fixed position and zero margins here are the base
+   both paths share, and the 8px gap is that seam's MENU_GAP_PX. */
 .gallery-menu {
+  margin: 0;
+  position: fixed;
+  position-anchor: --gallery-menu-trigger;
+  position-area: block-end;
+  justify-self: anchor-center;
+  margin-top: 8px;
+  position-try-fallbacks: flip-block, flip-block flip-inline;
   width: min(92vw, 320px);
   padding: 16px;
   background: var(--surface);

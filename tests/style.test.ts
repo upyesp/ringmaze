@@ -157,3 +157,30 @@ describe('the gallery menu\u2019s CSS (ticket #101)', () => {
     expect(blockOf('.gallery-menu')).toMatch(/box-shadow:/)
   })
 })
+
+describe('the gallery menu\u2019s anchored placement CSS (ticket #102)', () => {
+  it('names the trigger as the panel\u2019s anchor and drops the panel from it', () => {
+    // The app owns the open menu's placement (the UA default landed it
+    // flush at (0,0) under the notch — the universal reset already
+    // removed the UA's margin auto centering). CSS anchor positioning
+    // is the primary mechanism: the trigger is the named anchor, the
+    // panel hangs from its block-end edge, centred on it, flipping
+    // above when the trigger sits near the viewport bottom.
+    expect(blockOf('.menu-button')).toMatch(/anchor-name:\s*--gallery-menu-trigger/)
+    const panel = blockOf('.gallery-menu')
+    expect(panel).toMatch(/position:\s*fixed/)
+    expect(panel).toMatch(/position-anchor:\s*--gallery-menu-trigger/)
+    expect(panel).toMatch(/position-area:\s*block-end/)
+    expect(panel).toMatch(/justify-self:\s*anchor-center/)
+    expect(panel).toMatch(/position-try-fallbacks:[^;]*flip-block/)
+  })
+
+  it('keeps the panel un-centred by any UA margin and gapped by the seam\u2019s 8px', () => {
+    // Engines without UA centering must behave identically: the margin
+    // is owned here, and the anchor path's gap is the same 8px the JS
+    // fallback's positioner uses (MENU_GAP_PX in menu-placement.ts).
+    const panel = blockOf('.gallery-menu')
+    expect(panel).toMatch(/margin:\s*0/)
+    expect(panel).toMatch(/margin-top:\s*8px/)
+  })
+})

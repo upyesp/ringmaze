@@ -615,7 +615,8 @@ h1 {
 .settings-sheet::backdrop,
 .custom-delete::backdrop,
 .custom-import::backdrop,
-.editor-save-dialog::backdrop {
+.editor-save-dialog::backdrop,
+.gallery-menu::backdrop {
   background: rgb(0 0 0 / 55%);
 }
 

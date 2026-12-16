@@ -32,26 +32,26 @@ const mediaBlock = (guard: string): string => {
   return css.slice(start, end + 1)
 }
 
+/** A top-level rule block for one selector, brace-counted. */
+const blockOf = (selector: string): string => {
+  const start = css.indexOf(`${selector} {`)
+  expect(start, selector).toBeGreaterThanOrEqual(0)
+  let depth = 0
+  for (let i = start; i < css.length; i++) {
+    if (css[i] === '{') {
+      depth++
+    } else if (css[i] === '}') {
+      depth--
+      if (depth === 0) {
+        return css.slice(start, i + 1)
+      }
+    }
+  }
+  return css.slice(start)
+}
+
 describe('the phone-surfaces CSS', () => {
   it('carries safe-area insets on every full-screen surface, stage included', () => {
-    // The rule block for a top-level selector (brace-counted, so nested
-    // @media inside it cannot confuse the slice).
-    const blockOf = (selector: string): string => {
-      const start = css.indexOf(`${selector} {`)
-      expect(start, selector).toBeGreaterThanOrEqual(0)
-      let depth = 0
-      for (let i = start; i < css.length; i++) {
-        if (css[i] === '{') {
-          depth++
-        } else if (css[i] === '}') {
-          depth--
-          if (depth === 0) {
-            return css.slice(start, i + 1)
-          }
-        }
-      }
-      return css.slice(start)
-    }
     const has = (block: string, side: string): boolean =>
       block.includes(`env(safe-area-inset-${side})`)
 
@@ -121,5 +121,15 @@ describe('the phone-surfaces CSS', () => {
     // Comments may name the old rule; rules may not.
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(rules).not.toMatch(/(transition|animation)-duration:\s*0?\.\d+m?s/)
+  })
+})
+
+describe('the gallery menu\u2019s CSS (ticket #101)', () => {
+  it('raises the trigger and every item to the 48px hit height (ADR 0013)', () => {
+    // One number governs the menu: the header pill measured 38px and the
+    // items 44px (the spec's probe) — under Apple's 44pt / Material's
+    // 48dp and under the app's own 96-stage-unit (≈ 48px) standard.
+    expect(blockOf('.menu-button')).toMatch(/min-height:\s*48px/)
+    expect(blockOf('.gallery-menu-item')).toMatch(/min-height:\s*48px/)
   })
 })

@@ -229,6 +229,7 @@ h1 {
 /* The gallery menu button (the header's only control): a real button,
    like every control (spec: "buttons are real DOM buttons"). */
 .menu-button {
+  min-height: 48px;
   padding: 8px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -257,7 +258,7 @@ h1 {
 }
 
 .gallery-menu-item {
-  min-height: 44px;
+  min-height: 48px;
   padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--border);

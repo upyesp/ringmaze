@@ -784,9 +784,10 @@ test('the gallery menu clears the 48px targets, groups behind a divider, and is 
   const menu = page.locator('[data-gallery-menu]')
   await expect(menu).toBeVisible()
 
-  // One number governs the menu (ADR 0013's amended 96 stage units ≈
-  // 48 px): the header trigger and all three items measure at least
-  // 48 CSS px tall in the built app.
+  // One number governs the menu: 48 CSS px — the 96 stage units ≈
+  // 48 px floor of ADR 0013, extended to the DOM menu by its rationale
+  // (the ADR governs the in-scene buttons) — so the header trigger and
+  // all three items measure at least 48 CSS px tall in the built app.
   const heights = await page.evaluate(() =>
     [...document.querySelectorAll('.menu-button, .gallery-menu-item')].map((el) => el.getBoundingClientRect().height),
   )

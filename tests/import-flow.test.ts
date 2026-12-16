@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, loadTierMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import type { SolveAttempt } from '../src/content/solver'
 import type { Tier } from '../src/content/tiers'
@@ -82,13 +82,13 @@ const playedText = (tier: Tier, number: number): string => {
 
 /** A Custom Maze file as a friend would have shared it: a re-headed played Maze. */
 const sharedText = (id: string, name: string): string => {
-  const file = loadMazeFile(playedText('warm-up', 1))
+  const file = loadTierMazeFile(playedText('warm-up', 1))
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: id, name } })
 }
 
 /** The same, minus its name line (a file that parses but carries no Maze name). */
 const sharedNamelessText = (id: string): string => {
-  const file = loadMazeFile(playedText('warm-up', 1))
+  const file = loadTierMazeFile(playedText('warm-up', 1))
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: id } })
 }
 

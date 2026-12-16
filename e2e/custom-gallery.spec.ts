@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { cloneCustomText } from '../src/session/custom-mazes'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { playedContent } from './played-content'
 
@@ -239,7 +239,7 @@ test('the Import dialog takes a pasted Maze from parse to verified to its card (
 
   // A friend's paste: a Warm-Up 1 clone under a fresh identity. Focus
   // lands on the paste field (ADR 0011).
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
   const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })
   await expect(dialog.locator('[data-custom-import-paste]')).toBeFocused()
   await dialog.locator('[data-custom-import-paste]').fill(paste)
@@ -273,7 +273,7 @@ test('a duplicate identity asks Replace or Keep both; Escape declines and stores
   const driven = await pageWithCustom(page)
   await openImport(driven)
   const dialog = importDialog(driven)
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[0]!)))
   await dialog.locator('[data-custom-import-paste]').fill(
     serializeMazeFile({ ...file, meta: { ...file.meta, customId: CUSTOM_ID, name: 'Round Two' } }),
   )
@@ -331,7 +331,7 @@ test('cancel mid-verify keeps the card Unverified; Verify from the card verifies
   // dense): heavy enough that its real Worker verification stays in
   // flight for seconds, so the cancel below lands mid-run
   // deterministically (Warm-Up clones verify near-instantly).
-  const file = loadMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[30]!)))
+  const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(PLAYED_MAZES[30]!)))
   const paste = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'p3nding1', name: 'Pending' } })
 
   // --- Import, cancelled mid-verify ----------------------------------

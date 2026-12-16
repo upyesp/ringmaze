@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, loadTierMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
 import { CUSTOM_ID_PATTERN } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import type { Tier } from '../src/content/tiers'
@@ -62,7 +62,7 @@ const throwingWriteAdapter = (): ProgressAdapter => ({
 
 /** A stored-Custom-Maze fixture: a played Maze re-headed as a custom file. */
 const customFile = (sourceText: string, id: string, name: string): string => {
-  const file = loadMazeFile(sourceText)
+  const file = loadTierMazeFile(sourceText)
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: id, name } })
 }
 
@@ -203,7 +203,7 @@ describe('the Custom Maze store (ADR 0022 storage; ticket #45)', () => {
 
   it('refuses a nameless file: every stored Custom Maze carries its Maze name', () => {
     const progress = store()
-    const file = loadMazeFile(playedText('warm-up', 1))
+    const file = loadTierMazeFile(playedText('warm-up', 1))
     const nameless = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'abcd1234' } })
     expect(() => progress.saveCustomMaze('abcd1234', { fileText: nameless, route, pars })).toThrow(/name/)
     expect(progress.customIds()).toEqual([])
@@ -501,7 +501,7 @@ describe('storing an imported Custom Maze unverified (ticket #46)', () => {
 
   it('refuses to import a nameless custom file: every stored Custom carries its Maze name', () => {
     const progress = store()
-    const file = loadMazeFile(playedText('warm-up', 1))
+    const file = loadTierMazeFile(playedText('warm-up', 1))
     const nameless = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'abcd1234' } })
     expect(() => progress.importCustomMaze(nameless)).toThrow(/name/)
     expect(progress.customIds()).toEqual([])

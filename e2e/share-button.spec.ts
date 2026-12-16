@@ -3,7 +3,7 @@ import { solveViaRoute } from './play-maze'
 import { dayContent } from './played-content'
 import { clickStage } from './click-stage'
 import { countNotTheme } from './canvas-pixels'
-import { RESULTS, centreOf, frameOf, shareGlyphGroupLayout } from '../src/presentation/layout'
+import { RESULTS, TEXT_FONT_FAMILY, TEXT_FONT_SIZE, centreOf, frameOf, shareGlyphGroupLayout } from '../src/presentation/layout'
 
 const { dayMazeFor } = dayContent()
 
@@ -94,15 +94,19 @@ test('the solved day Results paint the Share frame and glyph above the card', as
   // The glyph's strip follows the centred group (ticket #94): the scene
   // lays glyph + gap + label out from the frame's centre by
   // shareGlyphGroupLayout, reading the label's live drawn width; the
-  // probe measures the same string the same canvas way, so the band
-  // tracks the group centre and a drift back to the frame's left edge
+  // probe measures the same string the same canvas way — the font from
+  // the layout's TEXT_FONT_FAMILY/TEXT_FONT_SIZE (the exact string
+  // Phaser builds for the label's style), passed into the page as an
+  // argument — so probe and drawing cannot drift apart, and the band
+  // tracks the group centre: a drift back to the frame's left edge
   // starves it of ink.
-  const labelWidth = await page.evaluate(() => {
+  const font = `${TEXT_FONT_SIZE}px ${TEXT_FONT_FAMILY}`
+  const labelWidth = await page.evaluate((fontString) => {
     const context = document.createElement('canvas').getContext('2d')
     if (context === null) throw new Error('no 2d context')
-    context.font = '28px system-ui, sans-serif'
+    context.font = fontString
     return context.measureText('Share').width
-  })
+  }, font)
   const group = shareGlyphGroupLayout(centreOf(frameOf(RESULTS.share)).x, labelWidth)
   const glyphStrip = { x: group.glyphCentreX - 14, y: RESULTS.share.y + 16, width: 28, height: 48 }
 

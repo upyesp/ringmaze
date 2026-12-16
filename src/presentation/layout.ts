@@ -62,7 +62,7 @@ export function inMaze(point: StagePoint): StagePoint {
  * units. The stage fills a phone's width, so on the narrowest phone the
  * game supports (320 × 568) one stage unit is 0.548 CSS px and this is
  * 53 px; on 360 × 640 it is 59 px. That clears Apple's 44 pt and
- * Material's 48 dp minima with margin (ticket C6: the previous 88-unit
+ * Material's 48 dp minima with margin (ticket #95: the previous 88-unit
  * areas rode the minimum, and before them 64-unit areas were 30–35 px
  * on those phones). The visible frame inside the area is shorter
  * ({@link BUTTON_FRAME_HEIGHT}); the rest is invisible margin, so the
@@ -87,6 +87,45 @@ export const HUD = {
   /** Between the back button and the Solve Time read-out. */
   hint: { x: 170, y: 0, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
+
+/**
+ * Every text the game screen draws shares one font family and one
+ * default size (the scene's base text style): the read-outs, the
+ * buttons' labels and the results rows inherit it, and the pixel e2e
+ * re-measures the Share label with the same two values, so the probe
+ * and the drawing cannot drift apart.
+ */
+export const TEXT_FONT_FAMILY = 'system-ui, sans-serif'
+export const TEXT_FONT_SIZE = 28
+
+/** The vertical pitch between the HUD read-out lines
+ * ({@link HUD_READOUTS}): a timed Maze can show all three at once, so
+ * they never share a line. */
+const READOUT_PITCH = 40
+
+/**
+ * The HUD's read-outs (spec: "HUD — Solve Time, live star-pace, Timer
+ * countdown"): right-aligned lines stacked at the stage's top right,
+ * beside the Back button — Solve Time, star pace, Timer, top to bottom.
+ * One home for the placement (ADR 0013): the scene draws the lines from
+ * it and the pixels e2e derives its ink strips and marks from it, so
+ * what is drawn and what is probed cannot drift apart.
+ */
+export const HUD_READOUTS = {
+  /** Every line's shared right edge: the results card's right margin
+   * (24 units in from the stage's edge), not the screen's 16 — the
+   * header and the card share one right line. */
+  rightEdge: STAGE_WIDTH - 24,
+  /** The lines' centre ys, top to bottom. The first sits on the Back
+   * row's line (its frame's centre), so the header reads as one calm
+   * row instead of a line floating above the button; the rest follow at
+   * {@link READOUT_PITCH}. */
+  lineYs: [
+    centreOf(frameOf(HUD.back)).y,
+    centreOf(frameOf(HUD.back)).y + READOUT_PITCH,
+    centreOf(frameOf(HUD.back)).y + 2 * READOUT_PITCH,
+  ],
+} as const
 
 /** The open Maze's name (its card's label) sits under the HUD, at the
  * left: the right of that band is the Timer's. */
@@ -123,6 +162,16 @@ export const RESULTS = {
    * slot. */
   dayReplay: { x: 372, y: 888, width: 150, height: BUTTON_HIT_HEIGHT },
 } as const satisfies Record<string, StageRect>
+
+/** The Replay button's rectangle for the Attempt on screen: a day
+ * Maze's Replay is the mirrored rightmost slot (ADR 0025 amendment,
+ * ticket #92 — a day Results has no Gallery), a story or Custom Replay
+ * keeps the middle slot. One home for the rule: the scene's hit test
+ * and its draw pass both read it, so the tap and the frame cannot
+ * disagree about which slot Replay sits in. */
+export function replayRectFor(openDay: unknown): StageRect {
+  return openDay !== null ? RESULTS.dayReplay : RESULTS.replay
+}
 
 /** The rows' font sizes, and where each row's top sits. */
 export const RESULT_TEXT = { stars: 44, title: 34, detail: 24, best: 24 } as const

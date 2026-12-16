@@ -107,6 +107,13 @@ const openImportFromMenu = (root: HTMLElement): void => {
   ;(root.querySelector('[data-menu-action="import"]') as HTMLButtonElement).click()
 }
 
+/** The menu trigger and the menu dialog, found by their data hooks —
+ * one pair at file scope, shared by every menu describe. */
+const triggerOf = (root: HTMLElement): HTMLButtonElement =>
+  root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
+const menuOf = (root: HTMLElement): HTMLDialogElement =>
+  root.querySelector('[data-gallery-menu]') as HTMLDialogElement
+
 describe('the gallery screen\u2019s share and import (ticket #48)', () => {
   it('Share copies the Custom Maze\u2019s raw file text to the clipboard, and says so', async () => {
     const { root, clipboard, fileText } = setup()
@@ -386,11 +393,6 @@ describe('the gallery screen\u2019s menu dismissal (ticket #99)', () => {
 })
 
 describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
-  const triggerOf = (root: HTMLElement): HTMLButtonElement =>
-    root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
-  const menuOf = (root: HTMLElement): HTMLDialogElement =>
-    root.querySelector('[data-gallery-menu]') as HTMLDialogElement
-
   it('the dialog carries an id and the trigger names it in aria-controls', () => {
     const { root } = setup()
     expect(menuOf(root).id).toBe('gallery-menu')
@@ -457,11 +459,6 @@ describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
 })
 
 describe('the gallery menu\u2019s anchored placement (ticket #102)', () => {
-  const triggerOf = (root: HTMLElement): HTMLButtonElement =>
-    root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
-  const menuOf = (root: HTMLElement): HTMLDialogElement =>
-    root.querySelector('[data-gallery-menu]') as HTMLDialogElement
-
   /** A viewport-rect literal for a stubbed getBoundingClientRect. */
   const box = (x: number, y: number, width: number, height: number): DOMRect =>
     ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect

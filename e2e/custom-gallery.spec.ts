@@ -88,7 +88,10 @@ test('the Custom section sits below every Tier section; the menu carries the aut
 
   // Six Tier sections, then the Custom section last (spec story 33 —
   // campaign progression stays the headline, the player's Mazes below).
-  const sections = page.locator('#gallery .tier-sections > section')
+  // The Puzzle of the Day (ADR 0025) is a section too — first, before
+  // the Tiers — but not one of this test's subjects: the count and the
+  // naming below are about the campaign and Custom.
+  const sections = page.locator('#gallery .tier-sections > section:not(.day-section)')
   await expect(sections).toHaveCount(7)
   for (const [index, name] of ['Warm-Up', 'Traps', 'Against the Clock', 'Dense', 'Ramps', 'Black Hole'].entries()) {
     await expect(sections.nth(index).locator('.tier-name')).toHaveText(name)

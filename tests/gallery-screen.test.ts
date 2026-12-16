@@ -84,7 +84,7 @@ const setup = (
     // `day` is the test's pinned instant: compose the real Day registry
     // with a clock frozen there (the shipped app composes the device
     // clock — game.ts; tests drive the same seam).
-    ...(options.day ? { day: dayRegistry, clock: () => options.day! } : {}),
+    ...(options.day ? { days: dayRegistry, clock: () => options.day! } : {}),
   })
   const gallery = mountGallery(root, app, {
     settings: { open(): void {}, close(): void {} },
@@ -307,7 +307,7 @@ describe('the gallery screen\u2019s Puzzle of the Day (ticket #79)', () => {
       }
     }
     const app = new DayRequestSpyApp(mazes, new ProgressStore(new InMemoryProgressAdapter()), {
-      day: dayRegistry,
+      days: dayRegistry,
       clock: () => JUNE_15_2026,
     })
     mountGallery(root, app, {

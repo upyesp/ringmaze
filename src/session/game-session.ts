@@ -1,4 +1,5 @@
 import type { MazeModel, RingId } from '../content/maze'
+import { dayKey } from '../content/day-identity'
 import type { Pars } from '../content/pars'
 import type { Route } from '../content/solver'
 import { wrapToPi } from './geometry'
@@ -112,6 +113,15 @@ export interface GameSessionOptions {
    * Only meaningful alongside `tierUnlock`.
    */
   boundaryCount?: number
+  /**
+   * The Puzzle of the Day this Attempt plays (ADR 0025), when it is
+   * one: its solve records through the store's day path —
+   * `recordDaySolve`, keyed `day:NNN` and validated 1…366 — never the
+   * plain Tier path, and the Maze's storage key IS its day key. Null
+   * (omitted): the Attempt records like any played or Custom Maze.
+   * Injected by the app, which knows the collection.
+   */
+  day?: number
 }
 /** One 60 Hz simulation tick in milliseconds (the fixed timestep). */
 const TICK_STEP_MS = 1000 / 60
@@ -220,6 +230,10 @@ export class GameSession {
   /** Which Tier boundary this Maze is (0-based): the seen count a solve
    * records. Zero when the app passed no Tier Unlock. */
   readonly #boundaryCount: number
+  /** The day number this Attempt's day Maze answers (ADR 0025), or null
+   * for any other Maze. Non-null means the solve records through
+   * `recordDaySolve` — never the plain recordSolve path. */
+  readonly #day: number | null
 
   constructor(maze: MazeModel, options: GameSessionOptions = {}) {
     // Content is frozen data (see the Maze factory); the Session treats it
@@ -228,7 +242,12 @@ export class GameSession {
     this.#pars = options.pars ?? null
     this.#route = options.route ?? null
     this.#progress = options.progress ?? null
-    this.#mazeKey = options.mazeKey ?? null
+    // A day Maze's storage identity is its day key (ADR 0025): the very
+    // key the checked-in pars and Routes are transcribed under, so best
+    // reads and the day write name the Maze identically. `day` wins when
+    // both are passed — the app passes only one.
+    this.#day = options.day ?? null
+    this.#mazeKey = this.#day !== null ? dayKey(this.#day) : options.mazeKey ?? null
     this.#timerDurationMs = options.timerMs ?? null
     this.#timerRemainingMs = this.#timerDurationMs
     this.#completesGame = options.completesGame ?? false
@@ -497,7 +516,15 @@ export class GameSession {
       if (this.#pars !== null) {
         this.#stars = starsFor(this.#pars, this.#solveTimeMs, this.#rotation, this.#hintsUsed)
         if (this.#progress !== null && this.#mazeKey !== null && this.#stars !== null) {
-          this.#progress.recordSolve(this.#mazeKey, this.#stars, this.#solveTimeMs)
+          // The day path only: a day solve never writes the Tier path
+          // (ADR 0025) — recordDaySolve keys `day:NNN`, validates the
+          // day against the collection, and keeps day bests outside the
+          // Gallery's lifetime total by construction.
+          if (this.#day === null) {
+            this.#progress.recordSolve(this.#mazeKey, this.#stars, this.#solveTimeMs)
+          } else {
+            this.#progress.recordDaySolve(this.#day, this.#stars, this.#solveTimeMs)
+          }
         }
       }
       this.#events.push({ type: 'homeReached' }, { type: 'attemptSolved' })

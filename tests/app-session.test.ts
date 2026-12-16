@@ -448,7 +448,7 @@ describe('the Puzzle of the Day (ticket #79)', () => {
    * (game.ts); the seam is the clock, and tests drive it. */
   const dayApp = (clock: () => Date): RingMazeApp => {
     const adapter = new InMemoryProgressAdapter()
-    return new RingMazeApp(mazes, new ProgressStore(adapter), { day: dayRegistry, clock })
+    return new RingMazeApp(mazes, new ProgressStore(adapter), { days: dayRegistry, clock })
   }
 
   it('exposes today’s section first, from the registry through the injected clock', () => {
@@ -481,12 +481,5 @@ describe('the Puzzle of the Day (ticket #79)', () => {
   it('has no day section when composed without the Day registry', () => {
     const { app: bare } = app()
     expect(bare.sections().map((section) => section.kind)).not.toContain('day')
-  })
-
-  it('refuses to open the day Maze until ticket #80 wires the play path', () => {
-    const fresh = dayApp(() => JUNE_15_2026)
-    expect(() => fresh.openDayMaze()).toThrow(/ticket #80/)
-    // The refusal leaves the app where it was.
-    expect(fresh.phase).toBe('gallery')
   })
 })

@@ -132,4 +132,10 @@ describe('the gallery menu\u2019s CSS (ticket #101)', () => {
     expect(blockOf('.menu-button')).toMatch(/min-height:\s*48px/)
     expect(blockOf('.gallery-menu-item')).toMatch(/min-height:\s*48px/)
   })
+
+  it('draws the Settings / Custom-maze grouping as a muted hairline', () => {
+    // The grouping is drawn, not implied: a hairline in the theme's
+    // muted border colour between Settings and the authoring pair.
+    expect(blockOf('.gallery-menu-divider')).toMatch(/border-top:\s*1px solid var\(--border\)/)
+  })
 })

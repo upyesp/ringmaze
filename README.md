@@ -24,7 +24,9 @@ pnpm curation  # authoring aid: find and verify candidate seeds per Tier
 Each shipped Maze is defined by a Maze file under `src/content/mazes/`
 (`<tier>/<number>.maze`) — a short, human-readable text placement of
 every Gate, Paddle, Trap, Cove, Pocket and Jump (ADR 0020; the language
-is specified in `docs/maze-language.md`). The game bundles those files
+is specified in `docs/maze-language.md`). The Day collection lives
+alongside them at `day/<001-366>.maze`: one Puzzle of the Day per
+day-of-year (ADR 0025). The game bundles those files
 and builds each Maze by parsing its own, never by generating content at
 runtime.
 
@@ -43,7 +45,10 @@ Pages sub-path as well as any static host.
 
 On every push to `main` the Pages workflow installs with the frozen lockfile,
 builds, smoke-checks the bundle and uploads only `dist/` to GitHub Pages.
-Pull requests run the unit tests and the smoke check in CI.
+Pull requests run the unit tests and the smoke check in CI; content-path
+changes additionally re-solve a canary slice of the Day collection, and a
+nightly workflow (03:17 UTC) re-solves all 366 on arm64, checking every
+checked-in par and Route.
 
 The service worker is generated at build time (Workbox via vite-plugin-pwa):
 it precaches the whole build and updates automatically, so the installed app

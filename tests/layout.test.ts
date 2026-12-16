@@ -12,6 +12,8 @@ import {
   RESULTS_CARD,
   RESULT_ROWS,
   RESULT_TEXT,
+  SHARE_GLYPH_GAP,
+  SHARE_GLYPH_SCALE,
   centreOf,
   circleMeetsRect,
   frameOf,
@@ -20,8 +22,10 @@ import {
   onStage,
   pointInRect,
   rectsOverlap,
+  shareGlyphGroupLayout,
   type StageRect,
 } from '../src/presentation/layout'
+import { SHARE_GLYPH_BOX, shareGlyphPrimitives } from '../src/presentation/share-icons'
 
 /**
  * The game screen's layout invariants, headlessly (the scene draws from
@@ -147,6 +151,66 @@ describe('the results', () => {
     // And inside the card, top and bottom.
     expect(RESULT_ROWS.stars).toBeGreaterThan(RESULTS_CARD.y)
     expect(RESULTS.next.y + RESULTS.next.height).toBeLessThan(RESULTS_CARD.y + RESULTS_CARD.height)
+  })
+})
+
+/**
+ * The Share glyph and its label draw as one centred group (ticket #94):
+ * the glyph enlarged from its 24-unit icon box and the label beside it,
+ * together centred in the button frame the way Replay's label alone
+ * already is. The scene and the pixel e2e's probe band (share-button.spec.ts)
+ * read the same function, so the contract has one home.
+ */
+describe('the Share button’s centred glyph group', () => {
+  const frame = frameOf(RESULTS.share)
+  const centreX = centreOf(frame).x
+  const box = SHARE_GLYPH_BOX * SHARE_GLYPH_SCALE
+
+  it('centres glyph + gap + label as one group in the button frame', () => {
+    for (const labelWidth of [40, 60, 76, 90]) {
+      const group = shareGlyphGroupLayout(centreX, labelWidth)
+      const groupLeft = group.glyphCentreX - box / 2
+      const groupRight = group.labelCentreX + labelWidth / 2
+      expect((groupLeft + groupRight) / 2, `label width ${labelWidth}`).toBeCloseTo(centreX, 6)
+    }
+  })
+
+  it('keeps the scaled glyph clear of the label by the shared gap, inside the frame', () => {
+    // “Share” at the label size measures ~70–80 units on every common
+    // system font; 76 stands in for it.
+    const group = shareGlyphGroupLayout(centreX, 76)
+    expect(group.labelCentreX - 76 / 2 - (group.glyphCentreX + box / 2)).toBe(SHARE_GLYPH_GAP)
+    expect(group.glyphCentreX - box / 2).toBeGreaterThanOrEqual(frame.x)
+    expect(group.labelCentreX + 76 / 2).toBeLessThanOrEqual(frame.x + frame.width)
+  })
+
+  it('puts the glyph left of the frame centre and the label right of it', () => {
+    const group = shareGlyphGroupLayout(centreX, 76)
+    expect(group.glyphCentreX).toBeLessThan(centreX)
+    expect(group.labelCentreX).toBeGreaterThan(centreX)
+  })
+
+  it('enlarges the glyph’s ink about two stage units over the unscaled 24-unit box', () => {
+    // The widest family's ink (Material's three dots), stroke included,
+    // measured from the same exported primitives the scene renders.
+    let left = SHARE_GLYPH_BOX
+    let right = 0
+    for (const primitive of shareGlyphPrimitives('android')) {
+      const mark = (x: number, r: number): void => {
+        left = Math.min(left, x - r)
+        right = Math.max(right, x + r)
+      }
+      if (primitive.kind === 'dot') mark(primitive.cx, primitive.r)
+      else {
+        for (const command of primitive.commands) {
+          if (command.c === 'A') mark(command.cx, command.r + 1)
+          else mark(command.x, 1)
+        }
+      }
+    }
+    const ink = right - left
+    expect(ink * SHARE_GLYPH_SCALE - ink, 'ink growth in stage units').toBeGreaterThan(1.5)
+    expect(ink * SHARE_GLYPH_SCALE - ink).toBeLessThan(2.5)
   })
 })
 

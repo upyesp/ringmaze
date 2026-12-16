@@ -1,5 +1,6 @@
 import { SPOUT_HIT_RADIUS } from '../session/game-session'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
+import { SHARE_GLYPH_BOX } from './share-icons'
 
 /**
  * The game screen's layout, in stage units: where the Maze is drawn on
@@ -113,6 +114,46 @@ export const RESULTS = {
 /** The rows' font sizes, and where each row's top sits. */
 export const RESULT_TEXT = { stars: 44, title: 34, detail: 24, best: 24 } as const
 export const RESULT_ROWS = { stars: 696, title: 760, detail: 810, best: 848 } as const
+
+/**
+ * How much the Share glyph renders larger than its {@link SHARE_GLYPH_BOX}-unit
+ * icon box (ticket #94): 9/8 grows every family's ink about two stage
+ * units, so the icon reads beside the label at phone size instead of
+ * as a stray mark.
+ */
+export const SHARE_GLYPH_SCALE = 9 / 8
+
+/**
+ * The gap between the scaled glyph box's right edge and the label's
+ * left edge (ticket #94): one deliberate icon-plus-label group, not a
+ * drawing glued to the word.
+ */
+export const SHARE_GLYPH_GAP = 8
+
+/** Where the Share glyph and its label sit when drawn as one centred
+ * group (ticket #94): the total — scaled glyph box, gap, label —
+ * centred horizontally in the button frame, the glyph's box left of the
+ * frame centre and the label right of it. The glyph's vertical anchor
+ * is the label's cap-height centre, which only the scene knows (it
+ * reads the label's own ink), so this contract is horizontal only. */
+export interface ShareGlyphGroupLayout {
+  /** The scaled glyph box's centre x in the frame. */
+  readonly glyphCentreX: number
+  /** The label's centre x beside it. */
+  readonly labelCentreX: number
+}
+
+/** Lay the Share button's glyph + label group out from the frame's
+ * centre x and the label's drawn width. The scene passes its label's
+ * live width at draw time and the pixel e2e measures the same string
+ * the same way, so probe and drawing cannot drift apart. */
+export function shareGlyphGroupLayout(frameCentreX: number, labelWidth: number): ShareGlyphGroupLayout {
+  const box = SHARE_GLYPH_BOX * SHARE_GLYPH_SCALE
+  return {
+    glyphCentreX: frameCentreX - (labelWidth + SHARE_GLYPH_GAP) / 2,
+    labelCentreX: frameCentreX + (box + SHARE_GLYPH_GAP) / 2,
+  }
+}
 
 /** The Share's outcome notice ("Link copied…"): a stage-level line
  * under the Maze, clear of the results card's own rows — the same band

@@ -40,6 +40,7 @@ import {
   dayKey,
   dayProvenanceLine,
   daySeed,
+  isDayNumber,
 } from '../src/content/day-identity'
 import { nudgeRepair, structuralRejections } from './file-curation'
 import { verifyMaze, type CurationVerdict } from '../src/content/verify'
@@ -117,7 +118,7 @@ function parse(argv: readonly string[]): Options {
       throw new Error(`unknown argument "${arg}"`)
     }
   }
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to > DAY_COUNT || from > to) {
+  if (!isDayNumber(from) || !isDayNumber(to) || from > to) {
     throw new Error(`--from/--to need 1 ≤ from ≤ to ≤ ${DAY_COUNT}, got ${from}..${to}`)
   }
   return { from, to, dryRun }

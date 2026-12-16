@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { dayRegistry, mazeFileFor, playedMazes } from '../src/content/played-mazes'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import type { VerifiedMaze } from '../src/content/verify'
 import { RingMazeApp } from '../src/session/app'
@@ -162,7 +162,7 @@ describe('the gallery screen\u2019s share and import (ticket #48)', () => {
 
     openImportFromMenu(root)
     const paste = root.querySelector('[data-custom-import-paste]') as HTMLTextAreaElement
-    const file = loadMazeFile(serializeMazeFile(mazeFileFor(mazes[0]!.curated)))
+    const file = loadTierMazeFile(serializeMazeFile(mazeFileFor(mazes[0]!.curated)))
     paste.value = serializeMazeFile({ ...file, meta: { ...file.meta, customId: 'efgh5678', name: 'Arrival' } })
     ;(root.querySelector('[data-custom-import-action="import"]') as HTMLButtonElement).click()
     // The inline executor's real verification settles on a later tick.

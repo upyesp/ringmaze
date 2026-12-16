@@ -13,7 +13,7 @@ import { rootShareUrl, shareOrCopy, type ShareOutcome, type SharePayload, type S
  * these tests drive fakes of it and never touch navigator.
  */
 
-const payload: SharePayload = { text: 'Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2 s. Can you beat it?', url: 'https://upyesp.github.io/ringmaze/' }
+const payload: SharePayload = { text: 'Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2s. Can you beat it?', url: 'https://upyesp.github.io/ringmaze/' }
 
 const port = (
   share: ((payload: SharePayload) => Promise<void>) | null,

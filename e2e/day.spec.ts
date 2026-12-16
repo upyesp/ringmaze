@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { solveViaRoute } from './play-maze'
 import { dayContent, playedContent } from './played-content'
-import { HUD, RESULTS, centreOf, type StagePoint } from '../src/presentation/layout'
+import { clickStage } from './click-stage'
+import { HUD, RESULTS, centreOf } from '../src/presentation/layout'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
-import { STAGE_WIDTH } from '../src/session/stage'
 
 const { dayMazeFor } = dayContent()
 
@@ -23,13 +23,6 @@ test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 const dayCard = (page: Page) => page.locator('#gallery [data-day-card]')
 /** The gallery's lifetime total over the story's sixty (never day Stars). */
 const lifetimeTotal = (page: Page) => page.locator('#gallery [data-lifetime-total]')
-
-/** Click a stage point through the canvas's uniform scale (the layout's
- * stage is 9:16, drawn whole inside the canvas rect). */
-const clickStage = async (page: Page, box: { x: number; y: number; width: number }, stage: StagePoint): Promise<void> => {
-  const scale = box.width / STAGE_WIDTH
-  await page.mouse.click(box.x + stage.x * scale, box.y + stage.y * scale)
-}
 
 /** The phase, the open day/index and the Results' score, through the
  * same read-only debug hooks the smoke suite uses. */
@@ -188,7 +181,7 @@ test('the Puzzle of the Day flow: fresh install, unlock, solve, Share falls back
   // label, this solve's Stars and Solve Time — then the plain root
   // address: no query, no fragment, no date param anywhere (ADR 0025).
   const clipboard = await page.evaluate(() => navigator.clipboard.readText())
-  const expected = `Ring Maze — Puzzle of the Day #167 (15 June): ${'⭐'.repeat(before.stars)} in ${(before.solveTimeMs / 1000).toFixed(1)} s. Can you beat it?`
+  const expected = `Ring Maze — Puzzle of the Day #167 (15 June): ${'⭐'.repeat(before.stars)} in ${(before.solveTimeMs / 1000).toFixed(1)}s. Can you beat it?`
   expect(clipboard).toBe(`${expected} http://127.0.0.1:4173/`)
   expect(clipboard).toMatch(/⭐/)
 

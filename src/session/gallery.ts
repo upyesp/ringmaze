@@ -1,5 +1,6 @@
 import type { MazeModel } from '../content/maze'
 import { formatDayDateUtc } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
 import type { DayMaze } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import type { CuratedMaze } from '../content/verify'
@@ -334,7 +335,7 @@ export interface DaySection {
  * the label (the registry's own rule). */
 const daySection = (progress: ProgressStore, today: DayMaze, date: Date): DaySection => ({
   kind: 'day',
-  label: 'Puzzle of the Day',
+  label: DAY_MAZE_LABEL,
   dateLabel: formatDayDateUtc(date),
   card: {
     day: today.day,
@@ -346,21 +347,24 @@ const daySection = (progress: ProgressStore, today: DayMaze, date: Date): DaySec
 
 /** Every gallery section in display order (spec story 33 — the Custom
  * section at the bottom): the Puzzle of the Day between the header and
- * the progression Cards (ADR 0025) — when the day data is given —, then
+ * the progression Cards (ADR 0025) — when the day bundle is given —, then
  * the Tier sections in progression order, then the Custom section last.
  * Campaign progression stays the headline; the day Maze leads it
- * without being part of it; the player's Mazes live below it. */
+ * without being part of it; the player's Mazes live below it.
+ *
+ * The day bundle is all or nothing: today's Day Maze and the Date that
+ * answered it (the registry's one-instant rule) travel together or not
+ * at all — a half bundle is a caller bug and throws. */
 export function gallerySections(
   progress: ProgressStore,
   mazes: readonly { readonly curated: CuratedMaze; readonly maze: MazeModel }[],
-  today?: DayMaze,
-  date?: Date,
+  day?: { readonly today: DayMaze; readonly date: Date },
 ): readonly GallerySection[] {
-  if ((today === undefined) !== (date === undefined)) {
+  if ((day?.today === undefined) !== (day?.date === undefined)) {
     throw new Error('the Puzzle of the Day needs the Day Maze and the clock\u2019s date together')
   }
-  const day = today !== undefined && date !== undefined ? [daySection(progress, today, date)] : []
-  return [...day, ...tierSections(galleryCards(progress, mazes)), customSection(progress, mazes)]
+  const sections = day !== undefined ? [daySection(progress, day.today, day.date)] : []
+  return [...sections, ...tierSections(galleryCards(progress, mazes)), customSection(progress, mazes)]
 }
 
 /** A gallery section: the Puzzle of the Day, a Tier's group of played

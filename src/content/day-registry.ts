@@ -1,5 +1,5 @@
 import { dayOfYearUtc } from './day-calendar'
-import { dayKey, DAY_NUMBERS, dayOfKey } from './day-identity'
+import { dayKey, DAY_NUMBERS, dayOfKey, isDayNumber } from './day-identity'
 import { DAY_PARS, DAY_ROUTES, type DayPars } from './day-set'
 import { parseMazeFile, type DayMazeFile, type MazeFile } from './maze-file'
 import type { MazeModel } from './maze'
@@ -103,21 +103,21 @@ export function buildDayRegistry(mazeTexts: Readonly<Record<string, string>>): D
     }),
   )
 
-  const inCollection = (day: number): boolean => Number.isInteger(day) && day >= 1 && day <= DAY_NUMBERS.length
-
-  const dayFileFor = (day: number): MazeFile => {
-    if (!inCollection(day)) {
+  /**
+   * The one guard both lookups share: the collection's 1…366 rule,
+   * the registry's own words around day-identity's
+   * {@link isDayNumber}.
+   */
+  const requireDay = (day: number): number => {
+    if (!isDayNumber(day)) {
       throw new Error(`no Day Maze for ${day} — the collection answers 1…${DAY_NUMBERS.length} (ADR 0025)`)
     }
-    return FILES.get(day) as DayMazeFile
+    return day
   }
 
-  const dayMazeFor = (day: number): DayMaze => {
-    if (!inCollection(day)) {
-      throw new Error(`no Day Maze for ${day} — the collection answers 1…${DAY_NUMBERS.length} (ADR 0025)`)
-    }
-    return ENTRIES.get(day) as DayMaze
-  }
+  const dayFileFor = (day: number): MazeFile => FILES.get(requireDay(day)) as DayMazeFile
+
+  const dayMazeFor = (day: number): DayMaze => ENTRIES.get(requireDay(day)) as DayMaze
 
   const dayMazeOfKey = (key: string): DayMaze => {
     const day = dayOfKey(key)

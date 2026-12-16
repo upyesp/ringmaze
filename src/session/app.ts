@@ -1,6 +1,7 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
 import { formatDayDateUtc, utcClock, type UtcClock } from '../content/day-calendar'
+import { DAY_MAZE_LABEL } from '../content/day-identity'
 import type { DayRegistry } from '../content/day-registry'
 import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
 import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
@@ -21,22 +22,18 @@ import type { Phase } from './snapshot'
  * banner sits on. */
 const MAZES_PER_TIER = 10
 
-/** The Puzzle of the Day's label (ADR 0025) — the game screen's title
- * while a day Maze is open, the Gallery card's name, and the Share
- * text's name for the Maze: one constant, so the surfaces can never
- * disagree. */
-export const DAY_MAZE_LABEL = 'Puzzle of the Day'
-
 /**
  * The day solve's Share text (ADR 0025 "The Share", ticket #81): the
  * ADR's sentence with the day number, the fixed "15 June" date label,
- * one ⭐ per Star and the Solve Time in the Results' own format (the
- * HUD's `6.2 s`). The session layer hands the text over and stays
- * DOM-free; what the presentation does with it — the share sheet, the
- * clipboard fallback, the glyph — is its own seam.
+ * one ⭐ per Star and the Solve Time in the sentence's `6.2s` form (no
+ * space before the unit — the ADR fixes the spacing; the HUD's own
+ * `6.2 s` is the Results' format, not this text's). The session layer
+ * hands the text over and stays DOM-free; what the presentation does
+ * with it — the share sheet, the clipboard fallback, the glyph — is
+ * its own seam.
  */
 export const formatDayShareText = (day: number, dateLabel: string, stars: number, solveTimeMs: number): string =>
-  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)} s. Can you beat it?`
+  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)}s. Can you beat it?`
 
 /**
  * The headless app around the Gallery (spec: "Attempt rules — Phases:
@@ -268,7 +265,7 @@ export class RingMazeApp {
       return gallerySections(this.#progress, this.#mazes)
     }
     const date = this.#clock()
-    return gallerySections(this.#progress, this.#mazes, this.#days.puzzleOfDay(date), date)
+    return gallerySections(this.#progress, this.#mazes, { today: this.#days.puzzleOfDay(date), date })
   }
 
   /** The Custom section alone — the editor flow's entry data (the New

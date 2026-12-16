@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { loadMazeFile, loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { MAZE_TEXTS } from '../src/content/maze-texts'
 import type { Pars } from '../src/content/pars'
 import { playedMazes } from '../src/content/played-mazes'
@@ -41,7 +41,7 @@ const playedText = (tier: Tier, number: number): string => {
 
 /** A Custom's file text: the Template's file re-headed under a custom id and Maze name. */
 const customFile = (sourceText: string, id: string, name: string): string => {
-  const file = loadMazeFile(sourceText)
+  const file = loadTierMazeFile(sourceText)
   return serializeMazeFile({ ...file, meta: { ...file.meta, customId: id, name } })
 }
 

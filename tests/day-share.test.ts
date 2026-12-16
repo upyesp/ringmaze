@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildDayRegistry, type DayRegistry } from '../src/content/day-registry'
+import { DAY_MAZE_LABEL } from '../src/content/day-identity'
 import { playedMazes } from '../src/content/played-mazes'
 import { replayRoute } from '../src/content/simulate'
-import { DAY_MAZE_LABEL, formatDayShareText, RingMazeApp } from '../src/session/app'
+import { formatDayShareText, RingMazeApp } from '../src/session/app'
 import { GameSession } from '../src/session/game-session'
 import { InMemoryProgressAdapter, ProgressStore } from '../src/session/progress'
 import { planFromRoute } from './helpers/routes'
@@ -72,13 +73,13 @@ const replayDay = (app: RingMazeApp): GameSession => {
 describe('the Share text template', () => {
   it('is the ADR 0025 sentence: day number, date label, Stars glyphs, Solve Time, invitation', () => {
     expect(formatDayShareText(166, '15 June', 3, 6200)).toBe(
-      'Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2 s. Can you beat it?',
+      'Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2s. Can you beat it?',
     )
   })
 
   it('repeats the ⭐ glyph once per earned Star, down to a single one', () => {
     const one = formatDayShareText(4, '4 January', 1, 91_500)
-    expect(one).toBe('Ring Maze — Puzzle of the Day #4 (4 January): ⭐ in 91.5 s. Can you beat it?')
+    expect(one).toBe('Ring Maze — Puzzle of the Day #4 (4 January): ⭐ in 91.5s. Can you beat it?')
   })
 
   it('carries the Gallery label, so the two surfaces name the Maze alike', () => {
@@ -88,7 +89,7 @@ describe('the Share text template', () => {
 
 describe('the open day Attempt’s Share text', () => {
   it(
-    'names the open day, its date label, and this Attempt’s score in the Results’ format',
+    'names the open day, its date label, and this Attempt’s score in the ADR’s sentence',
     { timeout: REPLAY_MS },
     () => {
       const { app } = appAt(() => new Date(Date.UTC(2026, 5, 15, 12)))
@@ -97,10 +98,11 @@ describe('the open day Attempt’s Share text', () => {
       const text = app.dayShareText()
       expect(text.startsWith('Ring Maze — Puzzle of the Day #166 (15 June): ')).toBe(true)
       expect(text.endsWith('. Can you beat it?')).toBe(true)
-      // The score is this Attempt's, exactly as the Results rows show it:
-      // one ⭐ per Star, the Solve Time the HUD formats.
+      // The score is this Attempt's, exactly as the ADR's sentence fixes
+      // it: one ⭐ per Star, the Solve Time in the sentence's `6.2s` form
+      // (no space before the unit; the HUD's own `6.2 s` is not this text).
       expect(text).toContain('⭐'.repeat(session.snapshot.stars ?? 0))
-      expect(text).toContain(` in ${(session.snapshot.solveTimeMs / 1000).toFixed(1)} s. `)
+      expect(text).toContain(` in ${(session.snapshot.solveTimeMs / 1000).toFixed(1)}s. `)
     },
   )
 

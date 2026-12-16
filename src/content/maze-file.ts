@@ -107,7 +107,16 @@ export interface TierMazeFileMeta {
   readonly name?: string
 }
 
-/** A Day file's identity (ADR 0025): the Day collection, the day number, its header comments. */
+/**
+ * A Day file's identity (ADR 0025): the Day collection, the day number, its header comments.
+ *
+ * `customId` and `name` are `never` here, not merely absent: the parser
+ * refuses a `custom` line (a Day Maze is not player-authored) and a
+ * `name` line (its label is the Puzzle of the Day and the day's date)
+ * on a Day file — pinned by tests — so neither identity can ever
+ * populate, and the type refuses the values just as the grammar
+ * refuses the lines.
+ */
 export interface DayMazeFileMeta {
   /** A Day Maze belongs to no Tier — Warm-Up's ranges, none of a Tier's identity. */
   readonly tier?: never
@@ -115,10 +124,10 @@ export interface DayMazeFileMeta {
   readonly number: number
   /** The header comment lines, verbatim (provenance, nudges). */
   readonly provenance: readonly string[]
-  /** A Day Maze is not player-authored: the parser refuses a `custom` line on a Day file. */
-  readonly customId?: string
-  /** A Day Maze carries no `name` line — the parser refuses one. */
-  readonly name?: string
+  /** Never populated: the parser refuses a `custom` line on a Day file. */
+  readonly customId?: never
+  /** Never populated: the parser refuses a `name` line on a Day file. */
+  readonly name?: never
 }
 
 /** A Maze file's identity: whichever collection the file itself declares (ADR 0020). */
@@ -767,15 +776,17 @@ export function serializeMazeFile(file: Pick<MazeFile, 'meta' | 'content'>): str
   const rules = meta.collection === 'day' ? DAY_MECHANICS : TIER_RULES[meta.tier]
   const lines: string[] = [...meta.provenance, '', `maze ${meta.number}`]
   if (meta.collection === 'day') {
+    // A Day Maze is not player-authored and carries no name — the
+    // parser refuses both lines, so serialization can never emit them.
     lines.push('collection day')
   } else {
     lines.push(`tier ${meta.tier}`)
-  }
-  if (meta.customId !== undefined) {
-    lines.push(`custom ${meta.customId}`)
-  }
-  if (meta.name !== undefined) {
-    lines.push(`name ${meta.name}`)
+    if (meta.customId !== undefined) {
+      lines.push(`custom ${meta.customId}`)
+    }
+    if (meta.name !== undefined) {
+      lines.push(`name ${meta.name}`)
+    }
   }
   if (rules.timer) {
     lines.push('timer on')

@@ -10,6 +10,20 @@ import { createGame } from './game'
 // (and the legacy hand-written caches) without prompting.
 registerSW({ immediate: true })
 
+// A standalone PWA's window usually resumes instead of reloading, and
+// the browser only re-checks the worker on a navigation — so an app
+// left open can serve an old precache for days (the owner's phone
+// reported the Share fix long after it shipped). Check on every
+// resume. Never mid-attempt: autoUpdate reloads the page when a new
+// worker takes control, and a reload must not eat a running Ball. The
+// read is the app's own debug hook — same bundle, read-only.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || window.__ringmazeDebug?.getPhase() === 'running') {
+    return
+  }
+  void navigator.serviceWorker.getRegistration().then((registration) => registration?.update())
+})
+
 const mount = document.querySelector<HTMLElement>('#game')
 if (!mount) {
   throw new Error('#game mount point missing from index.html')

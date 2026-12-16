@@ -338,12 +338,14 @@ test('cancel mid-verify keeps the card Unverified; Verify from the card verifies
   await openImport(page)
   await dialog.locator('[data-custom-import-paste]').fill(paste)
   await dialog.locator('[data-custom-import-action="import"]').click()
-  // Escape is the dialog's native cancel (the duplicate test's idiom):
-  // the run stops, the received Maze stays stored unverified, and the
-  // dialog closes itself (the native cancel event's default).
-  await page.keyboard.press('Escape')
+  // The Cancel button itself, mid-run: its node persists across the
+  // solver's progress ticks (issue #57's fix), so the click always
+  // lands — the run stops, the received Maze stays stored unverified,
+  // and the cancelled verdict asks for Close.
+  await dialog.locator('[data-custom-import-action="cancel"]').click()
   await expect(dialog.locator('[data-custom-import-status]')).toContainText('Pending')
   await expect(dialog.locator('[data-custom-import-status]')).toContainText('unverified')
+  await dialog.locator('[data-custom-import-action="close"]').click()
   await expect(dialog).not.toBeVisible()
 
   // The card is stored Unverified: marked, Verify ahead of Play.

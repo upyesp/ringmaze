@@ -332,3 +332,67 @@ describe('the import dialog (ticket #48)', () => {
     expect(statusOf(root)).not.toMatch(/stack/i)
   })
 })
+
+describe('button identity across progress ticks (issue #57)', () => {
+  it('a solver progress tick re-renders the status without rebuilding the buttons', () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    expect(statusOf(root)).toContain('Verifying')
+    const cancelBefore = buttonOf(root, 'cancel')
+
+    // The run announces every solver progress tick; the phase stays
+    // 'verifying', so the buttons are the same buttons.
+    executor.emit(failedAttempt('drop'))
+    executor.emit(failedAttempt('transfer'))
+
+    expect(statusOf(root)).toContain('Verifying')
+    expect(buttonOf(root, 'cancel')).toBe(cancelBefore)
+  })
+
+  it('a Cancel click after ticks still cancels — the click lands on the persistent node', () => {
+    const { root, progress, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    const cancelBefore = buttonOf(root, 'cancel')
+    executor.emit(failedAttempt('drop'))
+    executor.emit(failedAttempt('transfer'))
+
+    // The node the player aimed at is still the node that receives the
+    // click: the run stops, the Maze stays stored unverified.
+    cancelBefore.click()
+
+    expect(statusOf(root)).toMatch(/cancelled/)
+    expect(statusOf(root)).toMatch(/unverified/)
+    expect(progress.customIds()).toEqual(['abcd1234'])
+    expect(progress.customMaze('abcd1234')!.route).toBeNull()
+  })
+
+  it('a changed action list still rebuilds the buttons: the retry offer arrives on fresh nodes', async () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    const cancelBefore = buttonOf(root, 'cancel')
+
+    // verifying → awaiting-retry: Try again joins Cancel, so the list
+    // changed and the buttons must be rebuilt — not stale-cached.
+    await executor.settle({ end: 'budget-exceeded' })
+
+    expect(statusOf(root)).toMatch(/longer|try again/i)
+    expect(buttonOf(root, 'retry')).toBeTruthy()
+    expect(buttonOf(root, 'cancel')).not.toBe(cancelBefore)
+  })
+
+  it('the status stays live while the buttons persist: the second rung says so', async () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    await executor.settle({ end: 'budget-exceeded' })
+    buttonOf(root, 'retry').click()
+    executor.emit(failedAttempt('carry'))
+
+    expect(statusOf(root)).toContain('second attempt')
+    expect(statusOf(root)).toContain('From A Friend')
+    expect(statusOf(root)).toContain('Verifying')
+  })
+})

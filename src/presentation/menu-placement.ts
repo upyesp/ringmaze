@@ -49,8 +49,13 @@ export interface AnchoredMenuPlacement {
   readonly placement: 'below' | 'above'
 }
 
-/** The trigger↔panel gap: the JS fallback's gap and the anchor CSS's
- * margin-top are the same number, so engines agree on the look. */
+/** The trigger↔panel gap. Each placement path owns it exactly once:
+ * anchor engines get it from the stylesheet (the @supports-scoped
+ * margin-top below, the flipped-above tack's margin-block-end), and
+ * engines without anchor positioning get it from this module, which
+ * counts it into belowY/aboveY — the stylesheet's gap margin is
+ * scoped by exactly the properties the JS feature probe tests, so no
+ * engine ever applies both. */
 export const MENU_GAP_PX = 8
 
 /**
@@ -59,6 +64,14 @@ export const MENU_GAP_PX = 8
  * close to the viewport's bottom edge; never clipped by either side
  * edge or the safe-area insets. When neither side fits a short
  * viewport, the panel stays below, pinned to the last spot that fits.
+ *
+ * A documented divergence from the CSS anchor path: this fallback
+ * clamps into the safe-area insets (topLimit/bottomLimit and the
+ * x-band below), while the stylesheet's position-area regions clamp
+ * against the bare viewport — CSS has no way to reach env() insets
+ * into a region's bounds. On a notched device the anchor path may
+ * tuck the panel under an inset where this path would flip or clamp;
+ * this module is the stricter of the two.
  */
 export const placeAnchoredMenu = (input: AnchoredMenuInput): AnchoredMenuPlacement => {
   const { trigger, menu, viewport, safeArea, gap } = input

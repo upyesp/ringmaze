@@ -6,39 +6,39 @@
   "marks": [
     {
       "term": "Settings sheet",
-      "x": 126,
-      "y": 36.5,
+      "x": 145,
+      "y": 276,
       "dx": -70,
       "dy": -16,
       "see": "Settings"
     },
     {
       "term": "Theme picker",
-      "x": 176,
-      "y": 108,
+      "x": 195,
+      "y": 347.5,
       "dx": -105,
       "dy": -28
     },
     {
       "term": "Theme choice",
-      "x": 176,
-      "y": 108
+      "x": 195,
+      "y": 347.5
     },
     {
       "term": "Sound toggle",
-      "x": 176,
-      "y": 188,
+      "x": 195,
+      "y": 427.5,
       "see": "Sound"
     },
     {
       "term": "Reset progress button",
-      "x": 176,
-      "y": 268
+      "x": 195,
+      "y": 507.5
     },
     {
       "term": "Close button",
-      "x": 176,
-      "y": 320
+      "x": 195,
+      "y": 559.5
     }
   ]
 }

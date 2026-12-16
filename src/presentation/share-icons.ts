@@ -1,28 +1,45 @@
 /**
- * The Share glyph (ADR 0025 "The Share", ticket #81): the web cannot
- * draw the OS's literal icon, so each platform family gets its own
- * drawing — the iOS arrow-out-of-square on Apple (iPhone, iPad, macOS:
- * the platform family, sniffed from the user agent, not the browser —
- * every browser on an Apple device opens the same Apple sheet), the
- * Material three dots elsewhere. The drawing exists twice from one
- * primitive list, so the two renderings cannot disagree: the inline
- * SVG string ({@link shareIconSvg} — the editor part-icons pattern:
- * static markup computed at module load, `aria-hidden`, headless) and
- * the primitives the game scene renders on the canvas
- * ({@link shareGlyphPrimitives} — Phaser Graphics draws what the SVG
- * describes).
+ * The Share glyph (ADR 0025 "The Share", ticket #81, amended
+ * 2026-12-16): the web cannot draw the OS's literal icon, so each
+ * operating system gets its own drawing — five platform families
+ * sniffed from the user agent, never the browser (every browser on a
+ * device opens the same OS dialogue): iOS (the Apple
+ * arrow-out-of-square; iPadOS included — it reports `Macintosh` with
+ * touch), macOS (the same Apple drawing today, kept as its own family
+ * so future divergence is a one-line change), Android (the Material
+ * three dots), Windows (the box with the arrow leaving at 45° through
+ * a gap toward the top-right corner) and Linux (the emblem-share
+ * three-node drawing — outlined nodes; Linux desktops' de-facto share
+ * icon is the same three-node family as Android's, so the two nearly
+ * coincide by design). The drawing exists twice from one primitive
+ * list, so the two renderings cannot disagree: the inline SVG string
+ * ({@link shareIconSvg} — the editor part-icons pattern: static markup
+ * computed at module load, `aria-hidden`, headless) and the primitives
+ * the game scene renders on the canvas ({@link shareGlyphPrimitives}
+ * — Phaser Graphics draws what the SVG describes).
  */
 
-/** The platform family a Share glyph is drawn for. */
-export type SharePlatformFamily = 'apple' | 'other'
+/** The operating system a Share glyph is drawn for. */
+export type SharePlatformFamily = 'ios' | 'macos' | 'android' | 'windows' | 'linux'
 
 /**
- * The platform family of a user agent: Apple's — iPhone, iPod, iPad,
- * and macOS (which iPadOS reports as `Macintosh` — the family is the
- * same either way) — versus everywhere else.
+ * The operating system of a user agent: iOS for iPhone, iPod and iPad;
+ * macOS for a `Macintosh` without touch — an iPadOS device also
+ * reports `Macintosh`, but reports touch, so the touch points tell the
+ * two apart (a desktop Mac reports none); Android and Windows by their
+ * own tokens (an Android agent also says Linux, so Android is tested
+ * first); Linux for everything else — Linux desktops, X11, and any
+ * unknown agent, the sensible default for a drawing nobody matches.
+ * The caller injects what it read from the browser: this module never
+ * reaches for a global to find out.
  */
-export const sharePlatformFamily = (userAgent: string): SharePlatformFamily =>
-  /iPhone|iPad|iPod|Macintosh/.test(userAgent) ? 'apple' : 'other'
+export const sharePlatformFamily = (userAgent: string, touchPoints?: number): SharePlatformFamily => {
+  if (/iPhone|iPod|iPad/.test(userAgent)) return 'ios'
+  if (/Android/.test(userAgent)) return 'android'
+  if (/Windows/.test(userAgent)) return 'windows'
+  if (/Macintosh/.test(userAgent)) return touchPoints !== undefined && touchPoints > 1 ? 'ios' : 'macos'
+  return 'linux'
+}
 
 /**
  * One path command of a glyph's stroke: a move, a line, or a circular
@@ -51,10 +68,10 @@ const polar = (cx: number, cy: number, r: number, deg: number): { x: number; y: 
 }
 
 /**
- * The Apple family's glyph: the iOS arrow-out-of-square — a box open at
- * the top edge, the arrow leaving through the gap, in the 24-unit box.
- * The rounded corners are 90° arcs; the stroke joins and caps are
- * round, as the OS icon's are.
+ * The Apple families' glyph (iOS and macOS): the arrow-out-of-square —
+ * a box open at the top edge, the arrow leaving straight up through
+ * the gap, in the 24-unit box. The rounded corners are 90° arcs; the
+ * stroke joins and caps are round, as the OS icon's are.
  */
 const APPLE_GLYPH: readonly ShareGlyphPrimitive[] = [
   {
@@ -114,9 +131,76 @@ const MATERIAL_GLYPH: readonly ShareGlyphPrimitive[] = [
   { kind: 'stroke', commands: [{ c: 'M', x: bc[0]!.x, y: bc[0]!.y }, { c: 'L', x: bc[1]!.x, y: bc[1]!.y }] },
 ]
 
+/**
+ * The Windows glyph: the Segoe-style share — a box whose top-right
+ * corner is the gap, the arrow leaving at 45° up-right through it, in
+ * the 24-unit box. Three rounded corners remain (the fourth is the
+ * gap); the stem rises exactly 45°, the chevron's arms axis-aligned at
+ * the tip — visibly distinct from the Apple glyph's vertical arrow and
+ * top-edge gap. Round joins and caps, the same stroke weight feel.
+ */
+const WINDOWS_GLYPH: readonly ShareGlyphPrimitive[] = [
+  {
+    kind: 'stroke',
+    commands: [
+      // The arrow: the stem rising at 45° toward the top-right, the
+      // chevron at its tip — one horizontal arm, one vertical.
+      { c: 'M', x: 10, y: 13 },
+      { c: 'L', x: 17, y: 6 },
+      { c: 'M', x: 13, y: 6 },
+      { c: 'L', x: 17, y: 6 },
+      { c: 'L', x: 17, y: 10 },
+      // The box: in on the top edge left of the gap, around three
+      // sides, out on the right edge — the gap is the top-right corner
+      // the 45° arrow passes through.
+      { c: 'M', x: 13, y: 8 },
+      { c: 'L', x: 6, y: 8 },
+      { c: 'A', cx: 6, cy: 10, r: 2, from: 270, to: 180 },
+      { c: 'L', x: 4, y: 19 },
+      { c: 'A', cx: 6, cy: 19, r: 2, from: 180, to: 90 },
+      { c: 'L', x: 18, y: 21 },
+      { c: 'A', cx: 18, cy: 19, r: 2, from: 90, to: 0 },
+      { c: 'L', x: 20, y: 10 },
+    ],
+  },
+]
+
+/**
+ * The Linux glyph: the emblem-share three nodes — the same three-node
+ * family as Android's Material share (Linux desktops' de-facto share
+ * icon — GNOME Files, Firefox — is that same family), drawn as
+ * outlined nodes instead of filled dots so the variant reads distinct.
+ * The nodes sit at the Material positions; each is a full circle drawn
+ * as two clockwise semicircle arcs, and the connectors join at the
+ * nodes' outline edges.
+ */
+const LINUX_NODE_RADIUS = 3
+const LINUX_NODES = [MATERIAL_NODE_A, MATERIAL_NODE_B, MATERIAL_NODE_C] as const
+const outlinedNode = (n: { readonly x: number; readonly y: number }): ShareGlyphPrimitive => ({
+  kind: 'stroke',
+  commands: [
+    { c: 'M', x: n.x + LINUX_NODE_RADIUS, y: n.y },
+    { c: 'A', cx: n.x, cy: n.y, r: LINUX_NODE_RADIUS, from: 0, to: 180 },
+    { c: 'A', cx: n.x, cy: n.y, r: LINUX_NODE_RADIUS, from: 180, to: 360 },
+  ],
+})
+const linuxJoin = (a: { readonly x: number; readonly y: number }, b: { readonly x: number; readonly y: number }): readonly { readonly x: number; readonly y: number }[] =>
+  join(a, b, LINUX_NODE_RADIUS)
+const lab = linuxJoin(LINUX_NODES[0]!, LINUX_NODES[1]!)
+const lbc = linuxJoin(LINUX_NODES[1]!, LINUX_NODES[2]!)
+
+const LINUX_GLYPH: readonly ShareGlyphPrimitive[] = [
+  ...LINUX_NODES.map(outlinedNode),
+  { kind: 'stroke', commands: [{ c: 'M', x: lab[0]!.x, y: lab[0]!.y }, { c: 'L', x: lab[1]!.x, y: lab[1]!.y }] },
+  { kind: 'stroke', commands: [{ c: 'M', x: lbc[0]!.x, y: lbc[0]!.y }, { c: 'L', x: lbc[1]!.x, y: lbc[1]!.y }] },
+]
+
 const GLYPHS: Record<SharePlatformFamily, readonly ShareGlyphPrimitive[]> = {
-  apple: APPLE_GLYPH,
-  other: MATERIAL_GLYPH,
+  ios: APPLE_GLYPH,
+  macos: APPLE_GLYPH,
+  android: MATERIAL_GLYPH,
+  windows: WINDOWS_GLYPH,
+  linux: LINUX_GLYPH,
 }
 
 /** The primitives the game scene renders on the canvas for a family. */
@@ -151,8 +235,11 @@ const svgFor = (primitives: readonly ShareGlyphPrimitive[]): string => {
 }
 
 const svgs: Record<SharePlatformFamily, string> = {
-  apple: svgFor(GLYPHS.apple),
-  other: svgFor(GLYPHS.other),
+  ios: svgFor(GLYPHS.ios),
+  macos: svgFor(GLYPHS.macos),
+  android: svgFor(GLYPHS.android),
+  windows: svgFor(GLYPHS.windows),
+  linux: svgFor(GLYPHS.linux),
 }
 
 /** The inline SVG drawing for a family, computed once at module load. */

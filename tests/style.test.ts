@@ -137,10 +137,12 @@ describe('the phone-surfaces CSS', () => {
 })
 
 describe('the gallery menu\u2019s CSS (ticket #101)', () => {
-  it('raises the trigger and every item to the 48px hit height (ADR 0013)', () => {
+  it('raises the trigger and every item to the 48px hit height (ADR 0013\u2019s rationale, extended to the DOM menu)', () => {
     // One number governs the menu: the header pill measured 38px and the
     // items 44px (the spec's probe) — under Apple's 44pt / Material's
-    // 48dp and under the app's own 96-stage-unit (≈ 48px) standard.
+    // 48dp and under the 48px the ADR's 96-stage-unit floor amounts to.
+    // ADR 0013 governs the in-scene buttons; the DOM menu extends it by
+    // the same rationale, not by the ADR's letter.
     expect(blockOf('.menu-button')).toMatch(/min-height:\s*48px/)
     expect(blockOf('.gallery-menu-item')).toMatch(/min-height:\s*48px/)
   })

@@ -46,6 +46,12 @@ const starsText = (stars: number | null): string => '★'.repeat(stars ?? 0) + '
 const bestTimeText = (bestSolveTimeMs: number | null): string =>
   bestSolveTimeMs === null ? '—' : `${(bestSolveTimeMs / 1000).toFixed(1)} s`
 
+/** The gallery trigger's two states: one spelling, shared by the
+ * mount and every state sync — the visible caption and the accessible
+ * name travel together so the pill never disagrees with itself. */
+const TRIGGER_CLOSED = { caption: '☰ Menu', name: 'Menu' } as const
+const TRIGGER_OPEN = { caption: '✕ Close', name: 'Close' } as const
+
 /** What the gallery needs beyond the app: the settings sheet to open,
  * and where Share's copy writes (the real clipboard at composition; a
  * fake in tests). `supportsAnchorPositioning` overrides the engine
@@ -334,9 +340,9 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   menuButton.className = 'menu-button'
   menuButton.dataset.galleryMenuOpen = ''
   menuButton.setAttribute('aria-haspopup', 'dialog')
-  menuButton.setAttribute('aria-label', 'Menu')
+  menuButton.setAttribute('aria-label', TRIGGER_CLOSED.name)
   menuButton.setAttribute('aria-expanded', 'false')
-  menuButton.textContent = '☰ Menu'
+  menuButton.textContent = TRIGGER_CLOSED.caption
   header.appendChild(menuButton)
   root.appendChild(header)
 
@@ -365,9 +371,10 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   // affordance — visibly and as the accessible name.
   const syncMenuTrigger = (): void => {
     const open = menu.open
+    const state = open ? TRIGGER_OPEN : TRIGGER_CLOSED
     menuButton.setAttribute('aria-expanded', open ? 'true' : 'false')
-    menuButton.textContent = open ? '\u2715 Close' : '\u2630 Menu'
-    menuButton.setAttribute('aria-label', open ? 'Close' : 'Menu')
+    menuButton.textContent = state.caption
+    menuButton.setAttribute('aria-label', state.name)
   }
   // The real engine probe: CSS anchor positioning (Chromium 125+). The
   // dep overrides it in tests — jsdom's CSS.supports answers true for

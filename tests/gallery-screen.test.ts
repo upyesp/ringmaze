@@ -61,7 +61,12 @@ const verifiedOutcome = (first: (typeof mazes)[number]): { readonly end: 'verifi
  * `{ verified: false }`, still Unverified: imported, no Route yet. */
 const setup = (
   clipboard: { readonly written: string[]; readonly copyText: (text: string) => Promise<CopyOutcome> } = fakeClipboard(),
-  options: { readonly verified?: boolean; readonly executor?: ScriptedExecutor; readonly day?: Date } = {},
+  options: {
+    readonly verified?: boolean
+    readonly executor?: ScriptedExecutor
+    readonly day?: Date
+    readonly settings?: { readonly open: () => void; readonly close: () => void }
+  } = {},
 ) => {
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -87,7 +92,7 @@ const setup = (
     ...(options.day ? { days: dayRegistry, clock: () => options.day! } : {}),
   })
   const gallery = mountGallery(root, app, {
-    settings: { open(): void {}, close(): void {} },
+    settings: options.settings ?? { open(): void {}, close(): void {} },
     copyText: clipboard.copyText,
   })
   return { root, app, gallery, clipboard, fileText, progress, executor: options.executor }
@@ -316,5 +321,42 @@ describe('the gallery screen\u2019s Puzzle of the Day (ticket #79)', () => {
     })
     ;(root.querySelector('[data-day-card]') as HTMLButtonElement).click()
     expect(app.dayRequests).toHaveLength(1)
+  })
+})
+
+describe('the gallery screen\u2019s menu dismissal (ticket #99)', () => {
+  const openMenu = (root: HTMLElement): HTMLDialogElement => {
+    ;(root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement).click()
+    const menu = root.querySelector('[data-gallery-menu]') as HTMLDialogElement
+    expect(menu.open).toBe(true)
+    return menu
+  }
+
+  it('a click on the dialog itself \u2014 the backdrop\u2019s click target \u2014 closes the open menu', () => {
+    const { root } = setup()
+    const menu = openMenu(root)
+    // In the browser a tap on the ::backdrop dispatches to the dialog
+    // element itself (the backdrop is not an element and cannot be a
+    // target); jsdom has no backdrop, so the click is delivered the way
+    // the engine delivers a backdrop tap \u2014 targeted at the dialog.
+    menu.click()
+    expect(menu.open).toBe(false)
+  })
+
+  it('an item\u2019s click still routes its action \u2014 Settings opens the sheet and the menu closes', () => {
+    const opened: string[] = []
+    const { root } = setup(fakeClipboard(), {
+      settings: {
+        open: () => opened.push('settings'),
+        close(): void {},
+      },
+    })
+    const menu = openMenu(root)
+    // The item's click bubbles to the dialog with the item as its
+    // target: the light-dismiss guard must leave routing to the item's
+    // own listener (the spec's "must not swallow clicks on the items").
+    ;(root.querySelector('[data-menu-action="settings"]') as HTMLButtonElement).click()
+    expect(opened).toEqual(['settings'])
+    expect(menu.open).toBe(false)
   })
 })

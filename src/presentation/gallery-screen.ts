@@ -372,6 +372,16 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
   menuButton.addEventListener('click', () => {
     showDialog(menu)
   })
+  // Touch light-dismiss (ticket #99): a tap that lands on the dialog
+  // itself closes the menu — in the browser that is a tap on the
+  // ::backdrop, which is not an element and targets the dialog. An
+  // item's click bubbles with the item as its target, so the guard
+  // leaves routing to the item's own listener.
+  menu.addEventListener('click', (event) => {
+    if (event.target === menu) {
+      closeDialog(menu)
+    }
+  })
   root.appendChild(menu)
 
   const list = document.createElement('div')

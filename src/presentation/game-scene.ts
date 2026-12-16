@@ -51,6 +51,7 @@ import {
 } from './layout'
 import { browserShareDeps, shareDiagnostics, type ShareDeps } from './share'
 import { shareGlyphPrimitives, type SharePlatformFamily } from './share-icons'
+import { resultBestLine } from './result-lines'
 
 type TextStyle = Phaser.Types.GameObjects.Text.TextStyle
 
@@ -109,6 +110,16 @@ export interface RingMazeDebugUiState {
      * the first Share. */
     readonly sheet: boolean | null
     readonly sheetError: string | null
+  }
+  /** The HUD read-outs and the card's best line, as drawn (ticket #91):
+   * whether the frozen Solve and ★ pace read-outs stand (a solved
+   * Results hides both — the card is that screen's single source of
+   * truth), and the best line's exact text (empty until a solved
+   * Results draws it). */
+  results: {
+    readonly solveTimeVisible: boolean
+    readonly starPaceVisible: boolean
+    readonly best: string
   }
 }
 
@@ -850,8 +861,11 @@ export class GameScene extends Phaser.Scene {
    * The HUD and the results (spec: "HUD — Solve Time, live star-pace,
    * back button", "Results — animated Stars, Solve Time and Rotation
    * against Pars, Hints used, best markers, Replay"), read from the
-   * snapshot, no rules here. The fail animation is the red pulse; the
-   * restart itself is the Session's, one simulated second after the Trap.
+   * snapshot — with one presentation rule, ticket #91's: on a solved
+   * Results the card is the single source of truth, so the frozen
+   * Solve and ★ pace read-outs leave the screen. The fail animation is
+   * the red pulse; the restart itself is the Session's, one simulated
+   * second after the Trap.
    */
   #drawHud(snapshot: SessionSnapshot, timeMs: number): void {
     const hud = this.#hudGraphics
@@ -860,7 +874,17 @@ export class GameScene extends Phaser.Scene {
     }
     this.#drawButton(hud, this.#backText, HUD.back)
     this.#drawHintButton(snapshot)
-    this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
+    const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
+    // The frozen solve time (ticket #91): a solved Results' card owns
+    // the time — its detail line reads it against the par — so the
+    // read-out leaves the screen there. Back and the Timer keep their
+    // own rules.
+    const solveTimeVisible = !solved
+    this.#solveTimeText?.setVisible(solveTimeVisible)
+    if (solveTimeVisible) {
+      this.#solveTimeText?.setText(`Solve ${(snapshot.solveTimeMs / 1000).toFixed(1)} s`)
+    }
     // The Timer countdown, only for Mazes whose Maze data hasTimer
     // (snapshot.timerRemainingMs is null otherwise, so the text stays
     // hidden for Warm-Up and Traps). It shows the full duration before
@@ -874,15 +898,15 @@ export class GameScene extends Phaser.Scene {
       this.#timerText?.setText(`Timer ${(Math.max(0, timerRemainingMs) / 1000).toFixed(1)} s`)
     }
     // The live star-pace: what the Attempt would earn right now. Hidden
-    // once a failed Attempt has ended (nothing left to earn).
-    const paceVisible = snapshot.starPace !== null && !(snapshot.phase === 'results' && snapshot.result === 'failed')
+    // once a failed Attempt has ended (nothing left to earn — the pace
+    // itself is null there) and while a solved Results shows (ticket
+    // #91): the card's Stars row is the count's one rendering.
+    const paceVisible = snapshot.starPace !== null && !solved
     this.#starPaceText?.setVisible(paceVisible)
     if (paceVisible) {
       this.#starPaceText?.setText(`★ pace ${snapshot.starPace}`)
     }
 
-    const solved = snapshot.phase === 'results' && snapshot.result === 'solved'
-    const failed = snapshot.phase === 'results' && snapshot.result === 'failed'
     this.#resultStarsText?.setVisible(solved)
     this.#resultTitleText?.setVisible(solved)
     this.#resultDetailText?.setVisible(solved)
@@ -944,10 +968,11 @@ export class GameScene extends Phaser.Scene {
       const parDegrees = pars === null ? '—' : Math.round((pars.rotationPar * 180) / Math.PI)
       this.#resultDetailText?.setText(`${seconds} s (par ${parSeconds} s) · ${degrees}° (par ${parDegrees}°)`)
       // Hints used, and the best markers from the snapshot's
-      // never-regressing bests.
+      // never-regressing bests, in the card's pictorial notation
+      // (ticket #91 — resultBestLine owns the copy, the unit suite pins it).
       const hintsUsed = HINTS_PER_ATTEMPT - snapshot.hintsRemaining
-      const bestTime = snapshot.bestSolveTimeMs === null ? '—' : `${(snapshot.bestSolveTimeMs / 1000).toFixed(1)} s`
-      this.#resultBestText?.setText(`${hintsUsed} ${hintsUsed === 1 ? 'Hint' : 'Hints'} · Best ★ ${snapshot.bestStars ?? '—'} · ${bestTime}`)
+      const hints = `${hintsUsed} ${hintsUsed === 1 ? 'Hint' : 'Hints'}`
+      this.#resultBestText?.setText(`${hints} · ${resultBestLine(snapshot.bestStars, snapshot.bestSolveTimeMs)}`)
     }
     if (failed) {
       // The fail animation: a red pulse for the second the Session gives
@@ -1295,6 +1320,11 @@ export class GameScene extends Phaser.Scene {
         notice: this.#shareNotice === null ? null : this.#shareNoticeText?.text ?? null,
         sheet: shareDiagnostics.last?.sheetAvailable ?? null,
         sheetError: shareDiagnostics.last?.sheetError ?? null,
+      },
+      results: {
+        solveTimeVisible: this.#solveTimeText?.visible ?? false,
+        starPaceVisible: this.#starPaceText?.visible ?? false,
+        best: this.#resultBestText?.text ?? '',
       },
     }
   }

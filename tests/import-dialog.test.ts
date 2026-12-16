@@ -382,4 +382,17 @@ describe('button identity across progress ticks (issue #57)', () => {
     expect(buttonOf(root, 'retry')).toBeTruthy()
     expect(buttonOf(root, 'cancel')).not.toBe(cancelBefore)
   })
+
+  it('the status stays live while the buttons persist: the second rung says so', async () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    await executor.settle({ end: 'budget-exceeded' })
+    buttonOf(root, 'retry').click()
+    executor.emit(failedAttempt('carry'))
+
+    expect(statusOf(root)).toContain('second attempt')
+    expect(statusOf(root)).toContain('From A Friend')
+    expect(statusOf(root)).toContain('Verifying')
+  })
 })

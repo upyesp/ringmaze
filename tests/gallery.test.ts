@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayMazes, mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import type { DayMaze } from '../src/content/day-registry'
 import { serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import { InMemoryProgressAdapter, mazeStorageKey, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
@@ -329,7 +330,7 @@ describe('the Puzzle of the Day section', () => {
   /** Day Maze 166 — the Maze 15 June 2026 offers (the ADR's example date). */
   const today = dayMazes()[165]!
   const sectionsWithDay = (progress = store()): readonly GallerySection[] =>
-    gallerySections(progress, mazes, today, JUNE_15_2026)
+    gallerySections(progress, mazes, { today, date: JUNE_15_2026 })
 
   it('leads the gallery: named, dated in the fixed “15 June” style, carrying today’s Day Maze', () => {
     const day = dayOf(sectionsWithDay()[0])
@@ -373,15 +374,17 @@ describe('the Puzzle of the Day section', () => {
   it('answers the clock’s date with the day it names — both change together', () => {
     // 31 December 2028, a leap year: day 366 — “31 December”. Literal
     // expected values, not the calendar's functions re-run.
-    const leapEve = gallerySections(store(), mazes, dayMazes()[365]!, DEC_31_2028)
+    const leapEve = gallerySections(store(), mazes, { today: dayMazes()[365]!, date: DEC_31_2028 })
     const newYearsEve = dayOf(leapEve[0])
     expect(newYearsEve.card.day).toBe(366)
     expect(newYearsEve.dateLabel).toBe('31 December')
   })
 
-  it('appears only when the day data is given, and demands Maze and date together', () => {
+  it('appears only when the day bundle is given, and demands Maze and date together', () => {
     expect(gallerySections(store(), mazes).map((section) => section.kind)).not.toContain('day')
-    expect(() => gallerySections(store(), mazes, today)).toThrow(/together/)
-    expect(() => gallerySections(store(), mazes, undefined, JUNE_15_2026)).toThrow(/together/)
+    // A half bundle is a caller bug the type cannot see (a JS caller, a
+    // bad cast): the runtime refuses it either way — all or nothing.
+    expect(() => gallerySections(store(), mazes, { today } as unknown as { today: DayMaze; date: Date })).toThrow(/together/)
+    expect(() => gallerySections(store(), mazes, { date: JUNE_15_2026 } as unknown as { today: DayMaze; date: Date })).toThrow(/together/)
   })
 })

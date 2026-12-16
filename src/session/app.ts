@@ -265,7 +265,7 @@ export class RingMazeApp {
       return gallerySections(this.#progress, this.#mazes)
     }
     const date = this.#clock()
-    return gallerySections(this.#progress, this.#mazes, this.#days.puzzleOfDay(date), date)
+    return gallerySections(this.#progress, this.#mazes, { today: this.#days.puzzleOfDay(date), date })
   }
 
   /** The Custom section alone — the editor flow's entry data (the New

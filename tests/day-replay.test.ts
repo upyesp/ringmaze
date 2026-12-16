@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DAY_PARS, DAY_ROUTES } from '../src/content/day-set'
-import { DAY_COUNT, DAY_NUMBERS, dayFileName, dayKey } from '../src/content/day-identity'
+import { DAY_COUNT, DAY_NUMBERS, dayKey } from '../src/content/day-identity'
 import { loadMazeFile, type MazeFile } from '../src/content/maze-file'
 import { verifyMaze } from '../src/content/verify'
 import { expectParsMatch, expectRouteMatches } from './helpers/day-pins'

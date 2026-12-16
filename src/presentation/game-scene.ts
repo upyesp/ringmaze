@@ -503,7 +503,7 @@ export class GameScene extends Phaser.Scene {
     if (pointInRect(stage, RESULTS.next) && this.#app.nextIndex() !== null) {
       return 'next'
     }
-    if (pointInRect(stage, RESULTS.replay)) {
+    if (pointInRect(stage, this.#app.openDay !== null ? RESULTS.dayReplay : RESULTS.replay)) {
       return 'replay'
     }
     if (pointInRect(stage, RESULTS.gallery) && this.#app.openDay === null) {
@@ -915,7 +915,11 @@ export class GameScene extends Phaser.Scene {
         this.#drawButton(hud, this.#shareText, RESULTS.share)
         this.#drawShareGlyph(hud, this.#shareText)
       }
-      this.#drawButton(hud, this.#replayText, RESULTS.replay)
+      // The day row mirrors the card (ticket #92): Replay right-aligns
+      // to Share's far side, so the row spans the card — the story and
+      // Custom Replay keep the middle slot (ADR 0025 amendment,
+      // 2026-12-16).
+      this.#drawButton(hud, this.#replayText, shareVisible ? RESULTS.dayReplay : RESULTS.replay)
       if (galleryVisible) {
         this.#drawButton(hud, this.#galleryText, RESULTS.gallery)
       }
@@ -1100,6 +1104,10 @@ export class GameScene extends Phaser.Scene {
    * filled frame for the primary action), plus its label. */
   #drawButton(g: Phaser.GameObjects.Graphics, label: Phaser.GameObjects.Text | undefined, hit: StageRect, look: ButtonLook = 'outline'): void {
     const frame = frameOf(hit)
+    // The label follows its frame: a button whose hit area moves between
+    // draws (the day row's mirrored Replay, ticket #92) keeps its label
+    // centred, so what is drawn and what is labelled cannot drift apart.
+    label?.setPosition(centreOf(frame).x, centreOf(frame).y)
     const accent = hexToInt(this.#accent(this.#openTier()))
     if (look === 'primary') {
       // A wash of the accent, so the one primary action reads as filled

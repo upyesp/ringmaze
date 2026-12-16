@@ -8,6 +8,8 @@ import {
   BUTTON_HIT_HEIGHT,
   HUD,
   MAZE_DRAW_OFFSET_Y,
+  MAZE_TITLE_FONT_SIZE,
+  MAZE_TITLE_POINT,
   RESULTS,
   RESULTS_CARD,
   RESULT_ROWS,
@@ -62,6 +64,25 @@ describe('where the Maze sits on the game screen', () => {
     expect(onStage(maze.spout).y - SPOUT_HIT_RADIUS).toBeGreaterThan(HUD.hint.y + HUD.hint.height)
     const paddleTips = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
     expect(onStage(maze.centre).y + paddleTips).toBeLessThan(STAGE_HEIGHT)
+  })
+
+  it('clears the results card’s top border by a breathing band, whatever angle the Rings froze at', () => {
+    // Ticket #96: with the Maze’s centre 100 units down, the lowest
+    // possible maze ink — a Paddle tip at its 240-unit reach, plus half
+    // the scene’s 5-wide paddle stroke — sat 3.5 units above the card’s
+    // border: grazing, merged with it by antialiasing on a phone (the
+    // screenshot the UI review came from). The card must be clear by a
+    // breathing band (24 stage units ≈ 15 CSS px at fit-width on a
+    // 360-wide phone), and the Maze’s top ink must still clear the
+    // header block — pulling the Maze up is bounded by the Maze’s name.
+    const paddleTip = maze.outer.paddles.reduce((furthest, paddle) => Math.max(furthest, paddle.outerRadius), 0)
+    const lowestMazeInk = onStage(maze.centre).y + paddleTip + 2.5
+    const BREATHING_BAND = 24
+    expect(RESULTS_CARD.y - lowestMazeInk).toBeGreaterThanOrEqual(BREATHING_BAND)
+
+    const rimTopInk = onStage(maze.centre).y - (maze.outer.outerWall.radius + 2.5)
+    const titleBottom = MAZE_TITLE_POINT.y + MAZE_TITLE_FONT_SIZE * MAX_LINE_BOX
+    expect(rimTopInk - titleBottom).toBeGreaterThanOrEqual(12)
   })
 
   it('converts between Maze and stage coordinates by exactly the draw offset', () => {

@@ -35,12 +35,15 @@ export interface StageRect {
  * right for the physics and wrong for a thumb: one-handed, the hand
  * covers the empty bottom of the screen while the Rings sit up top. The
  * scene draws every Maze coordinate this much lower, putting the centre
- * at 44% of the stage height, and maps Maze gestures back by the same
- * amount (ADR 0013). The Maze's coordinates — and everything derived
- * from them: the generator, the solver, the Route, the physics — are
- * untouched.
+ * at 42% of the stage height, and maps Maze gestures back by the same
+ * amount (ADR 0013; rebalanced in 2026's UI polish, ticket #96: the
+ * Maze's lowest ink must clear the results card's top border by a
+ * breathing band, and the column must not leave a dead band between the
+ * header and the Maze's top). The Maze's coordinates — and everything
+ * derived from them: the generator, the solver, the Route, the physics —
+ * are untouched.
  */
-export const MAZE_DRAW_OFFSET_Y = 100
+export const MAZE_DRAW_OFFSET_Y = 76
 
 /** A point in the Maze's own coordinates, at its drawn position on the
  * stage: where the scene draws it and where a player sees it. */

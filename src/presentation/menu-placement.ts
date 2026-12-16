@@ -45,8 +45,6 @@ export interface AnchoredMenuPlacement {
   /** The dialog's fixed-position left/top, in viewport pixels. */
   readonly x: number
   readonly y: number
-  /** Which side of the trigger the panel landed on. */
-  readonly placement: 'below' | 'above'
 }
 
 /** The trigger↔panel gap. Each placement path owns it exactly once:
@@ -90,10 +88,10 @@ export const placeAnchoredMenu = (input: AnchoredMenuInput): AnchoredMenuPlaceme
   const belowY = trigger.y + trigger.height + gap
   const aboveY = trigger.y - gap - menu.height
   if (belowY + menu.height <= bottomLimit) {
-    return { x, y: belowY, placement: 'below' }
+    return { x, y: belowY }
   }
   if (aboveY >= topLimit) {
-    return { x, y: aboveY, placement: 'above' }
+    return { x, y: aboveY }
   }
-  return { x, y: Math.min(Math.max(belowY, topLimit), Math.max(topLimit, bottomLimit - menu.height)), placement: 'below' }
+  return { x, y: Math.min(Math.max(belowY, topLimit), Math.max(topLimit, bottomLimit - menu.height)) }
 }

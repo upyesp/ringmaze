@@ -25,7 +25,10 @@ describe('the anchored menu\u2019s placement', () => {
     })
     // Centred: trigger centre 205.5 − half the 320px panel = 45.5.
     // Below: trigger bottom 505 + the 8px gap = 513.
-    expect(placement).toEqual({ x: 45.5, y: 513, placement: 'below' })
+    expect(placement).toEqual({ x: 45.5, y: 513 })
+    // The seam itself: the below gap is exactly the shared 8px the
+    // anchor CSS's margin carries (the review-fix one-owner rule).
+    expect(placement.y - (467 + 38)).toBe(MENU_GAP_PX)
   })
 
   it('flips above when the trigger sits too close to the viewport bottom', () => {
@@ -38,7 +41,11 @@ describe('the anchored menu\u2019s placement', () => {
     })
     // Below would end at 918 + 182 = 1100, past the 915 viewport.
     // Above: trigger top 890 − the gap − the panel = 700.
-    expect(placement).toEqual({ x: 45.5, y: 700, placement: 'above' })
+    expect(placement).toEqual({ x: 45.5, y: 700 })
+    // The panel hangs above (its bottom edge at/above the trigger's
+    // top) and the above gap is exactly the shared 8px.
+    expect(placement.y + 182).toBeLessThanOrEqual(890)
+    expect(890 - (placement.y + 182)).toBe(MENU_GAP_PX)
   })
 
   it('clamps the 320px panel inside the left edge at a 320px viewport', () => {
@@ -51,7 +58,8 @@ describe('the anchored menu\u2019s placement', () => {
     })
     // Centred would be 70 − 147 = −77: pinned to the 0 edge.
     expect(placement.x).toBe(0)
-    expect(placement.placement).toBe('below')
+    // Below the trigger: the panel's top at trigger bottom + gap.
+    expect(placement.y).toBe(100 + 38 + 8)
   })
 
   it('clamps the 320px panel inside the right edge at a 412px viewport', () => {
@@ -77,7 +85,7 @@ describe('the anchored menu\u2019s placement', () => {
     })
     // Below ends at 546 + 182 = 728, past the 700 − 34 inset line;
     // above lands at 500 − 8 − 182 = 310, clear of the top.
-    expect(placement).toEqual({ x: 45.5, y: 310, placement: 'above' })
+    expect(placement).toEqual({ x: 45.5, y: 310 })
   })
 
   it('keeps the panel clear of the side safe-area insets', () => {
@@ -113,6 +121,6 @@ describe('the anchored menu\u2019s placement', () => {
     // Below ends at 146 + 182 = 328, past 250 − 34; above starts at
     // −90, above the viewport: stay below, pinned to the last spot
     // that fits — 250 − 34 − 182 = 34.
-    expect(placement).toEqual({ x: 45.5, y: 34, placement: 'below' })
+    expect(placement).toEqual({ x: 45.5, y: 34 })
   })
 })

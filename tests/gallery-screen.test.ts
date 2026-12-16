@@ -324,6 +324,28 @@ describe('the gallery screen\u2019s Puzzle of the Day (ticket #79)', () => {
   })
 })
 
+describe('the gallery menu\u2019s grouping (ticket #101)', () => {
+  it('separates Settings from the Custom-maze pair with a divider that is not a control', () => {
+    const { root } = setup()
+    const list = root.querySelector('.gallery-menu-items')!
+    const children = [...list.children] as HTMLElement[]
+    // Settings, the drawn divider, then the two Custom-maze actions:
+    // the destination is grouped apart from the authoring pair.
+    expect(children.map((el) => el.tagName)).toEqual(['BUTTON', 'HR', 'BUTTON', 'BUTTON'])
+    expect(children.map((el) => el.dataset.menuAction)).toEqual(['settings', undefined, 'new', 'import'])
+    // The divider is a separator, not a control: it carries no tabindex
+    // and cannot take focus, so the items stay one focusable sequence —
+    // the dialog's focusables are exactly its three buttons, in order.
+    const divider = children[1]!
+    expect(divider.getAttribute('tabindex')).toBeNull()
+    const before = document.activeElement
+    divider.focus()
+    expect(document.activeElement).toBe(before)
+    const focusables = [...(root.querySelector('[data-gallery-menu]')!.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'))]
+    expect(focusables.map((el) => (el as HTMLElement).dataset.menuAction)).toEqual(['settings', 'new', 'import'])
+  })
+})
+
 describe('the gallery screen\u2019s menu dismissal (ticket #99)', () => {
   const openMenu = (root: HTMLElement): HTMLDialogElement => {
     ;(root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement).click()

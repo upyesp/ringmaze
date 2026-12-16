@@ -386,6 +386,12 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     closeMenu()
     deps.settings.open()
   })
+  // The grouping is drawn, not implied: Settings is a destination, the
+  // two Custom-maze items are authoring actions — a separator (not a
+  // control: it takes no focus, no click) sits between the groups.
+  const divider = document.createElement('hr')
+  divider.className = 'gallery-menu-divider'
+  menuItems.appendChild(divider)
   menuItem(newCustomLabel, 'new').addEventListener('click', () => {
     closeMenu()
     app.newCustomMaze()

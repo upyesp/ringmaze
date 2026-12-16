@@ -30,13 +30,15 @@ export const DAY_MAZE_LABEL = 'Puzzle of the Day'
 /**
  * The day solve's Share text (ADR 0025 "The Share", ticket #81): the
  * ADR's sentence with the day number, the fixed "15 June" date label,
- * one ⭐ per Star and the Solve Time in the Results' own format (the
- * HUD's `6.2 s`). The session layer hands the text over and stays
- * DOM-free; what the presentation does with it — the share sheet, the
- * clipboard fallback, the glyph — is its own seam.
+ * one ⭐ per Star and the Solve Time in the sentence's `6.2s` form (no
+ * space before the unit — the ADR fixes the spacing; the HUD's own
+ * `6.2 s` is the Results' format, not this text's). The session layer
+ * hands the text over and stays DOM-free; what the presentation does
+ * with it — the share sheet, the clipboard fallback, the glyph — is
+ * its own seam.
  */
 export const formatDayShareText = (day: number, dateLabel: string, stars: number, solveTimeMs: number): string =>
-  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)} s. Can you beat it?`
+  `Ring Maze — ${DAY_MAZE_LABEL} #${day} (${dateLabel}): ${'⭐'.repeat(stars)} in ${(solveTimeMs / 1000).toFixed(1)}s. Can you beat it?`
 
 /**
  * The headless app around the Gallery (spec: "Attempt rules — Phases:

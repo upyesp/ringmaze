@@ -188,7 +188,7 @@ test('the Puzzle of the Day flow: fresh install, unlock, solve, Share falls back
   // label, this solve's Stars and Solve Time — then the plain root
   // address: no query, no fragment, no date param anywhere (ADR 0025).
   const clipboard = await page.evaluate(() => navigator.clipboard.readText())
-  const expected = `Ring Maze — Puzzle of the Day #167 (15 June): ${'⭐'.repeat(before.stars)} in ${(before.solveTimeMs / 1000).toFixed(1)} s. Can you beat it?`
+  const expected = `Ring Maze — Puzzle of the Day #167 (15 June): ${'⭐'.repeat(before.stars)} in ${(before.solveTimeMs / 1000).toFixed(1)}s. Can you beat it?`
   expect(clipboard).toBe(`${expected} http://127.0.0.1:4173/`)
   expect(clipboard).toMatch(/⭐/)
 

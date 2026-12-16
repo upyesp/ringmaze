@@ -33,7 +33,7 @@ export const browserShareDeps = (): ShareDeps => ({
 
 /** What the Share hands over: the ADR's sentence and the plain root address. */
 export interface SharePayload {
-  /** The share text: `Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2 s. Can you beat it?` */
+  /** The share text: `Ring Maze — Puzzle of the Day #166 (15 June): ⭐⭐⭐ in 6.2s. Can you beat it?` */
   readonly text: string
   /** The game's root address — no query, no fragment, no deep link (ADR 0025). */
   readonly url: string

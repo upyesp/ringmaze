@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { dayRegistry, mazeFileFor, playedMazes } from '../src/content/played-mazes'
 import { loadTierMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
@@ -66,6 +66,7 @@ const setup = (
     readonly executor?: ScriptedExecutor
     readonly day?: Date
     readonly settings?: { readonly open: () => void; readonly close: () => void }
+    readonly supportsAnchorPositioning?: () => boolean
   } = {},
 ) => {
   const root = document.createElement('div')
@@ -94,6 +95,7 @@ const setup = (
   const gallery = mountGallery(root, app, {
     settings: options.settings ?? { open(): void {}, close(): void {} },
     copyText: clipboard.copyText,
+    ...(options.supportsAnchorPositioning ? { supportsAnchorPositioning: options.supportsAnchorPositioning } : {}),
   })
   return { root, app, gallery, clipboard, fileText, progress, executor: options.executor }
 }
@@ -451,5 +453,67 @@ describe('the gallery screen\u2019s menu trigger state (ticket #100)', () => {
     menu.click()
     expect(trigger.textContent).toBe('\u2630 Menu')
     expect(trigger.getAttribute('aria-label')).toBe('Menu')
+  })
+})
+
+describe('the gallery menu\u2019s anchored placement (ticket #102)', () => {
+  const triggerOf = (root: HTMLElement): HTMLButtonElement =>
+    root.querySelector('[data-gallery-menu-open]') as HTMLButtonElement
+  const menuOf = (root: HTMLElement): HTMLDialogElement =>
+    root.querySelector('[data-gallery-menu]') as HTMLDialogElement
+
+  /** A viewport-rect literal for a stubbed getBoundingClientRect. */
+  const box = (x: number, y: number, width: number, height: number): DOMRect =>
+    ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect
+
+  /** The parent probe\u2019s measured scene: a mid-page trigger and the
+   * 320\u00d7182 panel, on a 412\u00d7915 viewport. jsdom lays nothing out,
+   * so the boxes are pinned here and the positioner\u2019s arithmetic is
+   * already worked out in tests/menu-placement.test.ts \u2014 the wiring
+   * test only pins that the right boxes reach it and the result lands
+   * on the dialog\u2019s style. */
+  const stubProbeScene = (root: HTMLElement): { readonly triggerBox: (box: DOMRect) => void } => {
+    const triggerBox = vi.spyOn(triggerOf(root), 'getBoundingClientRect').mockReturnValue(box(161, 467, 89, 48))
+    const menu = menuOf(root)
+    Object.defineProperty(menu, 'offsetWidth', { value: 320, configurable: true })
+    Object.defineProperty(menu, 'offsetHeight', { value: 182, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 412, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 915, configurable: true })
+    return { triggerBox: (next: DOMRect): void => void triggerBox.mockReturnValue(next) }
+  }
+
+  it('an engine without anchor positioning gets the popover from the positioner', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => false })
+    stubProbeScene(root)
+    triggerOf(root).click()
+    // Hand-computed from the stubbed scene: centred on the trigger
+    // (161 + 44.5 \u2212 160 = 45.5), a gap below its bottom edge
+    // (467 + 48 + 8 = 523; the panel ends at 705, well inside 915).
+    expect(menuOf(root).style.left).toBe('45.5px')
+    expect(menuOf(root).style.top).toBe('523px')
+  })
+
+  it('an engine with anchor positioning leaves the placement to the CSS', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => true })
+    stubProbeScene(root)
+    triggerOf(root).click()
+    // The stylesheet owns it (position-area from the trigger); inline
+    // left/top would fight it, so the JS writes nothing.
+    expect(menuOf(root).style.left).toBe('')
+    expect(menuOf(root).style.top).toBe('')
+  })
+
+  it('every open places the popover \u2014 a reopened menu is placed again', () => {
+    const { root } = setup(fakeClipboard(), { supportsAnchorPositioning: () => false })
+    const scene = stubProbeScene(root)
+    triggerOf(root).click()
+    expect(menuOf(root).style.top).toBe('523px')
+    menuOf(root).click() // the #99 backdrop-tap light dismiss
+    // The device rotated between opens (the trigger now sits near the
+    // bottom): the reopen must re-place \u2014 flipped above at
+    // 800 \u2212 8 \u2212 182 = 610 \u2014 not reuse the first open\u2019s offset.
+    scene.triggerBox(box(161, 800, 89, 48))
+    triggerOf(root).click()
+    expect(menuOf(root).style.top).toBe('610px')
   })
 })

@@ -3,6 +3,8 @@ import { mazeLabel, type CustomCard, type CustomSection, type DaySection, type D
 import type { SettingsScreen } from './settings-screen'
 import { mazePreviewSvg } from './maze-preview'
 import { mountImportDialog, type ImportDialog } from './import-dialog'
+import { MENU_GAP_PX, placeAnchoredMenu } from './menu-placement'
+import { readSafeAreaInsets } from './safe-area-insets'
 import type { CopyOutcome } from './clipboard'
 
 /**
@@ -46,10 +48,13 @@ const bestTimeText = (bestSolveTimeMs: number | null): string =>
 
 /** What the gallery needs beyond the app: the settings sheet to open,
  * and where Share's copy writes (the real clipboard at composition; a
- * fake in tests). */
+ * fake in tests). `supportsAnchorPositioning` overrides the engine
+ * probe for the menu's placement (ticket #102): jsdom's CSS.supports
+ * answers true for anything parseable, so tests inject both answers. */
 export interface GalleryDeps {
   readonly settings: SettingsScreen
   readonly copyText: (text: string) => Promise<CopyOutcome>
+  readonly supportsAnchorPositioning?: () => boolean
 }
 
 function buildCard(app: RingMazeApp, card: GalleryCard, label: string): HTMLButtonElement {
@@ -364,8 +369,41 @@ export function mountGallery(root: HTMLElement, app: RingMazeApp, deps: GalleryD
     menuButton.textContent = open ? '\u2715 Close' : '\u2630 Menu'
     menuButton.setAttribute('aria-label', open ? 'Close' : 'Menu')
   }
+  // The real engine probe: CSS anchor positioning (Chromium 125+). The
+  // dep overrides it in tests — jsdom's CSS.supports answers true for
+  // anything parseable, which would silently take the CSS path there.
+  const supportsAnchorPositioning = deps.supportsAnchorPositioning ?? ((): boolean => {
+    return (
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('anchor-name: --a') &&
+      CSS.supports('position-area: block-end')
+    )
+  })
+  // The open dialog's position is the app's, not the UA's (ticket
+  // #102): with CSS anchor positioning the stylesheet hangs the panel
+  // from the trigger and this writes nothing; without it, the pure
+  // positioner computes the same popover from the same boxes — the
+  // trigger's, the menu's measured size, the viewport and the device's
+  // safe-area insets — and the result lands on the dialog's left/top.
+  const placeOpenMenu = (): void => {
+    if (supportsAnchorPositioning()) {
+      return
+    }
+    const triggerBox = menuButton.getBoundingClientRect()
+    const placement = placeAnchoredMenu({
+      trigger: { x: triggerBox.x, y: triggerBox.y, width: triggerBox.width, height: triggerBox.height },
+      menu: { x: 0, y: 0, width: menu.offsetWidth, height: menu.offsetHeight },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      safeArea: readSafeAreaInsets(),
+      gap: MENU_GAP_PX,
+    })
+    menu.style.left = `${placement.x}px`
+    menu.style.top = `${placement.y}px`
+  }
   const openMenu = (): void => {
     showDialog(menu)
+    placeOpenMenu()
     syncMenuTrigger()
   }
   const closeMenu = (): void => {

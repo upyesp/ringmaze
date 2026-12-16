@@ -367,4 +367,19 @@ describe('button identity across progress ticks (issue #57)', () => {
     expect(progress.customIds()).toEqual(['abcd1234'])
     expect(progress.customMaze('abcd1234')!.route).toBeNull()
   })
+
+  it('a changed action list still rebuilds the buttons: the retry offer arrives on fresh nodes', async () => {
+    const { root, screen, executor } = setup()
+    screen.open()
+    pasteInto(root, sharedText('abcd1234', 'From A Friend'))
+    const cancelBefore = buttonOf(root, 'cancel')
+
+    // verifying → awaiting-retry: Try again joins Cancel, so the list
+    // changed and the buttons must be rebuilt — not stale-cached.
+    await executor.settle({ end: 'budget-exceeded' })
+
+    expect(statusOf(root)).toMatch(/longer|try again/i)
+    expect(buttonOf(root, 'retry')).toBeTruthy()
+    expect(buttonOf(root, 'cancel')).not.toBe(cancelBefore)
+  })
 })

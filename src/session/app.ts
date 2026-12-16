@@ -1,9 +1,9 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { mazeFileFor } from '../content/played-mazes'
-import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
-import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
 import { utcClock, type UtcClock } from '../content/day-calendar'
 import type { DayRegistry } from '../content/day-registry'
+import { TIER_RULES, TIERS, type Tier } from '../content/tiers'
+import { loadTierMazeFile, serializeMazeFile } from '../content/maze-file'
 import { timerFor } from '../content/pars'
 import { CoachController } from './coach'
 import { EditorFlow } from './editor-flow'
@@ -93,7 +93,8 @@ export class RingMazeApp {
    * "Verifying… is cancelable and the UI stays responsive"); tests keep
    * the inline default. `days` is the Day registry (ADR 0025): without
    * it the app has no Puzzle of the Day to open, and opening one is a
-   * composition bug named loudly. `clock` reads "today" — the device's
+   * composition bug named loudly; composed, the gallery also leads with
+   * today's Puzzle of the Day. `clock` reads "today" — the device's
    * UTC clock by default; tests pin dates by injecting one.
    */
   constructor(mazes: readonly PlayedMaze[], progress: ProgressStore, options: { readonly verifyExecutor?: VerifyExecutor; readonly days?: DayRegistry; readonly clock?: UtcClock } = {}) {
@@ -244,11 +245,18 @@ export class RingMazeApp {
     return galleryCards(this.#progress, this.#mazes)
   }
 
-  /** Every gallery section in display order: the Tier sections, then
-   * the Custom section last (ADR 0022 — the player's Mazes live below
-   * the campaign). */
+  /** Every gallery section in display order: the Puzzle of the Day
+   * between the header and the progression Cards (ADR 0025) when the
+   * app is composed with the Day registry — the clock read once here,
+   * the same instant answering both the Maze and the date label —, then
+   * the Tier sections, then the Custom section last (ADR 0022 — the
+   * player's Mazes live below the campaign). */
   sections(): readonly GallerySection[] {
-    return gallerySections(this.#progress, this.#mazes)
+    if (this.#days === null) {
+      return gallerySections(this.#progress, this.#mazes)
+    }
+    const date = this.#clock()
+    return gallerySections(this.#progress, this.#mazes, this.#days.puzzleOfDay(date), date)
   }
 
   /** The Custom section alone — the editor flow's entry data (the New

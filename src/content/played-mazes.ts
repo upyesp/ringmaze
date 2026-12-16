@@ -37,4 +37,3 @@ export const dayFileFor = days.dayFileFor
 export const dayMazeOfKey = days.dayMazeOfKey
 /** All 366 Day Mazes, in day order. */
 export const dayMazes = days.dayMazes
-export type { DayMaze } from './day-registry'

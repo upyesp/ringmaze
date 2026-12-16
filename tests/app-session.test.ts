@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mazeFileFor, playedMazes } from '../src/content/played-mazes'
+import { dayMazes, dayRegistry, mazeFileFor, playedMazes } from '../src/content/played-mazes'
 import { loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { verifyMazeBounded } from '../src/content/verify'
 import type { SolveAttempt } from '../src/content/solver'
@@ -434,5 +434,52 @@ describe('the app\u2019s custom maze flows', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0]!.key).toBe(draft.customId)
     expect(requests[0]!.budgetMs).toBe(30_000)
+  })
+})
+
+describe('the Puzzle of the Day (ticket #79)', () => {
+  /** 15 June 2026 — ordinal day 166, the ADR's example date. */
+  const JUNE_15_2026 = new Date(Date.UTC(2026, 5, 15))
+  /** 31 December 2028 — a leap year's day 366. */
+  const DEC_31_2028 = new Date(Date.UTC(2028, 11, 31))
+
+  /** The app composed with the real Day registry and a test clock —
+   * the shipped app composes the same registry with the device clock
+   * (game.ts); the seam is the clock, and tests drive it. */
+  const dayApp = (clock: () => Date): RingMazeApp => {
+    const adapter = new InMemoryProgressAdapter()
+    return new RingMazeApp(mazes, new ProgressStore(adapter), { days: dayRegistry, clock })
+  }
+
+  it('exposes today’s section first, from the registry through the injected clock', () => {
+    const fresh = dayApp(() => JUNE_15_2026)
+    const sections = fresh.sections()
+    const day = sections[0]
+    expect(day).toMatchObject({ kind: 'day', label: 'Puzzle of the Day', dateLabel: '15 June' })
+    if (day === undefined || day.kind !== 'day') {
+      throw new Error('expected the day section first')
+    }
+    expect(day.card.day).toBe(166)
+    expect(day.card.maze).toBe(dayMazes()[165]!.maze)
+    // The progression sections follow unchanged, Custom still last.
+    expect(sections.slice(1).map((section) => section.kind)).toEqual([...Array(6).fill('tier'), 'custom'])
+  })
+
+  it('reads the clock where the section is built: a later instant offers the later day', () => {
+    let now = JUNE_15_2026
+    const fresh = dayApp(() => now)
+    expect(fresh.sections()[0]).toMatchObject({ kind: 'day' })
+    now = DEC_31_2028
+    const day = fresh.sections()[0]
+    expect(day).toMatchObject({ kind: 'day', dateLabel: '31 December' })
+    if (day === undefined || day.kind !== 'day') {
+      throw new Error('expected the day section')
+    }
+    expect(day.card.day).toBe(366)
+  })
+
+  it('has no day section when composed without the Day registry', () => {
+    const { app: bare } = app()
+    expect(bare.sections().map((section) => section.kind)).not.toContain('day')
   })
 })

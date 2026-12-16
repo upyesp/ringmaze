@@ -138,4 +138,10 @@ describe('the gallery menu\u2019s CSS (ticket #101)', () => {
     // muted border colour between Settings and the authoring pair.
     expect(blockOf('.gallery-menu-divider')).toMatch(/border-top:\s*1px solid var\(--border\)/)
   })
+
+  it('elevates the panel with a soft shadow', () => {
+    // The panel was border-only on a near-identical surface: a subtle
+    // dark-theme shadow lifts it off the gallery behind it.
+    expect(blockOf('.gallery-menu')).toMatch(/box-shadow:/)
+  })
 })

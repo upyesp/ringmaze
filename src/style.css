@@ -249,6 +249,7 @@ h1 {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
 }
 
 .gallery-menu-items {

@@ -60,6 +60,10 @@ _Avoid_: world, chapter, zone, difficulty level
 The 366 **Mazes** played as the **Puzzle of the Day**: built to the Warm-Up **Tier**'s rules without belonging to any **Tier**, and never shown as progression **Cards** or offered as **Templates**.
 _Avoid_: daily set, calendar Mazes, day tier
 
+**Day Maze**:
+One **Maze** of the **Day collection**, identified by its day number: 15 June's **Puzzle of the Day** is Day Maze 166.
+_Avoid_: daily maze, day puzzle
+
 **Puzzle of the Day**:
 The one **Maze** of the **Day collection** a day offers — the same for every player worldwide, shown on the **Gallery** in its own place above the progression **Cards**, always unlocked. Solving it offers a **Share**.
 _Avoid_: daily puzzle, today's maze, maze of the day

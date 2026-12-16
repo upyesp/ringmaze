@@ -11,11 +11,11 @@ import { expectParsMatch, expectRouteMatches } from './helpers/day-pins'
  * of the 366 Day Mazes fresh-solved against its checked-in pars and
  * Route, at the same pins the PR canary applies
  * (tests/content-day.test.ts, tests/helpers/day-pins.ts). The whole
- * collection takes ~10 minutes to re-solve — seven times the canary —
- * so PR tests never run it: this file joins the suite only behind the
- * gate below, and the Day replay workflow
- * (.github/workflows/day-replay.yml) sets the gate for its runs, where
- * the sixty story Mazes' replay (played-replay.test.ts) and every
+ * collection costs ~12 minutes to re-solve — 732 fresh solves, minutes
+ * the PR job must not spend — so PR tests run the twenty-day canary
+ * only, and this file joins the suite only behind the gate below. The
+ * Day replay workflow (.github/workflows/day-replay.yml) sets the gate
+ * for its runs, where the sixty story Mazes' replay (played-replay.test.ts) and every
  * other pin ride along in the same `pnpm test`. Locally:
  *
  *   DAY_REPLAY_FULL=1 pnpm exec vitest run tests/day-replay.test.ts

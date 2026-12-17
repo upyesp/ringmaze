@@ -1,0 +1,1490 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * The theme variables are written here only as no-JS / first-paint
+ * fallbacks (the Dark shell): the theme controller overwrites them with
+ * the active palette's values at boot and on every change (ADR 0011 —
+ * the palette module is the single source of truth, never this sheet).
+ */
+:root {
+  --bg: #0b1317;
+  --surface: #101d23;
+  --border: #22343c;
+  --text: #dfe7ea;
+  --muted: #8fa3a8;
+  --accent: #2dd4bf;
+  --fail: #ef4444;
+  --on-fail: #0b1317;
+  --notice: #fbbf24;
+  --star: #fbbf24;
+  --hint: #c084fc;
+  --wall-outer: #526d78;
+  --wall-inner: #8a7260;
+  --paddle: #7dd3fc;
+  --pocket: #fbbf24;
+  --trap: #ef4444;
+  --home: #22c55e;
+  --ball: #f8fafc;
+  --ball-stroke: #0b1317;
+  --tier-warm-up: #4ade80;
+  --tier-traps: #fb923c;
+  --tier-against-the-clock: #60a5fa;
+}
+
+/* A Tier section carries its accent; every card inside inherits it
+   (spec: "each Tier has its own accent palette within each theme"). The
+   landing demo wears its reel's Tier's accent the same way, from the
+   data-tier the mount sets on the svg — and so does a Custom Maze's
+   card, from the Tier whose rules it inherited (ADR 0022). */
+.tier-section[data-tier='warm-up'],
+.maze-demo[data-tier='warm-up'],
+.custom-card[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+.tier-section[data-tier='traps'],
+.maze-demo[data-tier='traps'],
+.custom-card[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+.tier-section[data-tier='against-the-clock'],
+.maze-demo[data-tier='against-the-clock'],
+.custom-card[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
+}
+
+.tier-section[data-tier='dense'],
+.maze-demo[data-tier='dense'],
+.custom-card[data-tier='dense'] {
+  --tier-accent: var(--tier-dense);
+}
+
+.tier-section[data-tier='ramps'],
+.maze-demo[data-tier='ramps'],
+.custom-card[data-tier='ramps'] {
+  --tier-accent: var(--tier-ramps);
+}
+
+.tier-section[data-tier='black-hole'],
+.maze-demo[data-tier='black-hole'],
+.custom-card[data-tier='black-hole'] {
+  --tier-accent: var(--tier-black-hole);
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px 8px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  /* Safe-area insets (ticket #15, spec: "the stage respects notches"):
+     the stage box — and so the canvas and the HUD drawn inside it —
+     keeps clear of the notch on every side. The insets live HERE, on
+     the container above Phaser's parent: Phaser letterboxes against its
+     parent's border box, so padding below this point would shift the
+     stage off-centre instead of shrinking it. The gallery, coach and
+     rotate prompt carry their own insets; they are position:fixed. */
+  padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+}
+
+h1 {
+  font-size: clamp(28px, 6vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The landing demo (GLOSSARY: Demo): the looping play-through under the
+   tagline — the Maze at human par speed. Sized like a Maze card's
+   preview, centred by the gallery's flex column; its markup reuses the
+   previews' named-part classes, so it draws with the theme's colours and
+   restyles live on a theme change. */
+#demo {
+  width: min(76vw, 340px);
+  line-height: 0;
+}
+
+#demo[hidden] {
+  display: none;
+}
+
+.maze-demo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.maze-demo .demo-ball {
+  fill: var(--ball);
+  stroke: var(--ball-stroke);
+  stroke-width: 1.5;
+}
+
+/* The reward pulse's halos (GLOSSARY: Home): the loop drives their
+   radii and opacity through the solved hold, with the pulse's one
+   maths (home-pulse.ts) — the flourish the scene draws on its canvas. */
+.maze-demo .demo-halo {
+  fill: var(--home);
+}
+
+/* The stage box: Phaser scales the 9:16 logical stage uniformly into
+   whatever room is left and letterboxes the rest. On a phone it gets the
+   full width: the page's own padding is a few pixels (main's safe-area
+   insets below are the rest), so the Maze and every target drawn in the
+   stage are as large as the screen allows (tests/layout.test.ts reads
+   these paddings and pins the targets' on-screen size). The notch safe
+   area is respected by main's insets, which shrink this box on notched
+   devices (ticket #15). */
+#game {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+#game canvas {
+  display: block;
+  max-width: 100%;
+  /* The play surface owns every gesture (ticket #15): touch-action none
+     kills double-tap zoom and scroll gestures on the canvas, and
+     selection stays off (the body's user-select alone is not enough —
+     it does not inherit into every engine's hit testing). */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The gallery: the app's DOM home screen, laid over the canvas (spec:
+   "Presentation — Gallery"; DOM UI with real buttons). */
+#gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+/* The app hides the screen by toggling hidden; this restores it against
+   the display:flex rule above. */
+#gallery[hidden] {
+  display: none;
+}
+
+.gallery-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gallery-total {
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The gallery menu button (the header's only control): a real button,
+   like every control (spec: "buttons are real DOM buttons"). The
+   button is the named anchor the open menu hangs from (ticket #102). */
+.menu-button {
+  min-height: 48px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  anchor-name: --gallery-menu-trigger;
+}
+
+/* The gallery menu (Settings · New Custom Maze · Import): the settings
+   sheet's dialog chrome, sized like the delete confirmation's.
+
+   Placement is the app's, not the UA's (ticket #102): the universal
+   reset already removed the UA's margin auto centering, which left the
+   open menu flush at (0,0) under the notch. Engines with CSS anchor
+   positioning hang the panel from the trigger — below it, centred on
+   it, flipping above when the trigger sits near the viewport bottom.
+   Engines without it get the same popover from the feature-detected
+   JS positioner (menu-placement.ts), which writes the dialog's
+   left/top; the fixed position and zero margins here are the base
+   both paths share — and the 8px gap is owned by exactly one
+   mechanism per path: the anchor path's margin below, the JS
+   positioner's arithmetic everywhere else (MENU_GAP_PX). */
+.gallery-menu {
+  margin: 0;
+  position: fixed;
+  position-anchor: --gallery-menu-trigger;
+  position-area: block-end;
+  justify-self: anchor-center;
+  position-try-fallbacks: --menu-flip-above, flip-block flip-inline;
+  width: min(92vw, 320px);
+  /* The UA gives modal dialogs max-height: calc(100% - 38px), and with
+     position-area that 100% resolves against the position-area region
+     — clamping the panel to a sliver instead of letting it overflow,
+     which is exactly what the try-tack flips need to fire. A viewport-
+     relative cap (the settings sheet's idiom) keeps the panel sized
+     against the viewport, so a below-placement that misses the
+     viewport overflows and flips above. */
+  max-height: min(80dvh, 640px);
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  /* The elevation dim is a deliberate literal (like the scrim's 55%
+     above): tuned against the gallery behind it, not themed. */
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+
+/* The anchor path's below-gap (the seam's MENU_GAP_PX): scoped by
+   exactly the properties the JS feature probe tests, so an engine
+   takes precisely one of the two mechanisms — an engine without
+   anchor positioning never sees this margin, and its positioner
+   counts the same 8px into its top. */
+@supports (anchor-name: --a) and (position-area: block-end) {
+  .gallery-menu {
+    margin-top: 8px;
+  }
+}
+
+/* The flipped-above tack: the gap moves to the panel's block-end
+   edge — the side facing the trigger when the panel hangs above it
+   (the base margin-top would sit on the wrong side there). One tack
+   covers the original flip-block / flip-block flip-inline pair: the
+   inline half flips span-all into itself. The built-in pair stays
+   behind it as the neither-side-fits last resort, where the spec's
+   block-axis margin swap keeps the gap on the same edge. */
+@position-try --menu-flip-above {
+  position-area: block-start;
+  margin-block-start: 0;
+  margin-block-end: 8px;
+}
+
+.gallery-menu-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The divider between Settings and the Custom-maze pair: a hairline in
+   the muted border colour (the flex gap spaces it from both groups). */
+.gallery-menu-divider {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.gallery-menu-item {
+  min-height: 48px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gallery-menu-item:hover {
+  border-color: var(--accent);
+}
+
+/* Tier sections in order (spec: "Gallery — Tier sections in order, each
+   with its name"): one section per Tier, a named heading over its ten
+   cards' list. The section carries the Tier's accent; cards inherit. */
+.tier-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+}
+
+.tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The gallery's Puzzle of the Day section (ADR 0025, ticket #79):
+   between the header and the progression Cards — one always-unlocked
+   button for today's Day Maze, before every Tier section. */
+.day-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The day card's date line: the fixed "15 June" label (never the
+   locale), quiet beside the name. */
+.day-date {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.tier-name,
+.day-name {
+  margin: 0;
+  color: var(--tier-accent, var(--accent));
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.maze-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  width: 100%;
+  padding-bottom: 8px;
+}
+
+.maze-card,
+.day-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--surface);
+  /* The Tier accent tints the card's edge; the fill keeps the surface.
+     The day card sets no --tier-accent: it wears the app accent (it is
+     no Tier's card, ADR 0025). */
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.maze-card:focus-visible,
+.day-card:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.maze-card:disabled {
+  /* Locked Mazes are dimmed and cannot be opened (ADR 0011: disabled,
+     not aria-disabled — the browser refuses and announces the state). */
+  opacity: 0.45;
+  cursor: default;
+}
+
+.maze-preview-frame {
+  width: 100%;
+  line-height: 0;
+}
+
+.maze-preview {
+  width: 100%;
+  height: auto;
+}
+
+/* The previews draw the Maze from the same named colours the scene uses:
+   the theme controller's variables, so previews restyle live. The landing
+   demo's markup (demo-screen.ts) reuses these same named parts, so the
+   Maze it plays wears the theme too. */
+.maze-preview .wall,
+.maze-demo .wall,
+.editor-maze .wall {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+/* Each Ring's Walls wear that Ring's colour, and its Channel fills with
+   the same hue at half alpha (ADR 0019): two walls to a Ring, and the
+   pairs tell apart at a glance. */
+.maze-preview .wall-outer,
+.maze-demo .wall-outer,
+.editor-maze .wall-outer {
+  stroke: var(--wall-outer);
+}
+
+.maze-preview .wall-inner,
+.maze-demo .wall-inner,
+.editor-maze .wall-inner {
+  stroke: var(--wall-inner);
+}
+
+.maze-preview .channel-fill,
+.maze-demo .channel-fill,
+.editor-maze .channel-fill {
+  fill-opacity: 0.5;
+}
+
+.maze-preview .channel-outer,
+.maze-demo .channel-outer,
+.editor-maze .channel-outer {
+  fill: var(--wall-outer);
+}
+
+.maze-preview .channel-inner,
+.maze-demo .channel-inner,
+.editor-maze .channel-inner {
+  fill: var(--wall-inner);
+}
+
+.maze-preview .paddle,
+.maze-demo .paddle,
+.editor-maze .paddle {
+  stroke: var(--paddle);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .pocket-lip,
+.maze-demo .pocket-lip,
+.editor-maze .pocket-lip {
+  stroke: var(--pocket);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+/* A Cove's checker, between its lips: the lips' colour, as the scene fills it. */
+.maze-preview .cove-check,
+.maze-demo .cove-check,
+.editor-maze .cove-check {
+  fill: var(--pocket);
+}
+
+.maze-preview .trap,
+.maze-demo .trap,
+.editor-maze .trap {
+  fill: var(--trap);
+  /* As clearly as the scene draws it: the one hazard is never floor. */
+  fill-opacity: 0.5;
+  stroke: var(--trap);
+  stroke-width: 2;
+}
+
+.maze-preview .home,
+.maze-demo .home,
+.editor-maze .home {
+  fill: var(--home);
+}
+
+/* A Jump's parts: the Ramp reads as launch structure (the Paddle's
+   colour), the Chasm as the one other hazard — a hole in the floor,
+   edged in the Trap's colour. The fixed floor under the pair draws in
+   its Ring's own colour: it bridges that Ring's Channel (ADR 0019). */
+.maze-preview .ramp,
+.maze-demo .ramp,
+.editor-maze .ramp {
+  fill: none;
+  stroke: var(--paddle);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .chasm,
+.maze-demo .chasm,
+.editor-maze .chasm {
+  fill: none;
+  stroke: var(--trap);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+
+.maze-preview .fixed-floor,
+.maze-demo .fixed-floor,
+.editor-maze .fixed-floor {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.maze-preview .floor-outer,
+.maze-demo .floor-outer,
+.editor-maze .floor-outer {
+  stroke: var(--wall-outer);
+}
+
+.maze-preview .floor-inner,
+.maze-demo .floor-inner,
+.editor-maze .floor-inner {
+  stroke: var(--wall-inner);
+}
+
+/* A Black Hole Maze's backdrop and hub: the deep-space disc behind the
+   Maze, the dark core and the accretion ring at its centre. */
+.maze-preview .bh-backdrop,
+.maze-demo .bh-backdrop,
+.editor-maze .bh-backdrop {
+  fill: color-mix(in srgb, var(--bg) 82%, var(--tier-accent, var(--accent)));
+}
+
+.maze-preview .bh-star,
+.maze-demo .bh-star,
+.editor-maze .bh-star {
+  fill: var(--text);
+  fill-opacity: 0.55;
+}
+
+.maze-preview .bh-core,
+.maze-demo .bh-core,
+.editor-maze .bh-core {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.maze-preview .bh-ring,
+.maze-demo .bh-ring,
+.editor-maze .bh-ring {
+  fill: none;
+  stroke: var(--tier-accent, var(--accent));
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  stroke-opacity: 0.9;
+}
+
+/* The preview's Spout wears the Maze's Tier accent, like the stage's. */
+.maze-preview .spout,
+.maze-demo .spout,
+.editor-maze .spout {
+  fill: var(--tier-accent, var(--accent));
+}
+
+.maze-preview .spout-stem,
+.maze-demo .spout-stem,
+.editor-maze .spout-stem {
+  stroke: var(--tier-accent, var(--accent));
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.maze-preview .timer-badge circle,
+.maze-demo .timer-badge circle,
+.editor-maze .timer-badge circle {
+  fill: none;
+  stroke: var(--star);
+  stroke-width: 2.5;
+}
+
+.maze-preview .timer-badge line,
+.maze-demo .timer-badge line,
+.editor-maze .timer-badge line {
+  stroke: var(--star);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.maze-name {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.maze-stars {
+  color: var(--star);
+  font-size: 16px;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.maze-best {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.maze-lock {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The Unverified marker (ticket #55): the Custom Card's honest label
+   while its first-open verification has not succeeded. */
+.maze-unverified {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The settings sheet: a real dialog over the gallery (spec: "a settings
+   sheet from the gallery"). Its controls are real buttons; the native
+   dialog gives focus trapping and Escape for free. */
+.settings-sheet,
+.custom-delete {
+  width: min(92vw, 420px);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+/* One placement behind every modal dialog, like the one scrim behind
+   them (ticket #103): placement is owned here, not left to the UA.
+   The UA centres a modal dialog with margin auto, but the global
+   margin reset (above) kills that, so current Chromium lands each
+   dialog flush at the top-left corner (0,0) — and on Android, under
+   the status-bar notch. Explicitly centring both axes over the scrim
+   fixes both. max-height is owned here too, because UA clamps
+   misbehave once placement is owned (menu lesson, #102): the
+   settings sheet's min(80dvh, 640px) cap with overflow-y becomes the
+   shared behaviour, so the tiny delete confirm and the tall import
+   and save dialogs scroll the same way instead of clipping. One home
+   per fact: each dialog's own section styles only its body (widths,
+   padding, fields); the gallery menu is exempt — its anchored
+   placement is its own (#102). */
+.settings-sheet,
+.custom-delete,
+.custom-import,
+.editor-save-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: min(80dvh, 640px);
+  overflow-y: auto;
+}
+
+/* One scrim behind every modal dialog: the same dim, one rule (each
+   dialog's own section styles only its body). */
+.settings-sheet::backdrop,
+.custom-delete::backdrop,
+.custom-import::backdrop,
+.editor-save-dialog::backdrop,
+.gallery-menu::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.settings-sheet h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.settings-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 16px 0 8px;
+}
+
+.theme-picker {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-choice {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* The picked theme is pressed: marked for AT with aria-pressed, shown
+   with the accent edge. */
+.theme-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The sound toggle (ticket #14): a full-width pressed-state button like
+   the theme choices, reusing the same variables — no new colours. */
+.settings-sound-toggle {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* Pressed (sound on) reads like the picked theme: the accent edge. */
+.settings-sound-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-reset {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--fail);
+  border-radius: 10px;
+  color: var(--fail);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-close {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-confirm-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.settings-confirm-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.settings-cancel,
+.settings-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.settings-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.settings-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: var(--on-fail);
+}
+
+/* Every control is keyboard focusable with a visible focus (spec:
+   "controls are real DOM buttons, keyboard focusable with visible focus
+   styles"): the accent outline, same as the cards. */
+.menu-button:focus-visible,
+.theme-choice:focus-visible,
+.settings-sound-toggle:focus-visible,
+.settings-reset:focus-visible,
+.settings-close:focus-visible,
+.settings-cancel:focus-visible,
+.settings-confirm:focus-visible,
+.gallery-menu-item:focus-visible,
+.custom-action:focus-visible,
+.custom-delete-cancel:focus-visible,
+.custom-delete-confirm:focus-visible,
+.custom-import-action:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The gallery's Custom section (ADR 0022, ticket #47): below the Tier
+   sections — the player's Mazes under the campaign. Same layout idiom
+   as a Tier section; it renders only while Custom Mazes exist
+   (hide-empty) — the menu carries the authoring entries, so an empty
+   section is a heading to nowhere. */
+.custom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* One Custom Maze's workbench card (spec story 34). The card is a
+   container — its actions are the real buttons, so no nested-interactive
+   trap — carrying its inherited Tier's accent in the same --tier-accent
+   variable the Tier sections map from data-tier. */
+.custom-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+/* The workbench's action row: four real buttons — Play, Edit, Share,
+   Delete — routing through the app, which owns every rule. */
+.custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.custom-action {
+  padding: 5px 10px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* The delete confirmation (spec story 35): the ask before the loss.
+   Shares the settings sheet's dialog chrome; its destructive button is
+   the reset button's danger styling. */
+.custom-delete h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.custom-delete-body {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.custom-delete-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.custom-delete-cancel,
+.custom-delete-confirm {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-delete-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.custom-delete-confirm {
+  background: var(--fail);
+  border: 1px solid var(--fail);
+  color: var(--on-fail);
+}
+
+/* What Share's copy announced (spec story 37): a live region under the
+   header — one line, quiet, not a dialog of its own. */
+.custom-share-status {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 1em;
+}
+
+/* The import dialog (spec stories 38–43, ticket #48): the settings
+   sheet's dialog chrome, with room for the paste field. */
+.custom-import {
+  width: min(92vw, 480px);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+}
+
+.custom-import h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.custom-import-intro {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.custom-import-paste {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 132px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.custom-import-paste[hidden] {
+  display: none;
+}
+
+.custom-import-status {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+
+.custom-import-status:empty {
+  display: none;
+}
+
+.custom-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.custom-import-action {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.custom-import textarea:focus-visible,
+.custom-import-action:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: the scene honours the preference through its flag; the
+   DOM keeps no essential animation, so it simply has none.
+
+   `none`, never a tiny duration. `transition-duration: 0.01ms` creates a
+   transition on EVERY property (`transition-property` defaults to `all`),
+   and Phaser sizes and places its canvas by writing inline styles and
+   measuring synchronously: it read the canvas where it still was, cached
+   that, and mapped every pointer there until its own half-secondly check
+   caught up — the whole game ignoring the first touches of a Maze for
+   anyone with the preference on. With no transition the measurement is
+   final in the same frame. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The rotate-to-portrait prompt (ticket #15): shown INSTEAD of the game
+   on a phone held landscape — opaque, above every other surface, and
+   swallowing touches so nothing behind it is reachable. Its content
+   keeps clear of the notch like every other screen. */
+#rotate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#rotate[hidden] {
+  display: none;
+}
+
+.rotate-icon {
+  font-size: 64px;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.rotate-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.rotate-detail {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* The first-run coach (ticket #15): two prompts over the play surface,
+   at the bottom where the controls live. pointer-events none — every
+   touch reaches the play surface, because the coach's steps complete
+   through the player's REAL gestures. Its content keeps clear of the
+   home indicator via the safe-area inset. */
+#coach {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#coach[hidden] {
+  display: none;
+}
+
+.coach-prompt {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 20px;
+}
+
+/* The coach's bob is non-essential animation: it exists only while the
+   player has NOT asked for reduced motion (spec: "reduced-motion
+   preferences respected"). The JS half (motion.ts, data-reduced-motion)
+   is the named seam for the settings ticket's canvas-side work. */
+@media (prefers-reduced-motion: no-preference) {
+  .coach-prompt {
+    animation: coach-bob 1.6s ease-in-out infinite;
+  }
+
+  @keyframes coach-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+}
+
+/* The Custom Maze editor (ADR 0022, ticket #50): the authoring screen —
+   the Template picker, the board drawn exactly as the Maze will play,
+   the rules read-only, the naming field, and the save dialog's states.
+   Same visual idioms as the gallery: surface cards, the accent outline
+   for focus, the Tier accent carried by data-tier. */
+#editor {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+#editor[hidden] {
+  display: none;
+}
+
+.editor-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 480px);
+}
+
+.editor-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.editor-back {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-intro {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The footer below the board reads top-to-bottom like the pane: the
+   locked rules, then Back and Save together on one row (the editing
+   pane has no read-only title above: the name field is the Maze's one
+   name). */
+.editor-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 480px);
+}
+
+.editor-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* The board: the Maze, square, at its viewBox reach — the markers sit
+   in the same svg coordinate system, so what you can grab is exactly
+   what you can see. */
+.editor-board-frame {
+  width: min(92vw, 480px);
+  aspect-ratio: 1;
+  touch-action: none;
+  cursor: grab;
+}
+
+.editor-board-frame:active {
+  cursor: grabbing;
+}
+
+.editor-maze {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The marker layer: one circle per part, over the drawn Maze. The
+   selected part wears the accent; the dragged one, the fail colour. */
+.editor-marker {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.editor-marker-gate,
+.editor-marker-pocket {
+  stroke: color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
+.editor-marker-cove {
+  stroke: color-mix(in srgb, var(--star) 75%, transparent);
+}
+
+.editor-marker-trap {
+  stroke: color-mix(in srgb, var(--fail) 75%, transparent);
+}
+
+.editor-marker-jump,
+.editor-marker-paddle {
+  stroke: color-mix(in srgb, var(--tier-accent, var(--accent)) 85%, transparent);
+}
+
+.editor-marker-selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.editor-marker-dragging {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* The rules (story 16): displayed, locked — no input exists. */
+.editor-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  width: 100%;
+}
+
+/* The naming field (stories 18–20): a real field with its label. */
+.editor-naming {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.editor-name-label {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+
+.editor-name-input {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The part controls: one icon-and-word button per kind, remove for the
+   selection. The icons are miniatures of the parts themselves (see
+   editor-part-icons.ts) — the same named shapes the previews draw. */
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.editor-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.editor-action-icon {
+  width: 34px;
+  height: 26px;
+  display: block;
+}
+
+.editor-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.editor-save {
+  padding: 12px 32px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--bg);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The drag flag (story 48): said where the drags are. */
+.editor-flag {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The pane's refusals and warnings (the inline line the loader's
+   reasons render in): the theme's caution amber — noticeable, not the
+   alarming fail red, which stays for real failures. */
+.editor-error {
+  color: var(--notice);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* The Template picker: one button per Template, the played set and the
+   stored Customs alike (spec story 3). */
+.editor-templates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 480px);
+}
+
+.editor-template {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tier-accent, var(--accent)) 45%, var(--border));
+  border-radius: 12px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-template-kind {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The save dialog (the T5 states): "Verifying…" with cancel, the
+   once-only Try-again, the refusal with the stuck hint, "too complex".
+   Native dialog gives focus trapping and Escape for free. */
+.editor-save-dialog {
+  width: min(92vw, 420px);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font: inherit;
+}
+
+.editor-save-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.editor-stuck-hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.editor-save-dialog button {
+  padding: 10px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* Every editor control is keyboard focusable with a visible focus
+   (spec story 48, ADR 0011): the accent outline, same as the cards. */
+.editor-back:focus-visible,
+.editor-name-input:focus-visible,
+.editor-action:focus-visible,
+.editor-save:focus-visible,
+.editor-template:focus-visible,
+.editor-save-dialog button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The editor wears the open draft's Tier accent (ADR 0022: a clone
+   keeps its Template's rules — its colour says which). */
+#editor[data-tier='warm-up'] {
+  --tier-accent: var(--tier-warm-up);
+}
+
+#editor[data-tier='traps'] {
+  --tier-accent: var(--tier-traps);
+}
+
+#editor[data-tier='against-the-clock'] {
+  --tier-accent: var(--tier-against-the-clock);
+}
+
+#editor[data-tier='dense'] {
+  --tier-accent: var(--tier-dense);
+}
+
+#editor[data-tier='ramps'] {
+  --tier-accent: var(--tier-ramps);
+}
+
+#editor[data-tier='black-hole'] {
+  --tier-accent: var(--tier-black-hole);
+}

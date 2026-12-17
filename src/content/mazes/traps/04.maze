@@ -1,0 +1,26 @@
+# Maze 4 · Traps · transcribed from seed "zephyr-42" (generator v4)
+
+maze 4
+tier traps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 251, span 21
+gate rim        at 133, span 22
+gate rim        at 67, span 22
+gate moat-outer at 56, span 29
+gate moat-outer at 321, span 27
+gate moat-outer at 259, span 29
+paddle outer    at 84
+trap at 158, span 23
+
+# --- Inner Ring ---
+gate moat-inner at 56, span 22
+gate moat-inner at 259, span 21
+gate home       at 194, span 36
+paddle inner    at 225
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

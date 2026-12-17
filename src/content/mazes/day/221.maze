@@ -1,0 +1,21 @@
+# Day Maze 221 · Puzzle of the Day · transcribed from seed "daily-221" (generator v4)
+
+maze 221
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 298, span 21
+gate moat-outer at 69, span 29
+gate moat-outer at 166, span 29
+gate moat-outer at 263, span 27
+paddle outer    at 331
+
+# --- Inner Ring ---
+gate moat-inner at 69, span 23
+gate home       at 208, span 36
+paddle inner    at 243
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

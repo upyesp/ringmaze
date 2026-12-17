@@ -1,0 +1,30 @@
+# Maze 2 · Against the Clock · transcribed from seed "paprika" (generator v4)
+
+maze 2
+tier against-the-clock
+timer on
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 135, span 21
+gate rim        at 98, span 21
+gate rim        at 259, span 22
+gate rim        at 222, span 23
+gate moat-outer at 138, span 25
+gate moat-outer at 86, span 28
+gate moat-outer at 231, span 27
+gate moat-outer at 187, span 26
+paddle outer    at 61
+trap at 183, span 21
+trap at 263, span 23
+
+# --- Inner Ring ---
+gate moat-inner at 86, span 21
+gate moat-inner at 138, span 21
+gate home       at 240, span 34
+paddle inner    at 269
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

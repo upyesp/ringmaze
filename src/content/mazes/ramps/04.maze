@@ -1,0 +1,34 @@
+# Maze 4 · Ramps · transcribed from seed "catapult" (generator v4)
+
+maze 4
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 62, span 21
+gate rim        at 262, span 21
+gate rim        at 298, span 22
+gate rim        at 118, span 21
+gate moat-outer at 306, span 30
+gate moat-outer at 176, span 27
+gate moat-outer at 84, span 26
+gate moat-outer at 246, span 25
+gate moat-outer at 124, span 28
+paddle outer    at 227
+trap at 236, span 24
+trap at 197, span 18
+trap at 124, span 23
+
+# --- Inner Ring ---
+gate moat-inner at 176, span 22
+gate moat-inner at 124, span 22
+gate moat-inner at 306, span 25
+gate home       at 15, span 33
+paddle inner    at 358
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 154 to 143
+jump from 220 to 231

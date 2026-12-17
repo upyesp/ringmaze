@@ -1,0 +1,33 @@
+# Maze 4 · Dense · transcribed from seed "mosh-pit" (generator v4)
+
+maze 4
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 110, span 21
+gate rim        at 136, span 21
+gate rim        at 238, span 22
+gate moat-outer at 151, span 26
+gate moat-outer at 119, span 28
+gate moat-outer at 249, span 28
+gate moat-outer at 192, span 26
+gate moat-outer at 296, span 25
+paddle outer    at 158
+trap at 141, span 25
+trap at 211, span 22
+trap at 253, span 27
+
+# --- Inner Ring ---
+gate moat-inner at 249, span 23
+gate moat-inner at 119, span 24
+gate moat-inner at 296, span 21
+gate home       at 38, span 36
+gate home       at 180, span 35
+paddle inner    at 68
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+cove at 326
+pocket at 0

@@ -1,0 +1,30 @@
+{
+  "name": "rotate",
+  "width": 667,
+  "height": 375,
+  "dsf": 2,
+  "marks": [
+    {
+      "term": "Rotate prompt",
+      "x": 30,
+      "y": 34,
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "term": "Rotate icon",
+      "x": 333.5,
+      "y": 155.5
+    },
+    {
+      "term": "Rotate title",
+      "x": 333.4921875,
+      "y": 210.5
+    },
+    {
+      "term": "Rotate detail",
+      "x": 333.4921875,
+      "y": 242.5
+    }
+  ]
+}

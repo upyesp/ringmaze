@@ -1,0 +1,34 @@
+# Maze 5 · Ramps · transcribed from seed "birdman" (generator v4)
+
+maze 5
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 331, span 22
+gate rim        at 228, span 23
+gate rim        at 64, span 22
+gate rim        at 257, span 22
+gate moat-outer at 95, span 28
+gate moat-outer at 323, span 26
+gate moat-outer at 256, span 26
+gate moat-outer at 147, span 29
+gate moat-outer at 214, span 27
+paddle outer    at 346
+trap at 222, span 19
+trap at 157, span 27
+trap at 273, span 26
+
+# --- Inner Ring ---
+gate moat-inner at 256, span 21
+gate moat-inner at 147, span 23
+gate moat-inner at 214, span 22
+gate home       at 57, span 30
+paddle inner    at 81
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 149 to 138
+jump from 209 to 219

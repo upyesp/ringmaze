@@ -1,0 +1,34 @@
+# Maze 2 · Ramps · transcribed from seed "ski-jump" (generator v4)
+
+maze 2
+tier ramps
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 237, span 21
+gate rim        at 276, span 21
+gate rim        at 332, span 21
+gate rim        at 69, span 21
+gate moat-outer at 149, span 29
+gate moat-outer at 73, span 29
+gate moat-outer at 271, span 29
+gate moat-outer at 224, span 29
+gate moat-outer at 327, span 26
+paddle outer    at 306
+trap at 216, span 25
+trap at 261, span 25
+trap at 134, span 23
+
+# --- Inner Ring ---
+gate moat-inner at 149, span 21
+gate moat-inner at 73, span 24
+gate moat-inner at 327, span 22
+gate home       at 270, span 30
+paddle inner    at 341
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0
+jump from 152 to 141
+jump from 216 to 227

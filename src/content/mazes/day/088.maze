@@ -1,0 +1,22 @@
+# Day Maze 88 · Puzzle of the Day · transcribed from seed "daily-088" (generator v4)
+
+maze 88
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 238, span 21
+gate rim        at 100, span 21
+gate moat-outer at 132, span 27
+gate moat-outer at 83, span 27
+gate moat-outer at 270, span 28
+paddle outer    at 144
+
+# --- Inner Ring ---
+gate moat-inner at 132, span 23
+gate home       at 278, span 36
+paddle inner    at 311
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

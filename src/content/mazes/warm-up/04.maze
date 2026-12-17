@@ -1,0 +1,21 @@
+# Maze 4 · Warm-Up · transcribed from seed "t-1000" (generator v4)
+
+maze 4
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 291, span 23
+gate moat-outer at 230, span 26
+gate moat-outer at 292, span 26
+gate moat-outer at 193, span 27
+paddle outer    at 237
+
+# --- Inner Ring ---
+gate moat-inner at 292, span 21
+gate home       at 84, span 36
+paddle inner    at 115
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

@@ -1,0 +1,33 @@
+# Maze 8 · Against the Clock · transcribed from seed "spindle" (generator v4)
+# nudged: gate rim 286 → 287
+
+maze 8
+tier against-the-clock
+timer on
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 317, span 21
+gate rim        at 228, span 22
+gate rim        at 287, span 21
+gate moat-outer at 248, span 25
+gate moat-outer at 200, span 27
+gate moat-outer at 119, span 27
+gate moat-outer at 156, span 26
+paddle outer    at 298
+trap at 137, span 21
+trap at 193, span 21
+trap at 245, span 26
+
+# --- Inner Ring ---
+gate moat-inner at 156, span 21
+gate moat-inner at 248, span 21
+gate moat-inner at 119, span 21
+gate home       at 309, span 30
+gate home       at 50, span 32
+paddle inner    at 343
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

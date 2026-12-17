@@ -1,0 +1,21 @@
+# Day Maze 351 · Puzzle of the Day · transcribed from seed "daily-351" (generator v4)
+
+maze 351
+collection day
+
+# --- Outer Ring ---
+gate rim        at 0, span 23
+gate rim        at 330, span 21
+gate moat-outer at 236, span 28
+gate moat-outer at 285, span 29
+gate moat-outer at 85, span 26
+paddle outer    at 219
+
+# --- Inner Ring ---
+gate moat-inner at 85, span 21
+gate home       at 224, span 32
+paddle inner    at 256
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

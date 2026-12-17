@@ -1,0 +1,33 @@
+# Maze 10 · Against the Clock · transcribed from seed "kestrel" (generator v4)
+
+maze 10
+tier against-the-clock
+timer on
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 284, span 22
+gate rim        at 328, span 22
+gate rim        at 249, span 22
+gate rim        at 97, span 21
+gate moat-outer at 213, span 28
+gate moat-outer at 59, span 28
+gate moat-outer at 266, span 28
+gate moat-outer at 104, span 26
+gate moat-outer at 147, span 29
+paddle outer    at 341
+trap at 268, span 25
+trap at 198, span 21
+trap at 136, span 22
+
+# --- Inner Ring ---
+gate moat-inner at 266, span 23
+gate moat-inner at 104, span 21
+gate moat-inner at 213, span 21
+gate home       at 44, span 36
+paddle inner    at 87
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

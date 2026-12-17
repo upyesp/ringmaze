@@ -1,0 +1,32 @@
+# Maze 10 · Dense · transcribed from seed "stacked-deck" (generator v4)
+
+maze 10
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 247, span 21
+gate rim        at 102, span 22
+gate rim        at 277, span 22
+gate rim        at 63, span 21
+gate moat-outer at 158, span 29
+gate moat-outer at 117, span 30
+gate moat-outer at 210, span 26
+gate moat-outer at 248, span 25
+paddle outer    at 241
+trap at 253, span 27
+trap at 188, span 19
+trap at 124, span 24
+
+# --- Inner Ring ---
+gate moat-inner at 158, span 22
+gate moat-inner at 248, span 21
+gate moat-inner at 117, span 23
+gate home       at 308, span 33
+gate home       at 10, span 33
+paddle inner    at 331
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+pocket at 0

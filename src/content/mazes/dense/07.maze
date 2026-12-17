@@ -1,0 +1,32 @@
+# Maze 7 · Dense · transcribed from seed "hoarder" (generator v4)
+
+maze 7
+tier dense
+
+# --- Outer Ring ---
+gate rim        at 0, span 21
+gate rim        at 70, span 22
+gate rim        at 238, span 21
+gate rim        at 109, span 21
+gate moat-outer at 230, span 27
+gate moat-outer at 302, span 27
+gate moat-outer at 71, span 28
+gate moat-outer at 262, span 30
+paddle outer    at 20
+trap at 229, span 22
+trap at 275, span 27
+trap at 126, span 21
+
+# --- Inner Ring ---
+gate moat-inner at 71, span 23
+gate moat-inner at 302, span 22
+gate moat-inner at 262, span 23
+gate home       at 206, span 35
+gate home       at 12, span 33
+paddle inner    at 247
+
+# --- Fixed parts (never turn) ---
+cove at 20
+cove at 340
+cove at 326
+pocket at 0

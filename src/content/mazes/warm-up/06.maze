@@ -1,0 +1,22 @@
+# Maze 6 · Warm-Up · transcribed from seed "paprika" (generator v4)
+
+maze 6
+tier warm-up
+
+# --- Outer Ring ---
+gate rim        at 0, span 22
+gate rim        at 135, span 21
+gate rim        at 98, span 21
+gate moat-outer at 259, span 29
+gate moat-outer at 222, span 29
+gate moat-outer at 138, span 27
+paddle outer    at 206
+
+# --- Inner Ring ---
+gate moat-inner at 138, span 22
+gate home       at 281, span 31
+paddle inner    at 312
+
+# --- Fixed parts (never turn) ---
+cove at 20
+pocket at 0

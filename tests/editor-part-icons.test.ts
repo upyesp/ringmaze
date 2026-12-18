@@ -17,15 +17,16 @@ describe('the part-control miniatures', () => {
 
   it('the blocker shows near-parallel lips with the checkerboard filling the wedge between them', () => {
     const svg = partIconSvg('blocker')
-    // Two lips, within a few units of vertical — the rim Pocket's own
-    // taper, not the old 40° V.
+    // Two lips, within ~9 units of vertical at the outer end — the
+    // rim Pocket's near-parallel taper (0.2 rad a side, against the
+    // old V's 40° a side).
     const lips = [...svg.matchAll(/class="pocket-lip" d="M ([\d.]+) ([\d.]+) L ([\d.]+) ([\d.]+)"/g)].map((match) =>
       [Number(match[1]), Number(match[3])].map((x) => Math.abs(x - 32)),
     )
     expect(lips).toHaveLength(2)
     for (const lip of lips) {
       for (const offset of lip) {
-        expect(offset).toBeLessThan(7)
+        expect(offset).toBeLessThan(10)
       }
     }
     // The checker is the board's own clipped square grid: a dozen-odd

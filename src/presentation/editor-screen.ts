@@ -1,7 +1,7 @@
 import { mazeViewBoxReach, mazeSvgMarkup } from './maze-preview'
 import { partIconSvg } from './editor-part-icons'
 import type { RingMazeApp } from '../session/app'
-import { partPositions, EditorSurface } from '../session/editor-surface'
+import { partPositions, EditorSurface, isStructuralPart } from '../session/editor-surface'
 import type { EditorFlowState } from '../session/editor-flow'
 import type { AddablePartKind } from '../session/editor'
 import type { SaveGateState } from '../session/save-gate'
@@ -12,11 +12,11 @@ import type { SolveAttempt } from '../content/solver'
  * the Template picker and the authoring board, as DOM UI — real
  * buttons and fields, keyboard focusable, focus visible (ADR 0011) —
  * with the Maze drawn exactly as it will play: the same markup pieces
- * the gallery's previews draw ({@link mazeSvgMarkup}), plus a selection
- * layer whose geometry IS the hit-area geometry ({@link partPositions}).
- * The rings stay hidden while nothing is picked — the board shows the
- * Maze as it plays — and a picked part wears a ring exactly where the
- * pointer grabs it.
+ * the gallery's previews draw ({@link mazeSvgMarkup}), plus a marker
+ * layer whose geometry IS the hit-area geometry ({@link partPositions}
+ * — what you can grab is exactly what you can see). The Maze's
+ * structural parts ({@link isStructuralPart}) wear no marker and take
+ * no grab.
  *
  * The screen renders the editor flow's states and drives its methods;
  * it decides nothing. Drags speak the game's gesture vocabulary into
@@ -202,15 +202,15 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   frame.addEventListener('pointerup', endGesture)
   frame.addEventListener('pointercancel', endGesture)
 
-  /** The board: the Maze as it plays, plus the selection layer — rings
-   * hidden at rest, shown on the picked part only. The circles stay in
-   * the DOM: their centres are the part positions (the hit-area
-   * geometry) and the selected/dragged classes light them. */
+  /** The board: the Maze as it plays, plus the marker layer — one
+   * circle per editable part; the structural parts (the Entry Gate,
+   * the hub Pocket) wear no marker and take no grab. */
   const renderBoard = (state: Extract<EditorFlowState, { phase: 'editing' }>): void => {
     const maze = state.draft.file.maze
     const reach = mazeViewBoxReach(maze)
     const viewBox = `${maze.centre.x - reach} ${maze.centre.y - reach} ${reach * 2} ${reach * 2}`
     const markers = partPositions(state.draft)
+      .filter((position) => !isStructuralPart(state.draft, position.ref))
       .map((position) => {
         const selected = state.selected !== null && state.selected.kind === position.ref.kind && state.selected.index === position.ref.index
         const dragging = surface.draggingRef !== null && surface.draggingRef.kind === position.ref.kind && surface.draggingRef.index === position.ref.index

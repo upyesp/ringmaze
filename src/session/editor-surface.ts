@@ -17,10 +17,11 @@ import type { EditorFlow } from './editor-flow'
  * The surface is DOM-free: points are maze-model stage units — the
  * same coordinates the scene speaks — so the presentation only maps
  * real pointer events into them. It owns no draft: the flow does.
- * The screen reads {@link partPositions} to place each part's
- * selection ring (hidden while nothing is picked) over the board,
- * and the hit areas use the same geometry — the ring sits exactly
- * where your pointer grabs.
+ * The screen reads {@link partPositions} to place each part's marker
+ * over the board, and the hit areas use the same geometry — what you
+ * can grab is exactly what you can see. The Maze's structural parts
+ * ({@link isStructuralPart}) are the exception on both counts: no
+ * marker, no grab.
  */
 
 /** A part's on-board position: where its selection ring is drawn
@@ -56,7 +57,7 @@ const gateRadius = (draft: EditorDraft, gate: GateEntry): number => {
  * Every part of the draft with its on-board position — gates on their
  * walls, paddles mid-lip, blockers matching their pockets (the hub Pocket
  * last, as the loader builds it), traps and jumps on their floors.
- * This is the ONE geometry the selection rings and the hit areas read.
+ * This is the ONE geometry the markers and the hit areas read.
  */
 export function partPositions(draft: EditorDraft): PartPosition[] {
   const content = draft.file.content
@@ -97,12 +98,38 @@ export function partPositions(draft: EditorDraft): PartPosition[] {
   return positions
 }
 
-/** The nearest position to a point, with its distance — or null when
- * everything is out of reach. */
+/**
+ * The Maze's structural parts: the plumbing every Maze is built on,
+ * which the editor offers no editing of — no marker, no grab, no
+ * Remove. The Entry Gate (GLOSSARY: the rim Gate at 12 o'clock that
+ * admits the Ball from the Spout) and the hub Pocket (the centre
+ * Pocket, pinned at 12 o'clock by the language) carry the Maze's
+ * identity; a Custom Maze is authored around them, never by moving
+ * or deleting them.
+ */
+export function isStructuralPart(draft: EditorDraft, ref: PartRef): boolean {
+  if (ref.kind === 'pocket') {
+    return true
+  }
+  if (ref.kind === 'gate') {
+    const gate = draft.file.content.gates[ref.index]
+    return gate !== undefined && gate.wall === 'rim' && gate.degree === 0
+  }
+  return false
+}
+
+/** The nearest editable position to a point, with its distance — or
+ * null when everything in reach is out of reach. The structural
+ * parts never win a pointer: a grab at the Entry Gate or the hub
+ * Pocket behaves as open water (the selection clears, nothing
+ * drags). */
 const nearestPart = (draft: EditorDraft, point: { x: number; y: number }): { position: PartPosition; distance: number } | null => {
   const centre = draft.file.maze.centre
   let best: { position: PartPosition; distance: number } | null = null
   for (const position of partPositions(draft)) {
+    if (isStructuralPart(draft, position.ref)) {
+      continue
+    }
     const px = centre.x + position.radius * Math.cos(position.angle)
     const py = centre.y + position.radius * Math.sin(position.angle)
     const distance = Math.hypot(point.x - px, point.y - py)

@@ -1242,16 +1242,33 @@ h1 {
   display: block;
 }
 
-/* The marker layer: one circle per part, over the drawn Maze — the same
-   geometry the hit areas read (partPositions), so the ring sits exactly
-   where your pointer grabs. Hidden at rest: the board shows the Maze as
-   it plays, with no selector rings. A ring appears only once a part is
-   picked — on the selected part (the Remove button's target), and while
-   it follows the pointer, on the dragged one. */
+/* The marker layer: one circle per editable part, over the drawn Maze.
+   The Maze's structural parts (the Entry Gate, the hub Pocket) render
+   no circle and take no grab. The selected part wears the accent; the
+   dragged one, the fail colour. */
 .editor-marker {
   fill: transparent;
-  stroke: none;
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 1.5;
   pointer-events: none;
+}
+
+.editor-marker-gate,
+.editor-marker-pocket {
+  stroke: color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
+.editor-marker-blocker {
+  stroke: color-mix(in srgb, var(--star) 75%, transparent);
+}
+
+.editor-marker-trap {
+  stroke: color-mix(in srgb, var(--fail) 75%, transparent);
+}
+
+.editor-marker-jump,
+.editor-marker-paddle {
+  stroke: color-mix(in srgb, var(--tier-accent, var(--accent)) 85%, transparent);
 }
 
 .editor-marker-selected {

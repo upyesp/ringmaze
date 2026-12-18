@@ -60,14 +60,17 @@ const sectorCell = (cx: number, cy: number, r0: number, r1: number, a0: number, 
 const svg = (inner: string): string =>
   `<svg class="maze-preview editor-action-icon" viewBox="0 0 64 48" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 
-/** The Blocker button's miniature of the rim Pocket: the Pocket's own
- * taper — near-parallel lips, a twelfth of a radian either side of 12
- * o'clock — about a centre below the viewBox so the wedge points up
- * into it. (The old 40° V read as a different, angular part.) */
-const BLOCKER_ICON_CENTRE = { x: 32, y: 72 }
-const BLOCKER_ICON_LIP_RAD = 30
-const BLOCKER_ICON_LIP_RAD_OUTER = 54
-const BLOCKER_HALF_ANGLE_RAD = 0.12
+/** The Blocker button's miniature of the rim Pocket: near-parallel
+ * lips — a fifth of a radian either side of 12 o'clock (the Pocket's
+ * true taper is 0.09; the old 40° V read as a different, angular
+ * part) — about a centre below the viewBox so the wedge points up
+ * into it. The wedge fills the same footprint as the row's other
+ * icons (the Trap's 34-unit height, the same 12-o'clock pose), so
+ * the four buttons carry equal weight. */
+const BLOCKER_ICON_CENTRE = { x: 32, y: 60 }
+const BLOCKER_ICON_LIP_RAD = 14
+const BLOCKER_ICON_LIP_RAD_OUTER = 46
+const BLOCKER_HALF_ANGLE_RAD = 0.2
 const blockerHalfAngleDeg = (BLOCKER_HALF_ANGLE_RAD * 180) / Math.PI
 const blockerPocket: PocketModel = {
   angle: -Math.PI / 2,
@@ -105,8 +108,8 @@ const icons: Record<AddablePartKind, string> = {
   // and the board's own checkerboard filling the wedge between them.
   blocker: svg(
     [
-      `<path class="pocket-lip" d="${lipLine(32, 72, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 - blockerHalfAngleDeg)}"/>`,
-      `<path class="pocket-lip" d="${lipLine(32, 72, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 + blockerHalfAngleDeg)}"/>`,
+      `<path class="pocket-lip" d="${lipLine(BLOCKER_ICON_CENTRE.x, BLOCKER_ICON_CENTRE.y, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 - blockerHalfAngleDeg)}"/>`,
+      `<path class="pocket-lip" d="${lipLine(BLOCKER_ICON_CENTRE.x, BLOCKER_ICON_CENTRE.y, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 + blockerHalfAngleDeg)}"/>`,
       `<path class="blocker-check" d="${blockerCheckPath}"/>`,
     ].join(''),
   ),

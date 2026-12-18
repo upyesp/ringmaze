@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { radiansToDegrees, loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
+import { degreeToRadians, radiansToDegrees, loadMazeFile, serializeMazeFile } from '../src/content/maze-file'
 import { cloneCustomText } from '../src/session/custom-mazes'
 import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
 import { playedContent } from './played-content'
@@ -103,13 +103,15 @@ test('a dragged gate lands whole-degree-snapped and the draft stays parse-valid'
   await page.locator('#editor .editor-template[data-template-id="warm-up:1"]').click()
   await expect(page.locator('#editor [data-editor-board]')).toBeVisible()
 
-  // Warm-Up 1's rim Gates serialize first: index 1 is the one at 93°.
-  // The selection rings are hidden at rest — the board shows the Maze
-  // as it plays, no selector circles; the circle stays in the DOM as
-  // the part's geometry (the drag below reads its centre).
-  const marker = page.locator('#editor .editor-marker[data-part-kind="gate"][data-part-index="1"]')
-  await expect(marker).toHaveCount(1)
-  expect(await marker.evaluate((element) => getComputedStyle(element).stroke)).toBe('none')
+  // Warm-Up 1's rim Gates serialize first: index 0 is the Entry Gate
+  // (0°, under the Spout) — structural, no marker, no grab — and index
+  // 1 is the one at 93°, draggable.
+  await expect(page.locator('#editor .editor-marker[data-part-kind="gate"][data-part-index="1"]')).toBeVisible()
+  await expect(page.locator('#editor .editor-marker[data-part-kind="gate"][data-part-index="0"]')).toHaveCount(0)
+  await expect(page.locator('#editor .editor-marker[data-part-kind="pocket"]')).toHaveCount(0)
+
+  // The marker for the 93° gate is the drag geometry: its centre is
+  // where the pointer grabs.
 
   // Drag it a third of the way round the clock — an angle no whole
   // degree is exactly, so the snap must round (2.5 rad → degree 233
@@ -158,6 +160,35 @@ test('a dragged gate lands whole-degree-snapped and the draft stays parse-valid'
   // The selected part offers Remove (a real button — the drag's
   // keyboard-reachable companions are add/remove/naming).
   await expect(page.locator('#editor [data-editor-action="remove"]')).toBeEnabled()
+
+  // A tap dead on the hub Pocket — C in Pete's review — is open water:
+  // the structural parts take no grab, so the tap clears the
+  // selection and Remove goes back to disabled. Same for the Entry
+  // Gate's spot under the Spout.
+  const hub = file.maze.pockets[file.maze.pockets.length - 1]!
+  const structuralTaps = [
+    { radius: (hub.innerRadius + hub.outerRadius) / 2, angle: degreeToRadians(file.content.pocket!.degree) },
+    { radius: file.maze.outer.outerWall.radius, angle: degreeToRadians(0) },
+  ]
+  for (const tap of structuralTaps) {
+    const spot = await page.evaluate(
+      ({ radius, angle }) => {
+        const svg = document.querySelector('#editor svg[data-editor-board]')
+        if (!(svg instanceof SVGSVGElement)) throw new Error('no board svg')
+        const view = svg.viewBox.baseVal
+        const rect = svg.getBoundingClientRect()
+        const centreX = view.x + view.width / 2
+        const centreY = view.y + view.height / 2
+        return {
+          x: rect.left + ((centreX + radius * Math.cos(angle) - view.x) / view.width) * rect.width,
+          y: rect.top + ((centreY + radius * Math.sin(angle) - view.y) / view.height) * rect.height,
+        }
+      },
+      { radius: tap.radius, angle: tap.angle },
+    )
+    await page.mouse.click(spot.x, spot.y)
+    await expect(page.locator('#editor [data-editor-action="remove"]')).toBeDisabled()
+  }
 })
 
 test('saving runs the Solver, stores the Custom Maze, and returns to the gallery under its own name', async ({ page }) => {

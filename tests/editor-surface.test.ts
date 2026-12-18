@@ -191,21 +191,38 @@ describe('drag: one-to-one with the pointer, snapped to whole degrees', () => {
     expect(gates[partnerIndex]!.degree).toBe(200)
   })
 
-  it('a refused move (the Pocket is pinned at 12 o’clock) keeps the draft and reports the reason', () => {
+  it('a refused move (a Gate dragged onto the Entry Gate) keeps the draft and reports the reason', () => {
+    const { flow, surface, maze } = warmUpEditor()
+    if (flow.state.phase !== 'editing') throw new Error('unreachable')
+    const refusals: string[] = []
+    surface.onRefusal = (reason) => refusals.push(reason)
+    // Warm-Up 1's rim Gates sit at 0° (the Entry Gate) and 93°:
+    // dragging the 93° Gate onto 12 o'clock would put a second Gate
+    // under the Spout, which the language refuses.
+    const gate = rimGate(flow, 93)
+    surface.pointerDown(pointAt(maze, gate.position.radius, gate.position.angle))
+    surface.pointerMove(pointAt(maze, gate.position.radius, degreeToRadians(0)))
+    surface.pointerUp()
+    if (flow.state.phase !== 'editing') throw new Error('unreachable')
+    expect(flow.state.draft.file.content.gates[gate.index]!.degree).toBe(93)
+    expect(refusals).toHaveLength(1)
+  })
+
+  it('the structural parts — the Entry Gate and the hub Pocket — take no grab: a pointer down on them is open water', () => {
     const { flow, surface, maze } = warmUpEditor()
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
     const hub = maze.pockets[maze.pockets.length - 1]!
-    const refusals: string[] = []
-    surface.onRefusal = (reason) => refusals.push(reason)
-    // Grab the hub Pocket (the last pocket is the hub's) and drag it
-    // away from 12 o'clock: the language refuses.
+    // Dead centre on each structural part's own position — the
+    // strongest possible grab — and still nothing is picked.
+    surface.pointerDown(pointAt(maze, maze.outer.outerWall.radius, degreeToRadians(0)))
+    expect(flow.state.selected).toBeNull()
+    expect(surface.dragging).toBe(false)
     surface.pointerDown(pointAt(maze, (hub.innerRadius + hub.outerRadius) / 2, degreeToRadians(0)))
+    expect(flow.state.selected).toBeNull()
+    expect(surface.dragging).toBe(false)
+    // And a wander afterwards moves nothing (the drag never started).
     surface.pointerMove(pointAt(maze, (hub.innerRadius + hub.outerRadius) / 2, degreeToRadians(90)))
-    surface.pointerUp()
-    if (flow.state.phase !== 'editing') throw new Error('unreachable')
     expect(flow.state.draft.dirty).toBe(false)
-    expect(refusals).toHaveLength(1)
-    expect(refusals[0]).toMatch(/12 o'clock|pocket/i)
   })
 })
 

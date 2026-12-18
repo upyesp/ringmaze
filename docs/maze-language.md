@@ -48,7 +48,7 @@ The other Tiers add lines, nothing more:
 
 - Every Tier above **Warm-Up** adds `trap at 157, span 22` lines: a Trap
   is a sector of the Outer Ring's floor, and it turns with the Ring.
-- Most Mazes above Warm-Up add a second `cove at 340`, the mirror rim
+- Most Mazes above Warm-Up add a second `blocker at 340`, the mirror rim
   holder on the other side of the Spout. (Four Traps Mazes keep one.)
 - **Ramps** adds `jump from 140 to 164` (and a mirror pair the other
   way round the clock).
@@ -137,7 +137,7 @@ beside its Tier and number.
 | `gate WALL at D, span S` | An opening of `S` degrees centred at `D` in wall `WALL`. |
 | `paddle outer\|inner at D` | The Ring's radial paddle, pointing at `D` when the Maze loads. |
 | `trap at D, span S` | A Trap sector on the Outer Ring's floor. |
-| `cove at D` | A rim holder: where a caught Ball waits (never turns). |
+| `blocker at D` | A rim holder: where a caught Ball waits (never turns). |
 | `pocket at D` | The hub funnel above Home (never turns). Every Maze has exactly one, at 0. |
 | `jump from A to B` | A fixed Ramp/Chasm pair: the Ball takes off at the cliff at `A` and lands where the floor resumes at `B`. |
 
@@ -185,7 +185,7 @@ specification, not repeated in the files:
 
 - **Frame**: wall radii 220 / 150 / 130 / 70; hub post radius 20;
   centre (281.25, 340); the Spout 24 units above the rim at 12 o'clock.
-- **Cove lips**: ±0.09 rad wide (about ±5°), spanning the Outer Ring's
+- **Blocker lips**: ±0.09 rad wide (about ±5°), spanning the Outer Ring's
   channel (radius 150 to 220).
 - **Pocket lips**: ±0.35 rad wide (about ±20°), spanning radius 20 to 88.
 - **Paddles**: the Outer Ring's spans radius 154–240; the Inner Ring's

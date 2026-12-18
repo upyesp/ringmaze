@@ -23,7 +23,7 @@ pnpm curation  # authoring aid: find and verify candidate seeds per Tier
 
 Each shipped Maze is defined by a Maze file under `src/content/mazes/`
 (`<tier>/<number>.maze`) — a short, human-readable text placement of
-every Gate, Paddle, Trap, Cove, Pocket and Jump (ADR 0020; the language
+every Gate, Paddle, Trap, Blocker, Pocket and Jump (ADR 0020; the language
 is specified in `docs/maze-language.md`). The Day collection lives
 alongside them at `day/<001-366>.maze`: one Puzzle of the Day per
 day-of-year (ADR 0025). The game bundles those files

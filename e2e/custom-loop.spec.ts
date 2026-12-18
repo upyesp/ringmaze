@@ -46,7 +46,7 @@ test('the full Custom Maze loop: author, verify, play, share, import, replace, r
   // open, Maze 2 locked, nothing earned.
   await page.addInitScript(({ key, stored }) => {
     window.localStorage.setItem(key, stored)
-  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 5, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
+  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 6, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
   await page.goto('/')
 
   const lifetimeTotal = page.locator('#gallery [data-lifetime-total]')

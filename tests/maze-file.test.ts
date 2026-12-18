@@ -178,6 +178,15 @@ describe('the loader is strict but friendly', () => {
     expect(error.message).toContain('did you mean "blocker"')
   })
 
+  it('rejects the retired "cove" keyword outright: files say "blocker" only', () => {
+    const error = errorOf(valid().replace('blocker at 20', 'cove at 20'))
+    expect(error.line).toBe(16)
+    expect(error.message).toMatch(/^Line 16: /)
+    expect(error.message).toContain('I don\'t understand "cove at 20"')
+    // The same text with the current keyword parses exactly one blocker.
+    expect(parseMazeFileContent(valid()).content.blockers).toEqual([{ degree: 20, line: 16 }])
+  })
+
   it('rejects a decimal position and explains whole degrees', () => {
     const error = errorOf(valid({ rim: 'gate rim        at 12.5, span 20' }))
     expect(error.message).toContain('"12.5" is not a whole number')

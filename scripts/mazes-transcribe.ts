@@ -143,7 +143,7 @@ interface Transcribed {
   readonly drift: number
 }
 
-/** The worst whole-degree move any element made, gates/paddles/traps/pocket/coves/jump anchors. */
+/** The worst whole-degree move any element made, gates/paddles/traps/pocket/blockers/jump anchors. */
 function driftOf(maze: MazeModel, file: MazeModel): number {
   const pairs: [number, number][] = []
   const walls: readonly [typeof maze.outer.outerWall, typeof maze.outer.outerWall][] = [
@@ -173,7 +173,7 @@ function driftOf(maze: MazeModel, file: MazeModel): number {
       pairs.push([trap.angle, after.angle], [trap.halfAngle, after.halfAngle])
     }
   })
-  // File models order pockets [coves…, hub]; generator models slot the
+  // File models order pockets [blockers…, hub]; generator models slot the
   // hub second — match by angle, not index.
   const unused = new Set(file.pockets)
   maze.pockets.forEach((pocket) => {

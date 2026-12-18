@@ -95,7 +95,7 @@ const placementOf = (content: ReturnType<typeof loadMazeFile>['content']): unkno
   gates: content.gates.map(({ line: _line, ...entry }) => entry),
   paddles: content.paddles.map(({ line: _line, ...entry }) => entry),
   traps: content.traps.map(({ line: _line, ...entry }) => entry),
-  coves: content.coves.map(({ line: _line, ...entry }) => entry),
+  blockers: content.blockers.map(({ line: _line, ...entry }) => entry),
   jumps: content.jumps.map(({ line: _line, ...entry }) => entry),
   ...(content.pocket === undefined ? {} : { pocket: (({ line: _line, ...entry }) => entry)(content.pocket) }),
 })
@@ -395,11 +395,11 @@ describe('part edits through the flow', () => {
   it('addPart appends the kind’s default part and selects it', () => {
     const { flow } = editingWarmUp1()
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
-    const covesBefore = flow.state.draft.file.content.coves.length
+    const covesBefore = flow.state.draft.file.content.blockers.length
     const added = flow.addPart('cove')
     expect(added.ok).toBe(true)
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
-    expect(flow.state.draft.file.content.coves).toHaveLength(covesBefore + 1)
+    expect(flow.state.draft.file.content.blockers).toHaveLength(covesBefore + 1)
     expect(flow.state.selected).toEqual({ kind: 'cove', index: covesBefore })
     expect(flow.state.draft.dirty).toBe(true)
     expect(loadMazeFile(flow.currentFileText()!)).toBeDefined()
@@ -413,19 +413,19 @@ describe('part edits through the flow', () => {
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
     const content = flow.state.draft.file.content
     expect(content.gates).toHaveLength(9) // Warm-Up 1 ships 8 gates
-    expect(content.coves).toHaveLength(2)
+    expect(content.blockers).toHaveLength(2)
     expect(content.traps).toHaveLength(1)
     expect(content.jumps).toHaveLength(1)
   })
 
   it('removePart removes the referenced part and clears the selection', () => {
     const { flow } = editingWarmUp1()
-    const coveIndex = flow.state.phase === 'editing' ? flow.state.draft.file.content.coves.findIndex((cove) => cove.degree === 20) : -1
+    const coveIndex = flow.state.phase === 'editing' ? flow.state.draft.file.content.blockers.findIndex((cove) => cove.degree === 20) : -1
     flow.select({ kind: 'cove', index: coveIndex })
     const removed = flow.removePart({ kind: 'cove', index: coveIndex })
     expect(removed.ok).toBe(true)
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
-    expect(flow.state.draft.file.content.coves).toHaveLength(0)
+    expect(flow.state.draft.file.content.blockers).toHaveLength(0)
     expect(flow.state.selected).toBeNull()
     expect(loadMazeFile(flow.currentFileText()!)).toBeDefined()
   })

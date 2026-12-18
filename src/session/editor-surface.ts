@@ -70,7 +70,7 @@ export function partPositions(draft: EditorDraft): PartPosition[] {
   }
   // The loader builds pockets as the coves then the hub Pocket, so
   // cove i IS pocket i (GLOSSARY: Cove; maze-file's pocketShape).
-  for (const [index, cove] of content.coves.entries()) {
+  for (const [index, cove] of content.blockers.entries()) {
     const pocket = maze.pockets[index]
     if (pocket === undefined) continue
     positions.push({ ref: { kind: 'cove', index }, radius: (pocket.innerRadius + pocket.outerRadius) / 2, angle: degreeToRadians(cove.degree) })

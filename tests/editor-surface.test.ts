@@ -235,7 +235,7 @@ describe('part positions: where the markers and the hit areas live', () => {
     if (flow.state.phase !== 'editing') throw new Error('unreachable')
     const { draft } = flow.state
     const covePositions = partPositions(draft).filter((position) => position.ref.kind === 'cove')
-    const pockets = draft.file.maze.pockets.slice(0, draft.file.content.coves.length)
+    const pockets = draft.file.maze.pockets.slice(0, draft.file.content.blockers.length)
     expect(covePositions).toHaveLength(pockets.length)
     for (const [i, pocket] of pockets.entries()) {
       expect(covePositions[i]!.angle).toBe(pocket.angle)

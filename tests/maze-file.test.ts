@@ -81,7 +81,7 @@ const valid = (overrides: Partial<Record<'rim' | 'moatOuter' | 'moatInner' | 'ho
     'paddle inner    at 220',
     '',
     '# --- Fixed parts (never turn) ---',
-    'cove at 20',
+    'blocker at 20',
     'pocket at 0',
   ].join('\n')
 
@@ -171,11 +171,11 @@ describe('round-tripping a model through its file', () => {
 
 describe('the loader is strict but friendly', () => {
   it('quotes an unknown word and suggests the near miss, with its line', () => {
-    const error = errorOf(valid().replace('cove at 20', 'coev at 20'))
+    const error = errorOf(valid().replace('blocker at 20', 'bloker at 20'))
     expect(error.line).toBe(16)
     expect(error.message).toMatch(/^Line 16: /)
-    expect(error.message).toContain('coev')
-    expect(error.message).toContain('did you mean "cove"')
+    expect(error.message).toContain('bloker')
+    expect(error.message).toContain('did you mean "blocker"')
   })
 
   it('rejects a decimal position and explains whole degrees', () => {
@@ -363,7 +363,7 @@ describe('the Day collection in the language (ADR 0025)', () => {
       'paddle inner    at 265',
       '',
       '# --- Fixed parts (never turn) ---',
-      'cove at 20',
+      'blocker at 20',
       'pocket at 0',
     ].join('\n') + '\n'
     const file = loadMazeFile(text)
@@ -452,8 +452,8 @@ describe('custom Mazes in the language (ADR 0022)', () => {
       'paddle inner    at 220',
       '',
       '# --- Fixed parts (never turn) ---',
-      'cove at 20',
-      'cove at 340',
+      'blocker at 20',
+      'blocker at 340',
       'pocket at 0',
       'jump from 100 to 120',
     ].join('\n') + '\n'

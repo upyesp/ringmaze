@@ -285,7 +285,7 @@ export class EditorFlow {
         kind === 'gate'
           ? content.gates.length - 1
           : kind === 'cove'
-            ? content.coves.length - 1
+            ? content.blockers.length - 1
             : kind === 'trap'
               ? content.traps.length - 1
               : content.jumps.length - 1

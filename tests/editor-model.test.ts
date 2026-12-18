@@ -34,7 +34,7 @@ const WARM_UP = [
   'gate home       at 100, span 30',
   'paddle inner    at 300',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -57,7 +57,7 @@ const CUSTOM_TEMPLATE = [
   'gate home       at 100, span 30',
   'paddle inner    at 300',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -77,7 +77,7 @@ const withTier = (tier: string, extraHeader: string[]): string =>
     'gate home       at 100, span 30',
     'paddle inner    at 300',
     '',
-    'cove at 40',
+    'blocker at 40',
     'pocket at 0',
     '',
   ].join('\n')
@@ -98,7 +98,7 @@ const TRAPS = [
   '',
   'trap at 310, span 12',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -119,7 +119,7 @@ const RAMPS = [
   '',
   'jump from 140 to 164',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -402,7 +402,7 @@ describe('removeGate', () => {
       'gate home       at 100, span 30',
       'paddle inner    at 300',
       '',
-      'cove at 40',
+      'blocker at 40',
       'pocket at 0',
       '',
     ].join('\n')
@@ -462,12 +462,12 @@ describe('movePaddle', () => {
 describe('Coves', () => {
   it('moveCove relocates a Cove to a snapped degree', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
-    const cove = draft.file.content.coves.find((cove) => cove.degree === 40)!
+    const cove = draft.file.content.blockers.find((cove) => cove.degree === 40)!
     const moved = moveCove(draft, cove, rad(60))
     expect(moved.ok).toBe(true)
     if (moved.ok) {
-      expect(textOf(moved.draft)).toContain('cove at 60')
-      expect(textOf(moved.draft)).not.toContain('cove at 40')
+      expect(textOf(moved.draft)).toContain('blocker at 60')
+      expect(textOf(moved.draft)).not.toContain('blocker at 40')
     }
   })
 
@@ -476,19 +476,19 @@ describe('Coves', () => {
     const added = addCove(draft, rad(340.5))
     expect(added.ok).toBe(true)
     if (!added.ok) throw new Error('addCove refused')
-    expect(textOf(added.draft)).toContain('cove at 340')
-    const cove = added.draft.file.content.coves.find((cove) => cove.degree === 340)!
+    expect(textOf(added.draft)).toContain('blocker at 340')
+    const cove = added.draft.file.content.blockers.find((cove) => cove.degree === 340)!
     const removed = removeCove(added.draft, cove)
     expect(removed.ok).toBe(true)
     if (removed.ok) {
-      expect(removed.draft.file.content.coves.map((cove) => cove.degree)).toEqual([40])
+      expect(removed.draft.file.content.blockers.map((cove) => cove.degree)).toEqual([40])
     }
   })
 
   it('refuses a Cove that is not in this draft', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
     const other = beginEditorDraft(CUSTOM_TEMPLATE, { customId: 'bbb111' })
-    const stale = other.file.content.coves[0]!
+    const stale = other.file.content.blockers[0]!
     const moved = moveCove(draft, stale, rad(60))
     expect(moved.ok).toBe(false)
     if (!moved.ok) {

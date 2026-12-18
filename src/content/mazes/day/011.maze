@@ -16,5 +16,5 @@ gate home       at 61, span 32
 paddle inner    at 103
 
 # --- Fixed parts (never turn) ---
-cove at 20
+blocker at 20
 pocket at 0

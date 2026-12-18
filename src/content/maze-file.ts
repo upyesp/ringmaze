@@ -63,7 +63,7 @@ export interface TrapEntry {
   readonly line: number
 }
 
-export interface CoveEntry {
+export interface BlockerEntry {
   readonly degree: number
   readonly line: number
 }
@@ -81,8 +81,8 @@ export interface MazeFileContent {
   readonly gates: readonly GateEntry[]
   readonly paddles: readonly PaddleEntry[]
   readonly traps: readonly TrapEntry[]
-  readonly coves: readonly CoveEntry[]
-  readonly pocket: CoveEntry | undefined
+  readonly blockers: readonly BlockerEntry[]
+  readonly pocket: BlockerEntry | undefined
   readonly jumps: readonly JumpEntry[]
   /** The `timer on` lines' numbers (the flag's consistency is the Tier's rule). */
   readonly timerLines: readonly number[]
@@ -187,7 +187,7 @@ export class MazeFileError extends Error {
 }
 
 /** The keywords a line may start with, for "did you mean" hints. */
-const KEYWORDS = ['maze', 'tier', 'collection', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'cove', 'pocket', 'jump'] as const
+const KEYWORDS = ['maze', 'tier', 'collection', 'custom', 'name', 'timer', 'gravity', 'gate', 'paddle', 'trap', 'blocker', 'pocket', 'jump'] as const
 
 /** A custom line's id: short lowercase alphanumeric (the Custom Maze's stable identity, ADR 0022).
  * Exported for the Session layer's id minter, which must emit ids inside this very grammar. */
@@ -247,7 +247,7 @@ function parseSpan(text: string, line: number, what: string): number {
 const GATE_PATTERN = /^gate\s+(\S+)\s+at\s+(\S+(?:\s+o'?clock)?)\s*,\s*span\s+(\S+)$/
 const PADDLE_PATTERN = /^paddle\s+(outer|inner)\s+at\s+(\S+(?:\s+o'?clock)?)$/
 const TRAP_PATTERN = /^trap\s+at\s+(\S+(?:\s+o'?clock)?)\s*,\s*span\s+(\S+)$/
-const COVE_PATTERN = /^cove\s+at\s+(\S+(?:\s+o'?clock)?)$/
+const BLOCKER_PATTERN = /^blocker\s+at\s+(\S+(?:\s+o'?clock)?)$/
 const POCKET_PATTERN = /^pocket\s+at\s+(\S+(?:\s+o'?clock)?)$/
 const JUMP_PATTERN = /^jump\s+from\s+(\S+(?:\s+o'?clock)?)\s+to\s+(\S+(?:\s+o'?clock)?)$/
 
@@ -271,8 +271,8 @@ export function parseMazeFileContent(text: string): {
   const gates: GateEntry[] = []
   const paddles: PaddleEntry[] = []
   const traps: TrapEntry[] = []
-  const coves: CoveEntry[] = []
-  let pocket: CoveEntry | undefined
+  const blockers: BlockerEntry[] = []
+  let pocket: BlockerEntry | undefined
   const jumps: JumpEntry[] = []
   const provenance: string[] = []
   let mazeNumber: number | undefined
@@ -439,9 +439,9 @@ export function parseMazeFileContent(text: string): {
       traps.push({ degree: parseAngle(trapMatch[1]!, line), span, line })
       return
     }
-    const coveMatch = code.match(COVE_PATTERN)
-    if (coveMatch !== null) {
-      coves.push({ degree: parseAngle(coveMatch[1]!, line), line })
+    const blockerMatch = code.match(BLOCKER_PATTERN)
+    if (blockerMatch !== null) {
+      blockers.push({ degree: parseAngle(blockerMatch[1]!, line), line })
       return
     }
     const pocketMatch = code.match(POCKET_PATTERN)
@@ -487,7 +487,7 @@ export function parseMazeFileContent(text: string): {
     provenance,
     ...(customLine === undefined ? {} : { customId: customLine.id }),
     ...(nameLine === undefined ? {} : { name: nameLine.name }),
-    content: { gates, paddles, traps, coves, pocket, jumps, timerLines, gravityLines },
+    content: { gates, paddles, traps, blockers, pocket, jumps, timerLines, gravityLines },
   }
 }
 
@@ -653,7 +653,7 @@ export function loadMazeFile(text: string): MazeFile {
     ...RECIPE.trap,
   }))
 
-  const pocketShape = (entry: CoveEntry): PocketModel => ({
+  const pocketShape = (entry: BlockerEntry): PocketModel => ({
     angle: degreeToRadians(entry.degree),
     ...(entry === content.pocket ? RECIPE.hubPocket : RECIPE.rimPocket),
   })
@@ -692,7 +692,7 @@ export function loadMazeFile(text: string): MazeFile {
       traps,
     },
     spout: RECIPE.spout,
-    pockets: [...content.coves.map(pocketShape), pocketShape(content.pocket!)],
+    pockets: [...content.blockers.map(pocketShape), pocketShape(content.pocket!)],
     homeRadius: RECIPE.homeRadius,
     contentVersion: MAZE_FILE_VERSION,
     hasTimer: rules.timer,
@@ -748,7 +748,7 @@ export function toMazeFileContent(maze: MazeModel): MazeFileContent {
       ...maze.inner.paddles.map((paddle) => ({ ring: 'inner' as const, degree: radiansToDegrees(paddle.angle), line: 0 })),
     ],
     traps: maze.outer.traps.map((trap) => ({ degree: radiansToDegrees(trap.angle), span: halfAngleToSpan(trap.halfAngle), line: 0 })),
-    coves: maze.pockets
+    blockers: maze.pockets
       .filter((pocket) => pocket.innerRadius !== RECIPE.hubPocket.innerRadius)
       .map((pocket) => ({ degree: radiansToDegrees(pocket.angle), line: 0 })),
     pocket: {
@@ -814,8 +814,8 @@ export function serializeMazeFile(file: Pick<MazeFile, 'meta' | 'content'>): str
     lines.push(`paddle inner    at ${paddle.degree}`)
   }
   lines.push('', '# --- Fixed parts (never turn) ---')
-  for (const cove of content.coves) {
-    lines.push(`cove at ${cove.degree}`)
+  for (const blocker of content.blockers) {
+    lines.push(`blocker at ${blocker.degree}`)
   }
   if (content.pocket === undefined) {
     throw new MazeFileError(0, 'cannot serialize a file with no pocket')

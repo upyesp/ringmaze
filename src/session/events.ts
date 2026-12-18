@@ -17,7 +17,7 @@ export type SessionEvent =
    * names the cause right before `attemptFailed` (ADR 0021). */
   | { readonly type: 'ballLost' }
   /** The Ball popped (GLOSSARY: Popped; ADR 0024): squeezed between a
-   * Paddle and a Cove past the deliberate threshold, it burst where it
+   * Paddle and a Blocker past the deliberate threshold, it burst where it
    * stood. Like `trapEntered` and `ballLost`, it names the cause right
    * before `attemptFailed` — the pop sound plays from it, and the burst
    * animation draws at the Ball's last position. */

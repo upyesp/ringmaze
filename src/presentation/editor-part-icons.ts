@@ -76,7 +76,7 @@ const icons: Record<AddablePartKind, string> = {
     ].join(''),
   ),
   // The Cove: two lips, the checker between them.
-  cove: svg(
+  blocker: svg(
     [
       `<path class="pocket-lip" d="${lipLine(32, 72, 30, 54, 250)}"/>`,
       `<path class="pocket-lip" d="${lipLine(32, 72, 30, 54, 290)}"/>`,

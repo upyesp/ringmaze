@@ -127,7 +127,7 @@ describe('the editor screen renders the flow', () => {
     const { root } = editorFixture()
     const cases: readonly [string, string][] = [
       ['add-gate', 'Gate'],
-      ['add-cove', 'Cove'],
+      ['add-blocker', 'Blocker'],
       ['add-trap', 'Trap'],
       ['add-jump', 'Ramp'],
     ]

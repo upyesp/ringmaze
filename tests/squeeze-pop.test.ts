@@ -17,11 +17,11 @@ import {
   maze as handmade,
 } from './helpers/drive'
 
-const COVE_ANGLE = -0.35
+const BLOCKER_ANGLE = -0.35
 
-/** A Maze built to squeeze: one Cove sits in the upper right of the
+/** A Maze built to squeeze: one Blocker sits in the upper right of the
  * Outer Ring's channel — the release drop rolls down the right side and
- * settles against the Cove's counter-clockwise lip — and the Outer
+ * settles against the Blocker's counter-clockwise lip — and the Outer
  * Paddle starts behind the Ball's journey (upper left), so a clockwise
  * grind sweeps the face up to the resting Ball and overrides it
  * against the lip. The Inner Ring's Gate parks harmlessly away. */
@@ -53,7 +53,7 @@ const squeezeMaze: MazeModel = deepFreeze({
   },
   spout: handmade.spout,
   pockets: [
-    { angle: COVE_ANGLE, halfAngle: 0.09, innerRadius: 150, outerRadius: 220 },
+    { angle: BLOCKER_ANGLE, halfAngle: 0.09, innerRadius: 150, outerRadius: 220 },
     { angle: -Math.PI / 2, halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
   ],
   homeRadius: 20,
@@ -61,9 +61,9 @@ const squeezeMaze: MazeModel = deepFreeze({
   hasTimer: false,
 })
 
-/** A variant of the fixture built to squeeze at the Cove's clockwise
+/** A variant of the fixture built to squeeze at the Blocker's clockwise
  * lip: the Outer Paddle starts at 12 o'clock and the Ball is carried
- * anticlockwise around the channel to the Cove while the Inner Ring's
+ * anticlockwise around the channel to the Blocker while the Inner Ring's
  * moat Gate parks out of the way. */
 const clockwiseSqueezeMaze: MazeModel = deepFreeze({
   centre: squeezeMaze.centre,
@@ -90,8 +90,8 @@ const clockwiseSqueezeMaze: MazeModel = deepFreeze({
 const SQUEEZE_HUG_LIMIT = 12.5
 const POP_BAND_UNITS = 14 / 3
 const TOUCH_OFFSET_UNITS = 10
-const CW_LIP = COVE_ANGLE + 0.09
-const ENTRY_LIP = COVE_ANGLE - 0.09
+const CW_LIP = BLOCKER_ANGLE + 0.09
+const ENTRY_LIP = BLOCKER_ANGLE - 0.09
 
 /** Carry the Outer Ring anticlockwise from 12 o'clock — briskly first,
  * then slowly as the Ball comes up the right side — either until the
@@ -126,7 +126,7 @@ const polarOf = (snapshot: SessionSnapshot): { radius: number; polar: number } =
   return { radius: Math.hypot(x, y), polar: Math.atan2(y, x) }
 }
 
-/** Drop the Ball and let it settle against the Cove's lip. */
+/** Drop the Ball and let it settle against the Blocker's lip. */
 const restAtTheLip = (session: GameSession): void => {
   session.takeEvents()
   tapSpout(session)
@@ -184,15 +184,15 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     // The tip's body spans 141–147, one unit clear of the Outer Ring's
     // inner wall body (148–152): the full Moat width — a Moat Ball
     // rests no deeper than centre 141 — yet no reach past the wall's
-    // channel face, so a Ball resting in a Cove stays beyond it.
+    // channel face, so a Ball resting in a Blocker stays beyond it.
     expect(RECIPE.innerPaddle.outerRadius).toBe(144)
   })
 
-  it('grinding a pinned Ball into a Cove pops it', () => {
+  it('grinding a pinned Ball into a Blocker pops it', () => {
     const session = new GameSession(squeezeMaze)
     restAtTheLip(session)
     const before = polarOf(session.snapshot)
-    // Resting against the Cove's counter-clockwise lip, on the Inner
+    // Resting against the Blocker's counter-clockwise lip, on the Inner
     // wall's channel face.
     expect(before.radius).toBeGreaterThan(145)
     expect(before.radius).toBeLessThan(175)
@@ -207,7 +207,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.result).toBe('failed')
     // The Paddle sweeps most of a radian up to the resting Ball; the
     // squeeze then pops when the face has moved one third of the Ball's
-    // diameter across it toward the Cove — still short of its centre.
+    // diameter across it toward the Blocker — still short of its centre.
     const touchSweep = wrapToPi(
       before.polar - TOUCH_OFFSET_UNITS / before.radius - (-2.5) - restRing,
     )
@@ -313,7 +313,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(swept).toBeLessThan(0.15)
   })
 
-  it("holds a Ball at the Cove's clockwise lip and pops it at the lip", () => {
+  it("holds a Ball at the Blocker's clockwise lip and pops it at the lip", () => {
     const session = new GameSession(clockwiseSqueezeMaze)
     restAtTheLip(session)
     const before = polarOf(session.snapshot)
@@ -418,7 +418,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     const radii = awaySamples.map((sample) => polarOf(sample).radius)
     expect(Math.min(...radii)).toBeLessThan(kept.radius - 2)
 
-    // Turning the Ring at the Cove afterwards does nothing to the far
+    // Turning the Ring at the Blocker afterwards does nothing to the far
     // Ball: no squeeze re-engages, no pop fires, no grip returns; it
     // settles normally at the bottom.
     sweepRing(session, 'outer', -0.1)
@@ -437,13 +437,13 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(settled.radius).toBeGreaterThan(190)
   })
 
-  it('a Ball resting at a Cove lip stays put while the Inner Paddle sweeps past', () => {
+  it('a Ball resting at a Blocker lip stays put while the Inner Paddle sweeps past', () => {
     const session = new GameSession(createHandmadeMaze())
     tapSpout(session)
     runFor(session, 2400) // rolled down the right side and settled
     const held = polarOf(session.snapshot)
     expect(session.snapshot.ball.state).toBe('free')
-    // Resting against the Cove's counter-clockwise lip, on the Inner
+    // Resting against the Blocker's counter-clockwise lip, on the Inner
     // wall's channel face — the natural post-drop rest.
     expect(
       Math.abs(wrapToPi(held.polar - (-Math.PI / 2 + 0.355 - 0.15))),
@@ -469,7 +469,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
   it('the extended Inner Paddle dams and sweeps a Ball resting in the Moat', () => {
     const session = new GameSession(createHandmadeMaze())
     tapSpout(session)
-    runFor(session, 2400) // Ball held at the Cove's lip
+    runFor(session, 2400) // Ball held at the Blocker's lip
     // Park the Inner Ring's Gate in the upper left (screen ≈ -1.86),
     // out of the moat slide path; the extended Paddle tip then sits at
     // screen ≈ -0.7 — a dam across the Moat's right-hand slide, below
@@ -732,7 +732,7 @@ describe('Squeeze and Pop (ADR 0024)', () => {
     expect(session.snapshot.ball.state).toBe('free')
     expect(session.snapshot.phase).toBe('running')
 
-    // Release cleanly (hard back-off), then regrind the same Cove before
+    // Release cleanly (hard back-off), then regrind the same Blocker before
     // the depth has healed: the furthest point (+0.015 rad) is still
     // counted, not the signed dip (-0.024 rad), so the deliberate push
     // pops sooner.

@@ -152,7 +152,7 @@ describe('turning the Ring carries the Ball; a flick continues and damps', () =>
     // spans the Moat (ADR 0023), so it must also park OUT of the Ball's
     // slide path down the moat's right side: the paddle rides the
     // inner-ring-relative 2.2, so parking the Ring at π - 2.2 puts the
-    // tip at 9 o'clock, clear of the slide from the Cove to the moat's
+    // tip at 9 o'clock, clear of the slide from the Blocker to the moat's
     // bottom.
     turnRingTo(session, 'inner', Math.PI - 2.2)
     runFor(session, 400)

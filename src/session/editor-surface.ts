@@ -52,7 +52,7 @@ const gateRadius = (draft: EditorDraft, gate: GateEntry): number => {
 
 /**
  * Every part of the draft with its on-board position — gates on their
- * walls, paddles mid-lip, coves matching their pockets (the hub Pocket
+ * walls, paddles mid-lip, blockers matching their pockets (the hub Pocket
  * last, as the loader builds it), traps and jumps on their floors.
  * This is the ONE geometry the markers draw and the hit areas read.
  */
@@ -68,12 +68,12 @@ export function partPositions(draft: EditorDraft): PartPosition[] {
     if (model === undefined) continue
     positions.push({ ref: { kind: 'paddle', index }, radius: (model.innerRadius + model.outerRadius) / 2, angle: degreeToRadians(paddle.degree) })
   }
-  // The loader builds pockets as the coves then the hub Pocket, so
-  // cove i IS pocket i (GLOSSARY: Cove; maze-file's pocketShape).
-  for (const [index, cove] of content.blockers.entries()) {
+  // The loader builds pockets as the blockers then the hub Pocket, so
+  // blocker i IS pocket i (GLOSSARY: Blocker; maze-file's pocketShape).
+  for (const [index, blocker] of content.blockers.entries()) {
     const pocket = maze.pockets[index]
     if (pocket === undefined) continue
-    positions.push({ ref: { kind: 'cove', index }, radius: (pocket.innerRadius + pocket.outerRadius) / 2, angle: degreeToRadians(cove.degree) })
+    positions.push({ ref: { kind: 'blocker', index }, radius: (pocket.innerRadius + pocket.outerRadius) / 2, angle: degreeToRadians(blocker.degree) })
   }
   if (content.pocket !== undefined) {
     const hub = maze.pockets[maze.pockets.length - 1]

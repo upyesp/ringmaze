@@ -1,4 +1,6 @@
 import type { AddablePartKind } from '../session/editor'
+import { blockerCheckerboard } from './maze-markings'
+import type { PocketModel } from '../content/maze'
 
 /**
  * Miniature drawings of the four addable parts, one per editor control
@@ -58,6 +60,30 @@ const sectorCell = (cx: number, cy: number, r0: number, r1: number, a0: number, 
 const svg = (inner: string): string =>
   `<svg class="maze-preview editor-action-icon" viewBox="0 0 64 48" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`
 
+/** The Blocker button's miniature of the rim Pocket: the Pocket's own
+ * taper — near-parallel lips, a twelfth of a radian either side of 12
+ * o'clock — about a centre below the viewBox so the wedge points up
+ * into it. (The old 40° V read as a different, angular part.) */
+const BLOCKER_ICON_CENTRE = { x: 32, y: 72 }
+const BLOCKER_ICON_LIP_RAD = 30
+const BLOCKER_ICON_LIP_RAD_OUTER = 54
+const BLOCKER_HALF_ANGLE_RAD = 0.12
+const blockerHalfAngleDeg = (BLOCKER_HALF_ANGLE_RAD * 180) / Math.PI
+const blockerPocket: PocketModel = {
+  angle: -Math.PI / 2,
+  halfAngle: BLOCKER_HALF_ANGLE_RAD,
+  innerRadius: BLOCKER_ICON_LIP_RAD,
+  outerRadius: BLOCKER_ICON_LIP_RAD_OUTER,
+}
+/** The checker between the lips: the board's own clipped square grid
+ * (maze-markings' blockerCheckerboard) at the icon's finer cell, so
+ * the button's fill is the board's fill, miniature for miniature —
+ * not a few scattered diamonds. */
+const BLOCKER_ICON_CELL = 4
+const blockerCheckPath = blockerCheckerboard(BLOCKER_ICON_CENTRE, blockerPocket, BLOCKER_ICON_CELL)
+  .map((cell) => `M ${cell.map(pt).join(' L ')} Z`)
+  .join(' ')
+
 /** The Ramp's rising surface: eight steps from the floor up to the cliff. */
 const rampPoints = Array.from({ length: 9 }, (_, k) => {
   const p = polar(32, 90, 56 - (10 * k) / 8, 240 + (22 * k) / 8)
@@ -75,12 +101,13 @@ const icons: Record<AddablePartKind, string> = {
       `<path class="wall wall-outer" d="${arcPath(32, 80, 56, 283, 300)}"/>`,
     ].join(''),
   ),
-  // The Blocker: two lips, the checker between them.
+  // The Blocker: two near-parallel lips (the rim Pocket's true taper),
+  // and the board's own checkerboard filling the wedge between them.
   blocker: svg(
     [
-      `<path class="pocket-lip" d="${lipLine(32, 72, 30, 54, 250)}"/>`,
-      `<path class="pocket-lip" d="${lipLine(32, 72, 30, 54, 290)}"/>`,
-      `<path class="blocker-check" d="${sectorCell(32, 72, 32, 38, 252, 268)} ${sectorCell(32, 72, 40, 46, 272, 288)} ${sectorCell(32, 72, 48, 54, 252, 268)}"/>`,
+      `<path class="pocket-lip" d="${lipLine(32, 72, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 - blockerHalfAngleDeg)}"/>`,
+      `<path class="pocket-lip" d="${lipLine(32, 72, BLOCKER_ICON_LIP_RAD, BLOCKER_ICON_LIP_RAD_OUTER, 270 + blockerHalfAngleDeg)}"/>`,
+      `<path class="blocker-check" d="${blockerCheckPath}"/>`,
     ].join(''),
   ),
   // The Trap: the filled annular sector, half-alpha like the scene's.

@@ -40,9 +40,12 @@ export const BLOCKER_CHECKER_CELL = 8
  * The grid is phased so the wedge's root — the middle of its inner edge
  * — is the centre of a filled cell. On a cell corner instead, the apex
  * would read as two ears.
+ *
+ * The cell size follows the surface: the board draws BLOCKER_CHECKER_CELL,
+ * the editor's Blocker button passes its own finer cell for the same
+ * checker at a miniature's scale.
  */
-export function blockerCheckerboard(centre: Vec2, blocker: PocketModel): readonly MarkingPolygon[] {
-  const cell = BLOCKER_CHECKER_CELL
+export function blockerCheckerboard(centre: Vec2, blocker: PocketModel, cell: number = BLOCKER_CHECKER_CELL): readonly MarkingPolygon[] {
   const root = polarPoint(centre, blocker.innerRadius, blocker.angle)
   const boundaries = [
     radialLine(centre, blocker.angle - blocker.halfAngle, 1),

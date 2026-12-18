@@ -17,14 +17,16 @@ import type { EditorFlow } from './editor-flow'
  * The surface is DOM-free: points are maze-model stage units — the
  * same coordinates the scene speaks — so the presentation only maps
  * real pointer events into them. It owns no draft: the flow does.
- * The screen reads {@link partPositions} to draw each part's marker,
- * which is the same geometry the hit areas use — what you can grab is
- * exactly what you can see.
+ * The screen reads {@link partPositions} to place each part's
+ * selection ring (hidden while nothing is picked) over the board,
+ * and the hit areas use the same geometry — the ring sits exactly
+ * where your pointer grabs.
  */
 
-/** A part's on-board position: where its marker is drawn and where a
- * pointer grabs it. Radius and angle in maze-model units (angle in
- * the model's own radians — 12 o'clock is −π/2). */
+/** A part's on-board position: where its selection ring is drawn
+ * (hidden at rest) and where a pointer grabs it. Radius and angle in
+ * maze-model units (angle in the model's own radians — 12 o'clock is
+ * −π/2). */
 export interface PartPosition {
   readonly ref: PartRef
   readonly radius: number
@@ -54,7 +56,7 @@ const gateRadius = (draft: EditorDraft, gate: GateEntry): number => {
  * Every part of the draft with its on-board position — gates on their
  * walls, paddles mid-lip, blockers matching their pockets (the hub Pocket
  * last, as the loader builds it), traps and jumps on their floors.
- * This is the ONE geometry the markers draw and the hit areas read.
+ * This is the ONE geometry the selection rings and the hit areas read.
  */
 export function partPositions(draft: EditorDraft): PartPosition[] {
   const content = draft.file.content

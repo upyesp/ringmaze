@@ -263,6 +263,18 @@ describe("a Blocker's checker", () => {
     }
   })
 
+  it('scales the grid to a caller’s cell: a finer cell yields more, smaller cells — the editor button’s miniature checker', () => {
+    for (const blocker of blockersOf(handMade)) {
+      const fine = 4
+      const fineCells = blockerCheckerboard(handMade.centre, blocker, fine)
+      expect(fineCells.length).toBeGreaterThan(blockerCheckerboard(handMade.centre, blocker).length)
+      for (const cell of fineCells) {
+        expect(extent(cell, 'x')).toBeLessThanOrEqual(fine + 1e-6)
+        expect(extent(cell, 'y')).toBeLessThanOrEqual(fine + 1e-6)
+      }
+    }
+  })
+
   it('checks the hand-made Maze’s Blocker with 28 cells', () => {
     expect(blockerCheckerboard(handMade.centre, blockersOf(handMade)[0]!)).toHaveLength(28)
   })

@@ -104,8 +104,12 @@ test('a dragged gate lands whole-degree-snapped and the draft stays parse-valid'
   await expect(page.locator('#editor [data-editor-board]')).toBeVisible()
 
   // Warm-Up 1's rim Gates serialize first: index 1 is the one at 93°.
+  // The selection rings are hidden at rest — the board shows the Maze
+  // as it plays, no selector circles; the circle stays in the DOM as
+  // the part's geometry (the drag below reads its centre).
   const marker = page.locator('#editor .editor-marker[data-part-kind="gate"][data-part-index="1"]')
-  await expect(marker).toBeVisible()
+  await expect(marker).toHaveCount(1)
+  expect(await marker.evaluate((element) => getComputedStyle(element).stroke)).toBe('none')
 
   // Drag it a third of the way round the clock — an angle no whole
   // degree is exactly, so the snap must round (2.5 rad → degree 233

@@ -15,10 +15,24 @@ describe('the part-control miniatures', () => {
     expect(svg).not.toContain('pocket-lip')
   })
 
-  it('the blocker shows lips and the checker between them', () => {
+  it('the blocker shows near-parallel lips with the checkerboard filling the wedge between them', () => {
     const svg = partIconSvg('blocker')
-    expect(svg).toContain('class="pocket-lip"')
+    // Two lips, within a few units of vertical — the rim Pocket's own
+    // taper, not the old 40° V.
+    const lips = [...svg.matchAll(/class="pocket-lip" d="M ([\d.]+) ([\d.]+) L ([\d.]+) ([\d.]+)"/g)].map((match) =>
+      [Number(match[1]), Number(match[3])].map((x) => Math.abs(x - 32)),
+    )
+    expect(lips).toHaveLength(2)
+    for (const lip of lips) {
+      for (const offset of lip) {
+        expect(offset).toBeLessThan(7)
+      }
+    }
+    // The checker is the board's own clipped square grid: a dozen-odd
+    // cells packed edge to edge, not a few scattered diamonds.
     expect(svg).toContain('class="blocker-check"')
+    const cells = svg.match(/Z/g) ?? []
+    expect(cells.length).toBeGreaterThanOrEqual(10)
   })
 
   it('the trap shows the filled annular sector', () => {

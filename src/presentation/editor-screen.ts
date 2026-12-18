@@ -12,9 +12,11 @@ import type { SolveAttempt } from '../content/solver'
  * the Template picker and the authoring board, as DOM UI — real
  * buttons and fields, keyboard focusable, focus visible (ADR 0011) —
  * with the Maze drawn exactly as it will play: the same markup pieces
- * the gallery's previews draw ({@link mazeSvgMarkup}), plus a marker
- * layer whose geometry IS the hit-area geometry ({@link partPositions}
- * — what you can grab is exactly what you can see).
+ * the gallery's previews draw ({@link mazeSvgMarkup}), plus a selection
+ * layer whose geometry IS the hit-area geometry ({@link partPositions}).
+ * The rings stay hidden while nothing is picked — the board shows the
+ * Maze as it plays — and a picked part wears a ring exactly where the
+ * pointer grabs it.
  *
  * The screen renders the editor flow's states and drives its methods;
  * it decides nothing. Drags speak the game's gesture vocabulary into
@@ -200,7 +202,10 @@ export function mountEditor(root: HTMLElement, app: RingMazeApp): EditorScreen {
   frame.addEventListener('pointerup', endGesture)
   frame.addEventListener('pointercancel', endGesture)
 
-  /** The board: the Maze as it plays, plus the marker layer. */
+  /** The board: the Maze as it plays, plus the selection layer — rings
+   * hidden at rest, shown on the picked part only. The circles stay in
+   * the DOM: their centres are the part positions (the hit-area
+   * geometry) and the selected/dragged classes light them. */
   const renderBoard = (state: Extract<EditorFlowState, { phase: 'editing' }>): void => {
     const maze = state.draft.file.maze
     const reach = mazeViewBoxReach(maze)

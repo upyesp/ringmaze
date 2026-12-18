@@ -31,7 +31,7 @@ text file in a purpose-built language (spec: `docs/maze-language.md`):
 
 - One element per line, English words, whole degrees only:
   `gate rim at 93, span 21`, `paddle outer at 129`, `trap at 157, span 22`,
-  `cove at 20`, `pocket at 0`, `jump from 140 to 164`.
+  `blocker at 20`, `pocket at 0`, `jump from 140 to 164`.
 - Positions are degrees clockwise from 12 o'clock; clock-face hour
   words (`at 3 o'clock` = `at 90`) are accepted aliases.
 - Files carry **placement**; the **shapes** (wall radii, Pocket lips,

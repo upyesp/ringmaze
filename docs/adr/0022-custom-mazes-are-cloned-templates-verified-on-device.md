@@ -4,7 +4,7 @@ The played set is fixed content — sixty **Maze files** with their **Routes** c
 
 ## Parts and rules
 
-A **Custom Maze** is a copy of a **Template** — any played **Maze** or existing **Custom Maze** — with its parts rearranged: the **Gates**, **Paddles**, **Coves**, the **Pocket**, the **Traps**, and each **Ramp** together with its **Chasm** as one unit. Parts are the player's to move, add and remove; rules are not. The **Timer** and the **Black Hole**'s pull come from the **Template**'s **Tier**, are fixed at creation, and change only by cloning afresh. Positions snap to whole degrees — the **Maze file**'s own unit — and the parser validates every on-screen state, so what the editor shows is always a file the game can load.
+A **Custom Maze** is a copy of a **Template** — any played **Maze** or existing **Custom Maze** — with its parts rearranged: the **Gates**, **Paddles**, **Blockers**, the **Pocket**, the **Traps**, and each **Ramp** together with its **Chasm** as one unit. Parts are the player's to move, add and remove; rules are not. The **Timer** and the **Black Hole**'s pull come from the **Template**'s **Tier**, are fixed at creation, and change only by cloning afresh. Positions snap to whole degrees — the **Maze file**'s own unit — and the parser validates every on-screen state, so what the editor shows is always a file the game can load.
 
 ## Verification
 

@@ -4,7 +4,7 @@ The played set grows from thirty to sixty **Mazes**: three new Tiers of ten afte
 
 ## Ramps and Chasms
 
-A **Chasm** is a gap in the floor of a **Channel**'s lower reach — the one opening a rolling Ball cannot use: it falls through and is **Lost**, riding ADR 0014's existing fail path (same banner, same automatic Restart). A **Ramp** is a fixed inclined arc beside it, which flings a fast Ball across; like a **Cove**, it belongs to no **Ring** and never turns. The **Jump** is the player's work: spinning a **Ring** drags the Ball along its **Channel** — the same friction momentum that already lets it climb — until it takes the Ramp fast enough to land beyond the gap.
+A **Chasm** is a gap in the floor of a **Channel**'s lower reach — the one opening a rolling Ball cannot use: it falls through and is **Lost**, riding ADR 0014's existing fail path (same banner, same automatic Restart). A **Ramp** is a fixed inclined arc beside it, which flings a fast Ball across; like a **Blocker**, it belongs to no **Ring** and never turns. The **Jump** is the player's work: spinning a **Ring** drags the Ball along its **Channel** — the same friction momentum that already lets it climb — until it takes the Ramp fast enough to land beyond the gap.
 
 Jumps are mandatory: every curated Ramps Maze's **Route** crosses at least one **Chasm**, and the Solver's headless replay validates every jump before the Maze ships — the Pars price the speeding-up turns like any other rotation. Every Chasm ships with its Ramp; a Maze carries one or two pairs, and an extra pair may sit off the Route as a pure **Hazard** — the Solver plays with Chasms in place exactly as it plays with **Traps**.
 

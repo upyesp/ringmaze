@@ -15,10 +15,10 @@ describe('the part-control miniatures', () => {
     expect(svg).not.toContain('pocket-lip')
   })
 
-  it('the cove shows lips and the checker between them', () => {
-    const svg = partIconSvg('cove')
+  it('the blocker shows lips and the checker between them', () => {
+    const svg = partIconSvg('blocker')
     expect(svg).toContain('class="pocket-lip"')
-    expect(svg).toContain('class="cove-check"')
+    expect(svg).toContain('class="blocker-check"')
   })
 
   it('the trap shows the filled annular sector', () => {
@@ -35,7 +35,7 @@ describe('the part-control miniatures', () => {
   })
 
   it('every icon is a self-contained, hidden svg sized for its button', () => {
-    for (const kind of ['gate', 'cove', 'trap', 'jump'] as const) {
+    for (const kind of ['gate', 'blocker', 'trap', 'jump'] as const) {
       const svg = partIconSvg(kind)
       expect(svg.startsWith('<svg '), kind).toBe(true)
       expect(svg.endsWith('</svg>'), kind).toBe(true)

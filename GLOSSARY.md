@@ -9,7 +9,7 @@ fixes the language used in design, code and content.
 ### The puzzle
 
 **Maze**:
-One complete puzzle: the layout of both **Rings**, their **Gates**, the **Coves**, the **Pocket**, the **Traps** and — in later **Tiers** — a **Timer**, **Ramps** over **Chasms**, or the **Black Hole**'s pull.
+One complete puzzle: the layout of both **Rings**, their **Gates**, the **Blockers**, the **Pocket**, the **Traps** and — in later **Tiers** — a **Timer**, **Ramps** over **Chasms**, or the **Black Hole**'s pull.
 _Avoid_: level, stage, board, labyrinth
 
 **Ring**:
@@ -69,7 +69,7 @@ The one **Maze** of the **Day collection** a day offers — the same for every p
 _Avoid_: daily puzzle, today's maze, maze of the day
 
 **Custom Maze**:
-A **Maze** the player authors: a copy of a **Template** with its parts rearranged on the board: the **Gates**, **Paddles**, **Coves**, the **Pocket**, the **Traps** and any **Ramp** over its **Chasm**. Its rules are the **Template**'s **Tier**'s — the **Timer** and the **Black Hole**'s pull where the **Tier** has them — fixed at creation, and it travels as a **Maze file** that the **Solver** verifies anew on whichever device opens it.
+A **Maze** the player authors: a copy of a **Template** with its parts rearranged on the board: the **Gates**, **Paddles**, **Blockers**, the **Pocket**, the **Traps** and any **Ramp** over its **Chasm**. Its rules are the **Template**'s **Tier**'s — the **Timer** and the **Black Hole**'s pull where the **Tier** has them — fixed at creation, and it travels as a **Maze file** that the **Solver** verifies anew on whichever device opens it.
 _Avoid_: my maze, user maze, workshop maze, studio maze
 
 **Template**:
@@ -89,7 +89,7 @@ One **Maze**'s tile in the **Gallery**: a real button that opens the **Maze** wh
 _Avoid_: tile, item, thumbnail
 
 **Preview**:
-A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Coves**, the **Pocket**, **Traps**, **Ramps** and **Chasms** where the **Tier** has them, and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
+A **Card**'s small rendering of its **Maze** — walls, **Gates**, **Blockers**, the **Pocket**, **Traps**, **Ramps** and **Chasms** where the **Tier** has them, and the **Timer** badge — drawn from the Maze model, never from a screenshot, so it always matches the **Maze**.
 _Avoid_: screenshot, image, snapshot
 
 **Theme**:
@@ -131,7 +131,7 @@ A gap in a **Ring**'s **Wall** that the **Ball** can pass through.
 _Avoid_: gap, opening, hole, slot
 
 **Entry Gate**:
-A **Gate** in the **Rim** of the **Outer Ring** that admits the **Ball** from the **Spout** into a **Cove**.
+A **Gate** in the **Rim** of the **Outer Ring** that admits the **Ball** from the **Spout** into a **Blocker**.
 _Avoid_: entry point, entrance, drop point
 
 **Transfer Gate**:
@@ -143,15 +143,15 @@ The rolling space of a **Ring**, between its two **Walls**. A **Paddle** sweeps 
 _Avoid_: track, lane, groove, trench
 
 **Pocket**:
-The fixed funnel that leads the **Ball** down to **Home**: its mouth opens into the **Inner Ring**'s **Channel** and it narrows to the **Hub** at its foot. Like a **Cove**, it belongs to no **Ring** and never turns.
+The fixed funnel that leads the **Ball** down to **Home**: its mouth opens into the **Inner Ring**'s **Channel** and it narrows to the **Hub** at its foot. Like a **Blocker**, it belongs to no **Ring** and never turns.
 _Avoid_: funnel, throat, well
 
 **Chute**:
 The seat at the foot of the hub **Pocket**, between its two lips, where the **Ball** comes to rest under gravity while a home **Gate** is turned under it. Only the hub **Pocket** has one.
 _Avoid_: mouth, throat, well
 
-**Cove**:
-A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Cove** does not turn, a **Gate** can rotate underneath a held **Ball**. While a **Squeeze** holds, its rim **Gate**'s mouth is sealed — the **Ball** cannot slip in except by the **Entry Gate**.
+**Blocker**:
+A fixed holder where the **Ball** comes to rest under gravity: a pair of lips in the **Outer Ring**, spanning its **Channel** from its inner **Wall** out to the **Rim**, near the top of the **Maze**. The **Entry Gate** admits the **Ball** into one, and it waits there while the **Rings** turn; because a **Blocker** does not turn, a **Gate** can rotate underneath a held **Ball**. While a **Squeeze** holds, its rim **Gate**'s mouth is sealed — the **Ball** cannot slip in except by the **Entry Gate**.
 _Avoid_: pocket, bay, alcove, nook
 
 **The Moat**:
@@ -175,11 +175,11 @@ Out of the **Maze** for good: fallen out of it — the **Ball**'s centre below t
 _Avoid_: dropped out, escaped, drained, stuck
 
 **Squeeze**:
-A **Paddle** face pinning the **Ball** against either lip of a **Cove**: the face overrides gravity and holds the **Ball** kinematically at that lip while the **Ring** grinds on. The **Squeeze** belongs to the **Ball** — as soon as the **Ball** is no longer hugging the lip it ends, the grip stops, the seal drops and the depth heals. Backing off is always a clean rescue: a hard turn of the **Ring** the other way releases it at once, a slow retreat never adds depth and releases once the face leaves its window, and the returning face passes over the **Ball** leaving it resting at the lip; a grind's own micro-corrections hold and leave the count intact — only net forward progress past the furthest point counts, so corrections neither add nor subtract. A released hold heals — only grinding one third of the distance across the **Ball** toward the **Cove** (about 4.7 units, ADR 0024) goes further. The hub **Pocket** is never a **Squeeze**'s wall: **Home** must stay reachable.
+A **Paddle** face pinning the **Ball** against either lip of a **Blocker**: the face overrides gravity and holds the **Ball** kinematically at that lip while the **Ring** grinds on. The **Squeeze** belongs to the **Ball** — as soon as the **Ball** is no longer hugging the lip it ends, the grip stops, the seal drops and the depth heals. Backing off is always a clean rescue: a hard turn of the **Ring** the other way releases it at once, a slow retreat never adds depth and releases once the face leaves its window, and the returning face passes over the **Ball** leaving it resting at the lip; a grind's own micro-corrections hold and leave the count intact — only net forward progress past the furthest point counts, so corrections neither add nor subtract. A released hold heals — only grinding one third of the distance across the **Ball** toward the **Blocker** (about 4.7 units, ADR 0024) goes further. The hub **Pocket** is never a **Squeeze**'s wall: **Home** must stay reachable.
 _Avoid_: pinch, crush, clamp
 
 **Popped**:
-The **Squeeze**'s verdict: a **Ball** moved one third of the distance across the **Ball** by the **Paddle** toward the **Cove** vanishes at the lip in a burst with a pop sound, the banner reads "Popped!", and the **Attempt** fails — the same fail path as **Lost**, automatic **Restart** included.
+The **Squeeze**'s verdict: a **Ball** moved one third of the distance across the **Ball** by the **Paddle** toward the **Blocker** vanishes at the lip in a burst with a pop sound, the banner reads "Popped!", and the **Attempt** fails — the same fail path as **Lost**, automatic **Restart** included.
 _Avoid_: exploded, burst (the animation), squashed
 
 **Trap**:
@@ -191,7 +191,7 @@ A feature of a **Maze** that fails the **Attempt** when the **Ball** meets it: a
 _Avoid_: obstacle, enemy, danger
 
 **Ramp**:
-A fixed inclined arc beside a **Chasm**, which flings a **Ball** that reaches it with enough speed across the gap and down beyond it. Like a **Cove**, it belongs to no **Ring** and never turns.
+A fixed inclined arc beside a **Chasm**, which flings a **Ball** that reaches it with enough speed across the gap and down beyond it. Like a **Blocker**, it belongs to no **Ring** and never turns.
 _Avoid_: jump ramp, spring, launcher
 
 **Chasm**:
@@ -354,7 +354,7 @@ Choosing which **Seeds** ship in each **Tier**. A **Seed** ships only when the *
 _Avoid_: review, approval, whitelist
 
 **Maze file**:
-The short text file that defines one **Maze** — every **Gate**, **Paddle**, **Trap**, **Cove**, **Pocket** and **Jump** placed at a position in degrees clockwise from 12 o'clock (clock-face words like "3 o'clock" are an alias for 90). A **Maze**'s definitive definition, played or **Custom**: the game builds each **Maze** from its file, not from a **Seed**.
+The short text file that defines one **Maze** — every **Gate**, **Paddle**, **Trap**, **Blocker**, **Pocket** and **Jump** placed at a position in degrees clockwise from 12 o'clock (clock-face words like "3 o'clock" are an alias for 90). A **Maze**'s definitive definition, played or **Custom**: the game builds each **Maze** from its file, not from a **Seed**.
 _Avoid_: level file, layout file, maze definition
 ## On-screen UI map
 
@@ -437,7 +437,7 @@ its glossary entry, and a label whose entry lives under another term points ther
 | --- | --- | --- | --- |
 | `structure` | 1 | Spout | **Spout** |
 | `structure` | 2 | Entry Gate | **Entry Gate** |
-| `structure` | 3 | Cove | **Cove** |
+| `structure` | 3 | Blocker | **Blocker** |
 | `structure` | 4 | Rim | **Rim** |
 | `structure` | 5 | Wall | **Wall** |
 | `structure` | 6 | Channel | **Channel** |

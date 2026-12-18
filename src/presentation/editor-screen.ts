@@ -75,7 +75,7 @@ const authorMessage = (reason: string): string =>
  * "Add" lives in the accessible name, not the visible text. */
 const ADD_CONTROLS: readonly { readonly kind: AddablePartKind; readonly label: string }[] = [
   { kind: 'gate', label: 'Gate' },
-  { kind: 'cove', label: 'Cove' },
+  { kind: 'blocker', label: 'Blocker' },
   { kind: 'trap', label: 'Trap' },
   { kind: 'jump', label: 'Ramp' },
 ]

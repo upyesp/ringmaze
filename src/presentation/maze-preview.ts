@@ -11,7 +11,7 @@ import {
   type RingId,
   type RingModel,
 } from '../content/maze'
-import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
+import { blockerCheckerboard, isBlocker, spoutTailEnd } from './maze-markings'
 
 /**
  * Vector previews for the gallery's Maze cards (spec: "Gallery — ten
@@ -76,7 +76,7 @@ const circleSubpath = (cx: number, cy: number, radius: number): string =>
  * rolling space fills with that Ring's wall colour at half alpha, so the
  * gap between its two Walls reads as that Ring's floor. Static — a full
  * annulus has no angle to turn — so this sits outside the Rings' rotating
- * groups, under everything that lives in the floor (the Cove checker,
+ * groups, under everything that lives in the floor (the Blocker checker,
  * Traps, Pockets' lips). The Moat belongs to no Ring and stays unfilled,
  * as do the Hub disc and everything beyond the Rim. Shared by the
  * previews and the landing demo, exactly like the walls.
@@ -236,14 +236,14 @@ export function mazeBlackHoleHubMarkup(maze: MazeModel): string {
   ].join('')
 }
 
-/** The Coves' checker polygons: drawn under everything else. */
-export function mazeCoveMarkup(maze: MazeModel): string {
+/** The Blockers' checker polygons: drawn under everything else. */
+export function mazeBlockerMarkup(maze: MazeModel): string {
   const parts: string[] = []
   for (const pocket of maze.pockets) {
-    if (isCove(maze, pocket)) {
-      for (const cell of coveCheckerboard(maze.centre, pocket)) {
+    if (isBlocker(maze, pocket)) {
+      for (const cell of blockerCheckerboard(maze.centre, pocket)) {
         const points = cell.map((point) => `${fix(point.x)},${fix(point.y)}`).join(' ')
-        parts.push(`<polygon class="cove-check" points="${points}"/>`)
+        parts.push(`<polygon class="blocker-check" points="${points}"/>`)
       }
     }
   }
@@ -277,7 +277,7 @@ function timerBadge(x: number, y: number, radius: number): string {
 /**
  * The Maze's preview: self-contained SVG markup, decorative (the card's
  * text carries the Stars, time and name), scalable to any card size via
- * its viewBox. Composed from the shared pieces ({@link mazeCoveMarkup},
+ * its viewBox. Composed from the shared pieces ({@link mazeBlockerMarkup},
  * {@link mazeRingMarkup}, {@link mazeFixedMarkup}) so the previews, the
  * landing demo and the scene can never drift apart.
  */
@@ -291,13 +291,13 @@ function timerBadge(x: number, y: number, radius: number): string {
 export function mazeSvgMarkup(maze: MazeModel): string {
   const parts: string[] = []
 
-  // The Coves' checker goes under everything: the walls drawn next cover
+  // The Blockers' checker goes under everything: the walls drawn next cover
   // its root and tip edges, the lips after them its sides. Under even the
   // checker sit the Rings' Channel fills (ADR 0019) — floor under its
   // furniture — and under those a Black Hole Maze's backdrop.
   parts.push(mazeBlackHoleBackdropMarkup(maze))
   parts.push(mazeChannelMarkup(maze))
-  parts.push(mazeCoveMarkup(maze))
+  parts.push(mazeBlockerMarkup(maze))
 
   parts.push(ringMarkup(maze, maze.outer, 'outer'))
   parts.push(ringMarkup(maze, maze.inner, 'inner'))

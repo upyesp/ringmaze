@@ -3,7 +3,7 @@ import {
   MazeFileError,
   radiansToDegrees,
   serializeMazeFile,
-  type CoveEntry,
+  type BlockerEntry,
   type GateEntry,
   type JumpEntry,
   type MazeFileContent,
@@ -19,7 +19,7 @@ import { TIER_RULES, type GravityMode } from '../content/tiers'
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
  * layer's Custom Maze draft. A draft is a copy of a Template's Maze
- * file whose parts — the Gates, Paddles, Coves, the Pocket, the Traps
+ * file whose parts — the Gates, Paddles, Blockers, the Pocket, the Traps
  * and each Ramp with its Chasm — the author rearranges; the rules (the
  * Timer flag and the gravity mode) are the Template's Tier's, fixed at
  * creation, and surface as display data with no mutation path.
@@ -176,7 +176,7 @@ export function renameDraft(draft: EditorDraft, name: string): EditorMutation {
 /** The parts an editor can address: every editable kind plus the hub
  * Pocket (addressable for drags — the language pins it at 12 o'clock —
  * but never addable or removable). */
-export type PartKind = 'gate' | 'paddle' | 'cove' | 'trap' | 'jump' | 'pocket'
+export type PartKind = 'gate' | 'paddle' | 'blocker' | 'trap' | 'jump' | 'pocket'
 
 /** The kinds a draft can gain: Paddles are locked (one per Ring), the
  * Pocket is one and pinned, so neither has an add. */
@@ -192,7 +192,7 @@ export type AddablePartKind = Exclude<PartKind, 'paddle' | 'pocket'>
 export type PartRef =
   | { readonly kind: 'gate'; readonly index: number }
   | { readonly kind: 'paddle'; readonly index: number }
-  | { readonly kind: 'cove'; readonly index: number }
+  | { readonly kind: 'blocker'; readonly index: number }
   | { readonly kind: 'trap'; readonly index: number }
   | { readonly kind: 'jump'; readonly index: number }
   | { readonly kind: 'pocket'; readonly index: number }
@@ -201,7 +201,7 @@ export type PartRef =
  * a PartRef (a literal kind from a switch narrows cleanly). */
 export function partRef(kind: 'gate', index: number): { readonly kind: 'gate'; readonly index: number }
 export function partRef(kind: 'paddle', index: number): { readonly kind: 'paddle'; readonly index: number }
-export function partRef(kind: 'cove', index: number): { readonly kind: 'cove'; readonly index: number }
+export function partRef(kind: 'blocker', index: number): { readonly kind: 'blocker'; readonly index: number }
 export function partRef(kind: 'trap', index: number): { readonly kind: 'trap'; readonly index: number }
 export function partRef(kind: 'jump', index: number): { readonly kind: 'jump'; readonly index: number }
 export function partRef(kind: 'pocket', index: number): { readonly kind: 'pocket'; readonly index: number }
@@ -215,19 +215,19 @@ export function partRef(kind: PartKind, index: number): PartRef {
  * own entry type: a gate ref resolves to a GateEntry. */
 export function partEntry(draft: EditorDraft, ref: { kind: 'gate'; index: number }): GateEntry | null
 export function partEntry(draft: EditorDraft, ref: { kind: 'paddle'; index: number }): PaddleEntry | null
-export function partEntry(draft: EditorDraft, ref: { kind: 'cove'; index: number }): CoveEntry | null
+export function partEntry(draft: EditorDraft, ref: { kind: 'blocker'; index: number }): BlockerEntry | null
 export function partEntry(draft: EditorDraft, ref: { kind: 'trap'; index: number }): TrapEntry | null
 export function partEntry(draft: EditorDraft, ref: { kind: 'jump'; index: number }): JumpEntry | null
-export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | CoveEntry | TrapEntry | JumpEntry | null
-export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | CoveEntry | TrapEntry | JumpEntry | null {
+export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | BlockerEntry | TrapEntry | JumpEntry | null
+export function partEntry(draft: EditorDraft, ref: PartRef): GateEntry | PaddleEntry | BlockerEntry | TrapEntry | JumpEntry | null {
   const content = draft.file.content
   switch (ref.kind) {
     case 'gate':
       return content.gates[ref.index] ?? null
     case 'paddle':
       return content.paddles[ref.index] ?? null
-    case 'cove':
-      return content.coves[ref.index] ?? null
+    case 'blocker':
+      return content.blockers[ref.index] ?? null
     case 'trap':
       return content.traps[ref.index] ?? null
     case 'jump':
@@ -311,28 +311,28 @@ export function movePaddle(draft: EditorDraft, ring: 'outer' | 'inner', toRadian
   return apply(draft, { ...draft.file.content, paddles })
 }
 
-/** Move a Cove to a whole degree (snapped from radians). */
-export function moveCove(draft: EditorDraft, cove: CoveEntry, toRadians: number): EditorMutation {
-  if (!isPartOf(draft.file.content.coves, cove)) {
-    return { ok: false, reason: 'that cove is not part of this draft' }
+/** Move a Blocker to a whole degree (snapped from radians). */
+export function moveBlocker(draft: EditorDraft, blocker: BlockerEntry, toRadians: number): EditorMutation {
+  if (!isPartOf(draft.file.content.blockers, blocker)) {
+    return { ok: false, reason: 'that blocker is not part of this draft' }
   }
-  const coves = draft.file.content.coves.map((other) => (other === cove ? { ...cove, degree: radiansToDegrees(toRadians) } : other))
-  return apply(draft, { ...draft.file.content, coves })
+  const blockers = draft.file.content.blockers.map((other) => (other === blocker ? { ...blocker, degree: radiansToDegrees(toRadians) } : other))
+  return apply(draft, { ...draft.file.content, blockers: blockers })
 }
 
-/** Add a Cove at a whole degree (snapped from radians). */
-export function addCove(draft: EditorDraft, atRadians: number): EditorMutation {
-  const coves = [...draft.file.content.coves, { degree: radiansToDegrees(atRadians), line: 0 }]
-  return apply(draft, { ...draft.file.content, coves })
+/** Add a Blocker at a whole degree (snapped from radians). */
+export function addBlocker(draft: EditorDraft, atRadians: number): EditorMutation {
+  const blockers = [...draft.file.content.blockers, { degree: radiansToDegrees(atRadians), line: 0 }]
+  return apply(draft, { ...draft.file.content, blockers: blockers })
 }
 
-/** Remove a Cove. */
-export function removeCove(draft: EditorDraft, cove: CoveEntry): EditorMutation {
-  if (!isPartOf(draft.file.content.coves, cove)) {
-    return { ok: false, reason: 'that cove is not part of this draft' }
+/** Remove a Blocker. */
+export function removeBlocker(draft: EditorDraft, blocker: BlockerEntry): EditorMutation {
+  if (!isPartOf(draft.file.content.blockers, blocker)) {
+    return { ok: false, reason: 'that blocker is not part of this draft' }
   }
-  const coves = draft.file.content.coves.filter((other) => other !== cove)
-  return apply(draft, { ...draft.file.content, coves })
+  const blockers = draft.file.content.blockers.filter((other) => other !== blocker)
+  return apply(draft, { ...draft.file.content, blockers: blockers })
 }
 
 /**

@@ -22,7 +22,7 @@ const CUSTOM_ID = 'ab12cd34'
 const seededProgress = (): string => {
   const first = PLAYED_MAZES[0]!
   return JSON.stringify({
-    version: 5,
+    version: 6,
     bestStars: { [CUSTOM_ID]: 2 },
     bestSolveTimeMs: { [CUSTOM_ID]: 4321 },
     hintConfirmed: true,

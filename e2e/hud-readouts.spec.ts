@@ -71,7 +71,7 @@ const seedProgress = async (page: Page, through: number): Promise<void> => {
   }
   await page.evaluate(
     ({ key, payload }) => {
-      window.localStorage.setItem(key, JSON.stringify({ version: 5, coachSeen: true, customs: {}, ...payload }))
+      window.localStorage.setItem(key, JSON.stringify({ version: 6, coachSeen: true, customs: {}, ...payload }))
     },
     { key: PROGRESS_STORAGE_KEY, payload: { bestStars, bestSolveTimeMs } },
   )

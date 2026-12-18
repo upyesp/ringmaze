@@ -7,27 +7,27 @@
     {
       "term": "Celebration",
       "x": 195,
-      "y": 440.16,
+      "y": 424.03200000000004,
       "dy": -20,
       "see": "Celebration"
     },
     {
       "term": "Celebration message",
       "x": 195,
-      "y": 473.76000000000005,
+      "y": 457.632,
       "dy": 16,
       "see": "Celebration"
     },
     {
       "term": "Replay button",
       "x": 194.83200000000002,
-      "y": 710.3040000000001,
+      "y": 712.9920000000001,
       "see": "Restart"
     },
     {
       "term": "Gallery button",
       "x": 306.384,
-      "y": 710.3040000000001,
+      "y": 712.9920000000001,
       "see": "Gallery"
     }
   ]

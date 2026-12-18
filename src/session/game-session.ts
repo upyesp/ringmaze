@@ -492,7 +492,7 @@ export class GameSession {
       this.#failAttempt({ type: 'trapEntered' })
     } else if (outcome.popped) {
       // Squeezed too hard (GLOSSARY: Popped; ADR 0024): the Ball gave up
-      // between the Paddle and the Cove. The pop removes it where it
+      // between the Paddle and the Blocker. The pop removes it where it
       // stood — the burst animation plays there — and the Attempt fails
       // like any other, restarting the same Maze after the fail delay.
       this.#world.popBall()

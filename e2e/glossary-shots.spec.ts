@@ -4,7 +4,7 @@ import path from 'node:path'
 import { playedContent } from './played-content'
 import { planFromRoute } from '../tests/helpers/routes'
 import { HUD, HUD_READOUTS, RESULTS, RESULT_ROWS, RESULTS_CARD, centreOf, frameOf, onStage, spoutTargetOnStage, type StagePoint, type StageRect } from '../src/presentation/layout'
-import { PROGRESS_STORAGE_KEY } from '../src/session/progress'
+import { PROGRESS_STORAGE_KEY, PROGRESS_STORAGE_VERSION } from '../src/session/progress'
 import { STAGE_WIDTH } from '../src/session/stage'
 
 /**
@@ -949,17 +949,17 @@ test('captures the maze structure labels', async ({ page }) => {
     marks.push({ term, x: p.x, y: p.y, ...offset, see })
   }
 
-  // 1-3: the drop cluster at the top — Spout, its rim Gate, the rim Cove.
+  // 1-3: the drop cluster at the top — Spout, its rim Gate, the rim Blocker.
   push('Spout', stageToClient(box, onStage(m.spout)), { dy: -44 })
   const entry = [...m.outer.outerWall.gates].sort(
     (a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)),
   )[0]
   const entryWorld = world(entry!.angle, 'outer')
   push('Entry Gate', at(m.outer.outerWall.radius, entryWorld), { dx: -46 })
-  const cove = [...m.pockets]
+  const blocker = [...m.pockets]
     .filter((p) => p.outerRadius > 100)
     .sort((a, b) => Math.abs(wrapToPi(a.angle - spoutPolar)) - Math.abs(wrapToPi(b.angle - spoutPolar)))[0]
-  push('Cove', at((cove!.innerRadius + cove!.outerRadius) / 2, cove!.angle), { dx: 52 })
+  push('Blocker', at((blocker!.innerRadius + blocker!.outerRadius) / 2, blocker!.angle), { dx: 52 })
 
   // 4-8: the Outer Ring's parts, anchored at quiet angles.
   push('Rim', at(m.outer.outerWall.radius, 2.5), out(2.5, 44))
@@ -1014,7 +1014,7 @@ test('captures the maze structure labels', async ({ page }) => {
   expect(marks.map((k) => k.term), 'every structure element is labelled').toEqual([
     'Spout',
     'Entry Gate',
-    'Cove',
+    'Blocker',
     'Rim',
     'Wall',
     'Channel',
@@ -1040,13 +1040,15 @@ async function seedProgress(page: Page, opts: { through: number }): Promise<void
     bestSolveTimeMs[key] = 10_000 + i * 100
   }
   await page.evaluate(
-    ({ key, payload }) => {
-      // The current payload key (v5 — ADR 0022): a seed under the legacy
-      // v4 key is dead weight once the device holds a v5 payload, which
-      // this journey's own play does — the app would ignore the seed and
-      // the Maze below it stays locked (the capture's 'stall').
-      window.localStorage.setItem(key, JSON.stringify({ version: 5, coachSeen: true, customs: {}, ...payload }))
+    ({ key, version, payload }) => {
+      // The current payload key (v6 — ADR 0026): a seed under a legacy
+      // key is dead weight once the device holds the current payload,
+      // which this journey's own play does — the app would ignore the
+      // seed and the Maze below it stays locked (the capture's 'stall').
+      // The payload version must match the key's, or the store resets
+      // the whole payload as unknown data.
+      window.localStorage.setItem(key, JSON.stringify({ version, coachSeen: true, customs: {}, ...payload }))
     },
-    { key: PROGRESS_STORAGE_KEY, payload: { bestStars, bestSolveTimeMs } },
+    { key: PROGRESS_STORAGE_KEY, version: PROGRESS_STORAGE_VERSION, payload: { bestStars, bestSolveTimeMs } },
   )
 }

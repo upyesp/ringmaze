@@ -75,7 +75,7 @@ describe('the Day collection of Mazes', () => {
       expect(maze.hasTimer, label).toBe(warmUp.timer)
       expect(maze.gravityMode, label).toBeUndefined()
       // Warm-Up's counts: no Traps, no Ramp/Chasm pairs, the fewest
-      // Gates, the fixed two Pockets (rim Cove plus hub funnel).
+      // Gates, the fixed two Pockets (rim Blocker plus hub funnel).
       expect(maze.outer.traps, label).toHaveLength(warmUp.traps.min)
       expect(maze.jumps, label).toBeUndefined()
       expect(inRange(maze.outer.outerWall.gates.length, warmUp.rimGates), label).toBe(true)
@@ -125,7 +125,7 @@ describe('uniqueness across the Day collection', () => {
         file.content.gates.map((gate) => [gate.wall, gate.degree, gate.span]),
         file.content.paddles.map((paddle) => [paddle.ring, paddle.degree]),
         file.content.traps.map((trap) => [trap.degree, trap.span]),
-        file.content.coves.map((cove) => cove.degree),
+        file.content.blockers.map((blocker) => blocker.degree),
         file.content.pocket?.degree,
         file.content.jumps.map((jump) => [jump.from, jump.to]),
       ])

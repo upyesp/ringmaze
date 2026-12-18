@@ -18,7 +18,7 @@ export const RECIPE = {
   hubPocket: { halfAngle: 0.35, innerRadius: 20, outerRadius: 88 },
   // The Outer Paddle likewise spans the channel's full radial width:
   // its inner end (at radius 152) buries into the Inner Ring's outer
-  // wall face, so a Ball pressed against a Cove's lip by the turning
+  // wall face, so a Ball pressed against a Blocker's lip by the turning
   // Paddle has nowhere to slip — not under the end, not past the tip
   // (ADR 0024's squeeze needs a Paddle that can actually pin).
   outerPaddle: { innerRadius: 152, outerRadius: 240 },
@@ -31,7 +31,7 @@ export const RECIPE = {
   // wall (128–132) is cut out of the body as a slot — because a face
   // that reaches into a wall band wedges the Ball in the corner the
   // face and wall form, and the carry's seat breaks (ADR 0023). A Ball
-  // resting in a Cove (against the same wall's channel face, 152) stays
+  // resting in a Blocker (against the same wall's channel face, 152) stays
   // beyond the tip's reach: the sweep rescues the Moat, never the
   // Channel.
   innerPaddle: { innerRadius: 74, outerRadius: 144 },

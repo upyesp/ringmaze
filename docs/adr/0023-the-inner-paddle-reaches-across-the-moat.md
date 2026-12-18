@@ -11,7 +11,7 @@ The two segments answer the two halves of the problem:
 - **The carrying segment stays exactly as it shipped: `[74, 126]`.** A **Ball** carried along the Inner **Ring**'s **Channel** rides in the wedge of face and wall — its surface rests on the wall's face while the face pushes it — and the face's end-cap position decides when the ride releases. Measured: a face whose body reaches into the wall band (any tip ≥ 130) wedges the ride ~1 rad longer, the **Ball** misses its **Chute** seat, and the carry's driver laps; a face ending at 126 seats cleanly in 3.6 rad. The carrying segment therefore keeps the recipe's original tip to the unit, and every shipped **Route** replays.
 - **The sweeping segment `[133, 144]` lives in the Moat**, one unit clear of the Outer Ring's inner wall's body (148–152). A Moat **Ball** rests no deeper than the wall's moat face (148): its centre never passes 141, inside the segment's reach. The slot band itself (126–133) is unreachable by any **Ball** — the wall occupies it — so no rest exists that the gap strands.
 
-The model span (74–144) drives the draw and the file language; the scene draws the face full-length and the wall renders over it, so the crossing reads as the face passing behind its own wall. The tip's body never touches the Outer Ring's wall (141–147 against 148–152), and a **Ball** resting in a **Cove** — against the same wall's channel face at 152 — stays beyond reach: the sweep rescues the **Moat**, never the **Channel**.
+The model span (74–144) drives the draw and the file language; the scene draws the face full-length and the wall renders over it, so the crossing reads as the face passing behind its own wall. The tip's body never touches the Outer Ring's wall (141–147 against 148–152), and a **Ball** resting in a **Blocker** — against the same wall's channel face at 152 — stays beyond reach: the sweep rescues the **Moat**, never the **Channel**.
 
 ## What it changed in play
 
@@ -31,6 +31,6 @@ The model span (74–144) drives the draw and the file language; the scene draws
 
 - The checked-in pars and **Routes** were refreshed from the files as they stand; the files are untouched (ADR 0020), and the content tests re-pin pars, **Routes** and the generator's golden pins (the digest covers the recipe-fed paddle span, so it moved with this deliberate change).
 - The **Solver**'s plans are unchanged where the **Ball** stays in the **Channel**; plans that bank on the tip *not* reaching the **Moat** re-solve under the new reach.
-- The **squeeze** rule (ADR 0024) shares the face: the sweeping segment meets **Moat** rests, and the **Outer Paddle** — whose body already spans the **Cove** band — remains the face that pins **Cove** **Balls**; the Inner Paddle's tip cannot reach a **Cove** lip.
+- The **squeeze** rule (ADR 0024) shares the face: the sweeping segment meets **Moat** rests, and the **Outer Paddle** — whose body already spans the **Blocker** band — remains the face that pins **Blocker** **Balls**; the Inner Paddle's tip cannot reach a **Blocker** lip.
 - Tests: `tests/squeeze-pop.test.ts` pins the 74/144 span, the sweep that collects a moat rest, and the lip rest untouched by a sweep; `tests/physics-spike.test.ts` pins the fixture parking.
 - GLOSSARY: **Moat**, **Paddle**.

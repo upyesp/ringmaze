@@ -200,7 +200,7 @@ function signatureOf(text: string): string {
     file.content.gates.map((gate) => [gate.wall, gate.degree, gate.span]),
     file.content.paddles.map((paddle) => [paddle.ring, paddle.degree]),
     file.content.traps.map((trap) => [trap.degree, trap.span]),
-    file.content.coves.map((cove) => cove.degree),
+    file.content.blockers.map((blocker) => blocker.degree),
     file.content.pocket?.degree,
     file.content.jumps.map((jump) => [jump.from, jump.to]),
   ])

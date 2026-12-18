@@ -1,19 +1,19 @@
 import type { PlayedMaze } from '../content/played-mazes'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../content/maze-file'
 import {
-  addCove,
+  addBlocker,
   addGate,
   addJump,
   addTrap,
   beginEditorDraft,
-  moveCove,
+  moveBlocker,
   moveGate,
   moveJump,
   movePaddle,
   movePocket,
   moveTrap,
   partEntry,
-  removeCove,
+  removeBlocker,
   removeGate,
   removeJump,
   removeTrap,
@@ -227,9 +227,9 @@ export class EditorFlow {
         mutation = paddle === null ? EditorFlow.#NOT_PART : movePaddle(draft, paddle.ring, toRadians)
         break
       }
-      case 'cove': {
-        const cove = partEntry(draft, ref)
-        mutation = cove === null ? EditorFlow.#NOT_PART : moveCove(draft, cove, toRadians)
+      case 'blocker': {
+        const blocker = partEntry(draft, ref)
+        mutation = blocker === null ? EditorFlow.#NOT_PART : moveBlocker(draft, blocker, toRadians)
         break
       }
       case 'trap': {
@@ -269,8 +269,8 @@ export class EditorFlow {
       case 'gate':
         mutation = addGate(draft, 'rim', degreeToRadians(90), 20)
         break
-      case 'cove':
-        mutation = addCove(draft, degreeToRadians(180))
+      case 'blocker':
+        mutation = addBlocker(draft, degreeToRadians(180))
         break
       case 'trap':
         mutation = addTrap(draft, degreeToRadians(270), 20)
@@ -284,8 +284,8 @@ export class EditorFlow {
       const addedIndex =
         kind === 'gate'
           ? content.gates.length - 1
-          : kind === 'cove'
-            ? content.coves.length - 1
+          : kind === 'blocker'
+            ? content.blockers.length - 1
             : kind === 'trap'
               ? content.traps.length - 1
               : content.jumps.length - 1
@@ -311,9 +311,9 @@ export class EditorFlow {
         mutation = gate === null ? EditorFlow.#NOT_PART : removeGate(draft, gate)
         break
       }
-      case 'cove': {
-        const cove = partEntry(draft, ref)
-        mutation = cove === null ? EditorFlow.#NOT_PART : removeCove(draft, cove)
+      case 'blocker': {
+        const blocker = partEntry(draft, ref)
+        mutation = blocker === null ? EditorFlow.#NOT_PART : removeBlocker(draft, blocker)
         break
       }
       case 'trap': {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degreeToRadians, loadMazeFile, MazeFileError, serializeMazeFile } from '../src/content/maze-file'
-import { addCove, addGate, addJump, addTrap, beginEditorDraft, moveCove, moveGate, moveJump, movePaddle, movePocket, moveTrap, removeCove, removeGate, removeJump, removeTrap, renameDraft } from '../src/session/editor'
+import { addBlocker, addGate, addJump, addTrap, beginEditorDraft, moveBlocker, moveGate, moveJump, movePaddle, movePocket, moveTrap, removeBlocker, removeGate, removeJump, removeTrap, renameDraft } from '../src/session/editor'
 
 /**
  * The editor model (spec #41 stories 7–17, ADR 0022): the Session
@@ -34,7 +34,7 @@ const WARM_UP = [
   'gate home       at 100, span 30',
   'paddle inner    at 300',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -57,7 +57,7 @@ const CUSTOM_TEMPLATE = [
   'gate home       at 100, span 30',
   'paddle inner    at 300',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -77,7 +77,7 @@ const withTier = (tier: string, extraHeader: string[]): string =>
     'gate home       at 100, span 30',
     'paddle inner    at 300',
     '',
-    'cove at 40',
+    'blocker at 40',
     'pocket at 0',
     '',
   ].join('\n')
@@ -98,7 +98,7 @@ const TRAPS = [
   '',
   'trap at 310, span 12',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -119,7 +119,7 @@ const RAMPS = [
   '',
   'jump from 140 to 164',
   '',
-  'cove at 40',
+  'blocker at 40',
   'pocket at 0',
   '',
 ].join('\n')
@@ -402,7 +402,7 @@ describe('removeGate', () => {
       'gate home       at 100, span 30',
       'paddle inner    at 300',
       '',
-      'cove at 40',
+      'blocker at 40',
       'pocket at 0',
       '',
     ].join('\n')
@@ -459,37 +459,37 @@ describe('movePaddle', () => {
   })
 })
 
-describe('Coves', () => {
-  it('moveCove relocates a Cove to a snapped degree', () => {
+describe('Blockers', () => {
+  it('moveBlocker relocates a Blocker to a snapped degree', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
-    const cove = draft.file.content.coves.find((cove) => cove.degree === 40)!
-    const moved = moveCove(draft, cove, rad(60))
+    const blocker = draft.file.content.blockers.find((blocker) => blocker.degree === 40)!
+    const moved = moveBlocker(draft, blocker, rad(60))
     expect(moved.ok).toBe(true)
     if (moved.ok) {
-      expect(textOf(moved.draft)).toContain('cove at 60')
-      expect(textOf(moved.draft)).not.toContain('cove at 40')
+      expect(textOf(moved.draft)).toContain('blocker at 60')
+      expect(textOf(moved.draft)).not.toContain('blocker at 40')
     }
   })
 
-  it('addCove adds a Cove; removeCove takes one away', () => {
+  it('addBlocker adds a Blocker; removeBlocker takes one away', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
-    const added = addCove(draft, rad(340.5))
+    const added = addBlocker(draft, rad(340.5))
     expect(added.ok).toBe(true)
-    if (!added.ok) throw new Error('addCove refused')
-    expect(textOf(added.draft)).toContain('cove at 340')
-    const cove = added.draft.file.content.coves.find((cove) => cove.degree === 340)!
-    const removed = removeCove(added.draft, cove)
+    if (!added.ok) throw new Error('addBlocker refused')
+    expect(textOf(added.draft)).toContain('blocker at 340')
+    const blocker = added.draft.file.content.blockers.find((blocker) => blocker.degree === 340)!
+    const removed = removeBlocker(added.draft, blocker)
     expect(removed.ok).toBe(true)
     if (removed.ok) {
-      expect(removed.draft.file.content.coves.map((cove) => cove.degree)).toEqual([40])
+      expect(removed.draft.file.content.blockers.map((blocker) => blocker.degree)).toEqual([40])
     }
   })
 
-  it('refuses a Cove that is not in this draft', () => {
+  it('refuses a Blocker that is not in this draft', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a' })
     const other = beginEditorDraft(CUSTOM_TEMPLATE, { customId: 'bbb111' })
-    const stale = other.file.content.coves[0]!
-    const moved = moveCove(draft, stale, rad(60))
+    const stale = other.file.content.blockers[0]!
+    const moved = moveBlocker(draft, stale, rad(60))
     expect(moved.ok).toBe(false)
     if (!moved.ok) {
       expect(moved.reason).toContain('not part of this draft')
@@ -670,7 +670,7 @@ describe('the draft lifecycle', () => {
 
 describe('the identity the model carries', () => {
   it('refuses a name a file cannot carry back — “#” starts a comment', () => {
-    expect(() => beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Cove #1' })).toThrow(/#/)
+    expect(() => beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Blocker #1' })).toThrow(/#/)
   })
 })
 
@@ -701,7 +701,7 @@ describe('renameDraft', () => {
 
   it('refuses a name a file cannot carry back — “#” starts a comment — and keeps the draft', () => {
     const draft = beginEditorDraft(WARM_UP, { customId: '7k3f9a', name: 'Custom 1' })
-    const refused = renameDraft(draft, 'Cove #1')
+    const refused = renameDraft(draft, 'Blocker #1')
     expect(refused.ok).toBe(false)
     if (refused.ok) throw new Error('rename kept')
     expect(refused.reason).toMatch(/#/)

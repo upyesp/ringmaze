@@ -20,7 +20,7 @@ const CUSTOM_ID = 'ab12cd34'
 const seededProgress = (): string => {
   const first = PLAYED_MAZES[0]!
   return JSON.stringify({
-    version: 5,
+    version: 6,
     bestStars: { [CUSTOM_ID]: 2 },
     bestSolveTimeMs: { [CUSTOM_ID]: 4321 },
     hintConfirmed: true,
@@ -56,7 +56,7 @@ const pageWithCustom = async (page: Page): Promise<Page> => {
 const seededUnverifiedProgress = (): string => {
   const first = PLAYED_MAZES[0]!
   return JSON.stringify({
-    version: 5,
+    version: 6,
     bestStars: {},
     bestSolveTimeMs: {},
     hintConfirmed: true,
@@ -323,7 +323,7 @@ test('cancel mid-verify keeps the card Unverified; Verify from the card verifies
   // Customs yet: the journey a real importer rides.
   await page.addInitScript(({ key, stored }) => {
     window.localStorage.setItem(key, stored)
-  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 5, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
+  }, { key: PROGRESS_STORAGE_KEY, stored: JSON.stringify({ version: 6, bestStars: {}, bestSolveTimeMs: {}, hintConfirmed: true, coachSeen: true, tierUnlocksSeen: 0, customs: {} }) })
   await page.goto('/')
 
   const dialog = importDialog(page)

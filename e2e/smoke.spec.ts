@@ -673,7 +673,7 @@ test('solved state and unlocks persist across reloads', async ({ page }) => {
   // progress key before the app boots, as a previous session left it.
   // This seed is deliberately a v4 payload — a device from before the
   // Custom Mazes update (ADR 0022) — so the built app's one-time
-  // migration read stays exercised end to end; current seeds write v5.
+  // migration read stays exercised end to end; current seeds write v6.
   await page.addInitScript(
     (stored) => {
       window.localStorage.setItem('ringmaze.progress.v4', stored)
@@ -913,7 +913,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
 
   // A device with solved progress, a spent Hint acknowledgement, the
   // coach completed and a chosen theme: exactly what a reset must
-  // separate. (Stored under the current v5 key, the shape a previous
+  // separate. (Stored under the current v6 key, the shape a previous
   // session of this build leaves.)
   const first = PLAYED_MAZES[0]!
   const firstKey = `${first.tier}:${first.number}`
@@ -925,7 +925,7 @@ test('reset progress asks for confirmation, then clears results and keeps prefer
     {
       key: PROGRESS_STORAGE_KEY,
       progress: JSON.stringify({
-        version: 5,
+        version: 6,
         bestStars: { [firstKey]: 3 },
         bestSolveTimeMs: { [firstKey]: 4210 },
         hintConfirmed: true,

@@ -3,7 +3,7 @@ import { polarPoint, wrapToPi } from '../session/geometry'
 
 /**
  * How the Maze's fixed parts are marked, shared by the play scene and
- * the Gallery's previews: the Coves' checker and the Spout's tail.
+ * the Gallery's previews: the Blockers' checker and the Spout's tail.
  *
  * Pure geometry — no Phaser, no DOM — so what the player reads from it
  * is pinned headlessly in tests/maze-markings.test.ts, and the two
@@ -22,36 +22,36 @@ type Crossing = (a: Vec2, b: Vec2, sideA: number) => Vec2
 /** Close enough to the same point, or to nothing, at the Maze's scale. */
 const EPSILON = 1e-7
 
-/** A Cove is the Pocket whose lips reach the Rim, where the Ball comes to
+/** A Blocker is the Pocket whose lips reach the Rim, where the Ball comes to
  * rest; the Pocket down at the Hub, whose chute leads on to Home, does
  * not. (The model keeps both kinds in `pockets`.) */
-export function isCove(maze: MazeModel, pocket: PocketModel): boolean {
+export function isBlocker(maze: MazeModel, pocket: PocketModel): boolean {
   return pocket.outerRadius >= maze.outer.outerWall.radius
 }
 
 /** The checker's cell: an axis-aligned square, this many pixels a side. */
-export const COVE_CHECKER_CELL = 8
+export const BLOCKER_CHECKER_CELL = 8
 
 /**
- * The filled cells that checker a Cove: alternating squares of
- * COVE_CHECKER_CELL, clipped to the wedge between the Cove's two lips
+ * The filled cells that checker a Blocker: alternating squares of
+ * BLOCKER_CHECKER_CELL, clipped to the wedge between the Blocker's two lips
  * and its root and tip arcs.
  *
  * The grid is phased so the wedge's root — the middle of its inner edge
  * — is the centre of a filled cell. On a cell corner instead, the apex
  * would read as two ears.
  */
-export function coveCheckerboard(centre: Vec2, cove: PocketModel): readonly MarkingPolygon[] {
-  const cell = COVE_CHECKER_CELL
-  const root = polarPoint(centre, cove.innerRadius, cove.angle)
+export function blockerCheckerboard(centre: Vec2, blocker: PocketModel): readonly MarkingPolygon[] {
+  const cell = BLOCKER_CHECKER_CELL
+  const root = polarPoint(centre, blocker.innerRadius, blocker.angle)
   const boundaries = [
-    radialLine(centre, cove.angle - cove.halfAngle, 1),
-    radialLine(centre, cove.angle + cove.halfAngle, -1),
-    circle(centre, cove.outerRadius, true),
-    circle(centre, cove.innerRadius, false),
+    radialLine(centre, blocker.angle - blocker.halfAngle, 1),
+    radialLine(centre, blocker.angle + blocker.halfAngle, -1),
+    circle(centre, blocker.outerRadius, true),
+    circle(centre, blocker.innerRadius, false),
   ]
   // Cell (i, j) is the square centred on the root offset by (i, j) cells.
-  const { minX, minY, maxX, maxY } = wedgeBounds(centre, cove)
+  const { minX, minY, maxX, maxY } = wedgeBounds(centre, blocker)
   const first = (far: number, from: number): number => Math.floor((far - from) / cell) - 1
   const last = (far: number, from: number): number => Math.ceil((far - from) / cell) + 1
   const cells: MarkingPolygon[] = []
@@ -89,17 +89,17 @@ export const SPOUT_TAIL_REACH = 6
 
 /**
  * Where the Spout's tail ends: as far from the Spout as it always
- * reached, on the bearing of the Cove the entry drop comes to rest at.
+ * reached, on the bearing of the Blocker the entry drop comes to rest at.
  *
  * Its length is what it was when it hung straight down — the Spout's
  * height above the Rim, plus its reach into the Rim wall — so only the
- * tail's bearing tells the Cove from the Spout. The Spout's cup launches
+ * tail's bearing tells the Blocker from the Spout. The Spout's cup launches
  * the Ball toward increasing angle (clockwise on screen), and the first
- * fixed thing that way round is the Cove's counter-clockwise lip, which
- * catches the Ball and holds it there: that is the Cove the tail points
- * at. A Cove on the counter-clockwise side, which some Tiers add as an
+ * fixed thing that way round is the Blocker's counter-clockwise lip, which
+ * catches the Ball and holds it there: that is the Blocker the tail points
+ * at. A Blocker on the counter-clockwise side, which some Tiers add as an
  * alternate drop point the entry drop never reaches, is passed over. With
- * no Cove clockwise of the Spout the tail hangs straight down, as it
+ * no Blocker clockwise of the Spout the tail hangs straight down, as it
  * always did.
  */
 export function spoutTailEnd(maze: MazeModel): Vec2 {
@@ -110,7 +110,7 @@ export function spoutTailEnd(maze: MazeModel): Vec2 {
   let clockwise = 0
   let found = false
   for (const pocket of maze.pockets) {
-    if (!isCove(maze, pocket)) {
+    if (!isBlocker(maze, pocket)) {
       continue
     }
     const turn = wrapToPi(pocket.angle - spoutPolar)
@@ -213,9 +213,9 @@ function area(polygon: readonly Vec2[]): number {
 
 /** The box around a wedge: its four corners, and whichever of its arcs
  * bulge past them toward an axis of the circle. */
-function wedgeBounds(centre: Vec2, cove: PocketModel): { minX: number; minY: number; maxX: number; maxY: number } {
-  const start = cove.angle - cove.halfAngle
-  const end = cove.angle + cove.halfAngle
+function wedgeBounds(centre: Vec2, blocker: PocketModel): { minX: number; minY: number; maxX: number; maxY: number } {
+  const start = blocker.angle - blocker.halfAngle
+  const end = blocker.angle + blocker.halfAngle
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -226,7 +226,7 @@ function wedgeBounds(centre: Vec2, cove: PocketModel): { minX: number; minY: num
     maxX = Math.max(maxX, point.x)
     maxY = Math.max(maxY, point.y)
   }
-  const radii = [cove.innerRadius, cove.outerRadius]
+  const radii = [blocker.innerRadius, blocker.outerRadius]
   for (const angle of [start, end]) {
     for (const radius of radii) {
       embrace(polarPoint(centre, radius, angle))

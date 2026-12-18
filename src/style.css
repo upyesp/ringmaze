@@ -494,10 +494,10 @@ h1 {
   stroke-linecap: round;
 }
 
-/* A Cove's checker, between its lips: the lips' colour, as the scene fills it. */
-.maze-preview .cove-check,
-.maze-demo .cove-check,
-.editor-maze .cove-check {
+/* A Blocker's checker, between its lips: the lips' colour, as the scene fills it. */
+.maze-preview .blocker-check,
+.maze-demo .blocker-check,
+.editor-maze .blocker-check {
   fill: var(--pocket);
 }
 
@@ -1256,7 +1256,7 @@ h1 {
   stroke: color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
-.editor-marker-cove {
+.editor-marker-blocker {
   stroke: color-mix(in srgb, var(--star) 75%, transparent);
 }
 

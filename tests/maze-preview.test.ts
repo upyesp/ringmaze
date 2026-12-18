@@ -5,7 +5,7 @@ import {
   type MazeModel,
 } from '../src/content/maze'
 import { playedMazes } from '../src/content/played-mazes'
-import { coveCheckerboard, isCove, spoutTailEnd } from '../src/presentation/maze-markings'
+import { blockerCheckerboard, isBlocker, spoutTailEnd } from '../src/presentation/maze-markings'
 import { mazePreviewSvg } from '../src/presentation/maze-preview'
 
 const mazes = playedMazes()
@@ -51,22 +51,22 @@ describe('the Maze preview', () => {
     expect(countOf(svg, '<line class="pocket-lip"')).toBe(warmUp.maze.pockets.length * 2)
   })
 
-  it('checks each Cove with the cells the scene fills, and not the Pocket', () => {
+  it('checks each Blocker with the cells the scene fills, and not the Pocket', () => {
     for (const played of mazes) {
       const svg = mazePreviewSvg(played.maze)
-      const coves = played.maze.pockets.filter((pocket) => isCove(played.maze, pocket))
-      const pocket = played.maze.pockets.filter((pocket) => !isCove(played.maze, pocket))
-      expect(coves.length, `${played.curated.tier} ${played.curated.number}: its Coves`).toBeGreaterThan(0)
-      expect(pocket, `${played.curated.tier} ${played.curated.number}: the Pocket is no Cove`).toHaveLength(1)
-      const cells = coves.flatMap((cove) => coveCheckerboard(played.maze.centre, cove))
-      expect(countOf(svg, '<polygon class="cove-check"')).toBe(cells.length)
+      const blockers = played.maze.pockets.filter((pocket) => isBlocker(played.maze, pocket))
+      const pocket = played.maze.pockets.filter((pocket) => !isBlocker(played.maze, pocket))
+      expect(blockers.length, `${played.curated.tier} ${played.curated.number}: its Blockers`).toBeGreaterThan(0)
+      expect(pocket, `${played.curated.tier} ${played.curated.number}: the Pocket is no Blocker`).toHaveLength(1)
+      const cells = blockers.flatMap((blocker) => blockerCheckerboard(played.maze.centre, blocker))
+      expect(countOf(svg, '<polygon class="blocker-check"')).toBe(cells.length)
       for (const cell of cells) {
         expect(svg).toContain(
-          `<polygon class="cove-check" points="${cell.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ')}"/>`,
+          `<polygon class="blocker-check" points="${cell.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ')}"/>`,
         )
       }
       // Under the walls, whose strokes cover the checker's root and tip edges.
-      expect(svg.indexOf('<polygon class="cove-check"')).toBeLessThan(svg.indexOf('class="wall wall-outer"'))
+      expect(svg.indexOf('<polygon class="blocker-check"')).toBeLessThan(svg.indexOf('class="wall wall-outer"'))
     }
   })
 
@@ -76,9 +76,9 @@ describe('the Maze preview', () => {
       // One annulus per Ring, in that Ring's colour class.
       expect(countOf(svg, '<path class="channel-fill channel-outer"')).toBe(1)
       expect(countOf(svg, '<path class="channel-fill channel-inner"')).toBe(1)
-      // Floor under its furniture: the fills precede the Cove checker,
+      // Floor under its furniture: the fills precede the Blocker checker,
       // the Traps and the walls.
-      expect(svg.indexOf('class="channel-fill')).toBeLessThan(svg.indexOf('<polygon class="cove-check"'))
+      expect(svg.indexOf('class="channel-fill')).toBeLessThan(svg.indexOf('<polygon class="blocker-check"'))
       expect(svg.indexOf('class="channel-fill')).toBeLessThan(svg.indexOf('class="wall wall-outer"'))
     }
   })

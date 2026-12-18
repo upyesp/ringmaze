@@ -20,7 +20,7 @@ import type { GameSession } from '../session/game-session'
 import type { HintReveal, SessionSnapshot } from '../session/snapshot'
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../session/stage'
 import type { RouteGateWall } from '../content/solver'
-import { coveCheckerboard, isCove, spoutTailEnd } from './maze-markings'
+import { blockerCheckerboard, isBlocker, spoutTailEnd } from './maze-markings'
 import { BallTrail, GateGlow, gateNearBall, type GateRef } from './scene-fx'
 import { hexToInt, type EffectiveTheme, type ThemePalette } from './palette'
 import { homeBreathedRadius, homeHalosAt } from './home-pulse'
@@ -1398,7 +1398,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Pockets are fixed: two radial lips at absolute angles, outside any Ring.
-   * A Cove — a Pocket whose lips reach the Rim — is checked between its
+   * A Blocker — a Pocket whose lips reach the Rim — is checked between its
    * lips, in the lips' own colour. The lips go over the checker, and the
    * Rings' walls, drawn next, over the checker's root and tip edges. */
   #drawPockets(maze: MazeModel): void {
@@ -1407,9 +1407,9 @@ export class GameScene extends Phaser.Scene {
       return
     }
     for (const pocket of maze.pockets) {
-      if (isCove(maze, pocket)) {
+      if (isBlocker(maze, pocket)) {
         g.fillStyle(hexToInt(this.#palette.pocket), 1)
-        for (const cell of coveCheckerboard(maze.centre, pocket)) {
+        for (const cell of blockerCheckerboard(maze.centre, pocket)) {
           const [first, ...rest] = cell
           g.beginPath()
           g.moveTo(first.x, first.y)
@@ -1668,7 +1668,7 @@ export class GameScene extends Phaser.Scene {
    * release. Readiness and phase come from the snapshot; the scene owns
    * only the animation (spec: "Spout ready signal"). A ready-looking but
    * steady Spout is drawn once the Ball is running or the gate is away.
-   * The tail under the cup takes the bearing of the Cove the entry drop
+   * The tail under the cup takes the bearing of the Blocker the entry drop
    * comes to rest at (./maze-markings), not straight down: the Ball
    * leaves the cup clockwise of the Spout, and a vertical tail said
    * otherwise. Its length stays what it was.

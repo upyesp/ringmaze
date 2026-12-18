@@ -15,10 +15,10 @@ describe('the part-control miniatures', () => {
     expect(svg).not.toContain('pocket-lip')
   })
 
-  it('the cove shows lips and the checker between them', () => {
+  it('the blocker shows lips and the checker between them', () => {
     const svg = partIconSvg('blocker')
     expect(svg).toContain('class="pocket-lip"')
-    expect(svg).toContain('class="cove-check"')
+    expect(svg).toContain('class="blocker-check"')
   })
 
   it('the trap shows the filled annular sector', () => {

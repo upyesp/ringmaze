@@ -41,7 +41,7 @@ const PADDLE_THICKNESS = 6
  * centre, so a third of the way across the Ball the face is still
  * short of the centre. Ring turn accumulates as radians and is
  * converted at the Ball's pinned radius, so the band is the same
- * physical distance at either Cove lip. Backing off stops the
+ * physical distance at either Blocker lip. Backing off stops the
  * accumulation — a reversal neither adds to nor subtracts from the
  * depth; only the furthest net forward progress past the pin counts —
  * and the depth heals away (SQUEEZE_HEAL_PER_SUBSTEP); it is not
@@ -60,7 +60,7 @@ const SQUEEZE_GRACE_SUBSTEPS = 40
  * delivers at most 0.03 rad/substep toward its target, so a real pull
  * shows up as ≥ 0.01; a human's micro-correction mid-grind (a few
  * thousandths, jitter) does not. Below the threshold the squeeze
- * holds: the grip keeps the Ball out of the Cove mouth it teeters
+ * holds: the grip keeps the Ball out of the Blocker mouth it teeters
  * beside, and a wave of corrections — symmetric or asymmetric — leaves
  * the accumulated depth intact, because reversals neither add to nor
  * subtract from it; only net progress past the furthest point counts.
@@ -151,11 +151,11 @@ interface PieceSpec {
   readonly length: number
 }
 
-/** One Cove (GLOSSARY: Cove): a fixed Pocket spanning the Outer Ring's
+/** One Blocker (GLOSSARY: Blocker): a fixed Pocket spanning the Outer Ring's
  * channel out to the Rim, with its two lips and the seal body that
  * closes the rim Gate's mouth while a squeeze holds (ADR 0024). */
-interface Cove {
-  /** Absolute angle of the Cove's centre, radians. */
+interface Blocker {
+  /** Absolute angle of the Blocker's centre, radians. */
   readonly angle: number
   readonly halfAngle: number
   readonly lips: readonly [Matter.Body, Matter.Body]
@@ -164,11 +164,11 @@ interface Cove {
   readonly seal: Matter.Body
 }
 
-/** Which Cove lip a squeeze belongs to: the Cove index, the lip's
- * absolute angle and which side of the Cove mouth it is (-1 entry,
+/** Which Blocker lip a squeeze belongs to: the Blocker index, the lip's
+ * absolute angle and which side of the Blocker mouth it is (-1 entry,
  * +1 clockwise). */
 interface SqueezeLip {
-  readonly cove: number
+  readonly blocker: number
   readonly lipAngle: number
   readonly lipSide: -1 | 1
 }
@@ -203,7 +203,7 @@ export interface StepOutcome {
    * fact; the Session turns it into the Jump's moment. */
   readonly jumped: boolean
   /** A squeeze popped the Ball: it was pinned between a turning Paddle
-   * and a Cove's lip, the Ring kept grinding past the deliberate
+   * and a Blocker's lip, the Ring kept grinding past the deliberate
    * threshold, and the Ball gave up (GLOSSARY: Popped; ADR 0024). A raw
    * fact; the Session rules the Attempt failed. */
   readonly popped: boolean
@@ -228,12 +228,12 @@ export class PhysicsWorld {
   readonly #paddles: { body: Matter.Body; ring: RingId; innerRadius: number; outerRadius: number; angle: number }[] = []
   readonly #traps: readonly { ring: RingId; angle: number; halfAngle: number; innerRadius: number; outerRadius: number }[]
   readonly #jumps: readonly JumpModel[]
-  /** The Mazes' Coves, in model order (ADR 0024). */
-  readonly #coves: Cove[] = []
+  /** The Mazes' Blockers, in model order (ADR 0024). */
+  readonly #blockers: Blocker[] = []
   /** Every Paddle body, mapped to its Ring (the squeeze counts the
    * squeezing Ring's own turn). */
   readonly #ringOfPaddle = new Map<Matter.Body, RingId>()
-  /** The Cove whose seal is in the world, or null. */
+  /** The Blocker whose seal is in the world, or null. */
   #sealRaised: number | null = null
   /** The live squeeze, or null: the lip the Ball is held at, the face
    * and Ring grinding it, its grind direction, and the radius the Ball
@@ -256,7 +256,7 @@ export class PhysicsWorld {
    * 0024): it grows while the squeeze grinds net forward past its
    * furthest point, never shrinks on a sub-threshold reversal, freezes
    * through the grace's coast, heals away while the squeeze is
-   * released, and survives a re-engagement of the same Cove — a grind
+   * released, and survives a re-engagement of the same Blocker — a grind
    * interrupted by a wiggle resumes where it left off rather than
    * counting from zero again. */
   #squeezeDepth = 0
@@ -321,9 +321,9 @@ export class PhysicsWorld {
     const statics: Matter.Body[] = []
 
     // Fixed Pockets: two radial lips each, at absolute angles. A Pocket
-    // spanning out to the Rim is a Cove (GLOSSARY: Cove) — the squeeze
+    // spanning out to the Rim is a Blocker (GLOSSARY: Blocker) — the squeeze
     // rule (ADR 0024) owns its rim Gate's mouth. The hub Pocket is no
-    // Cove: the Ball must always be able to enter it, or no Maze could
+    // Blocker: the Ball must always be able to enter it, or no Maze could
     // be solved.
     for (const pocket of maze.pockets) {
       const lips: Matter.Body[] = []
@@ -337,7 +337,7 @@ export class PhysicsWorld {
         // The seal: the wall the rim Gate's mouth is missing. The Rim's
         // own radius and thickness, wide enough to overlap both lips'
         // backs. It joins the world only while a squeeze holds (ADR
-        // 0024), so the entry drop through an open Cove always works.
+        // 0024), so the entry drop through an open Blocker always works.
         const rim = maze.outer.outerWall.radius
         const sealSpan = 2 * rim * Math.sin(pocket.halfAngle) + LIP_THICKNESS + 6
         const seal = Matter.Bodies.rectangle(
@@ -347,7 +347,7 @@ export class PhysicsWorld {
           WALL_THICKNESS,
           { isStatic: true, angle: pocket.angle + Math.PI / 2, friction: CONTACT_FRICTION, frictionStatic: CONTACT_FRICTION_STATIC },
         )
-        this.#coves.push({ angle: pocket.angle, halfAngle: pocket.halfAngle, lips: [lips[0]!, lips[1]!], seal })
+        this.#blockers.push({ angle: pocket.angle, halfAngle: pocket.halfAngle, lips: [lips[0]!, lips[1]!], seal })
       }
     }
 
@@ -407,7 +407,7 @@ export class PhysicsWorld {
         // the inside out — the Moat-spanning inner face's new crossing.
         // The Outer Paddle's span starts at its own wall's outer face
         // and has always crossed the Rim band as one piece; slotting it
-        // would change cove-area carries that shipped (ADR 0023).
+        // would change blocker-area carries that shipped (ADR 0023).
         const bands = ring === 'inner'
           ? [maze[ring].innerWall.radius, maze[ring].outerWall.radius]
           : []
@@ -770,8 +770,8 @@ export class PhysicsWorld {
 
   /**
    * The squeeze (GLOSSARY: Squeeze; ADR 0024). While the Ball is pinned
-   * between a Paddle and a Cove lip it stands still, and the Cove's rim
-   * Gate mouth stays sealed: the Ball cannot slip into the Cove. Each
+   * between a Paddle and a Blocker lip it stands still, and the Blocker's rim
+   * Gate mouth stays sealed: the Ball cannot slip into the Blocker. Each
    * substep the squeezing Ring keeps grinding, the depth grows by that
    * substep's turn; past the deliberate threshold the Ball pops and the
    * seal drops.
@@ -792,7 +792,7 @@ export class PhysicsWorld {
    * from the pop depth — only the furthest net forward grind past the
    * pin since engagement counts — so a slow deliberate retreat leaves
    * the window and releases without popping and a wave of corrections
-   * leaves the accumulated depth intact. Re-grinding the same Cove
+   * leaves the accumulated depth intact. Re-grinding the same Blocker
    * before the depth has healed resumes the count rather than
    * restarting it, so a wiggle cannot stall a deliberate grind forever.
    */
@@ -868,15 +868,15 @@ export class PhysicsWorld {
     return false
   }
 
-  /** The Cove lip the Ball is squeezed against, and the Ring whose
+  /** The Blocker lip the Ball is squeezed against, and the Ring whose
    * Paddle is grinding it, or null when the Ball is not squeezed. Pure
    * geometry, re-evaluated every substep — no contact events, no speed
    * guards: a real squeeze kicks the Ball hard in its very first
    * substep, so velocity can never be the discriminator. The geometry
    * is:
    *
-   *  - the Ball sits just beyond one of a Cove's lip angles (outside
-   *    the Cove's mouth, hugging that lip's face — within a lip
+   *  - the Ball sits just beyond one of a Blocker's lip angles (outside
+   *    the Blocker's mouth, hugging that lip's face — within a lip
    *    thickness plus a radius of the face line);
    *  - a Paddle of some Ring spans the Ball's radius, and its face's
    *    leading edge is touching the Ball — the centre-line within half
@@ -888,8 +888,8 @@ export class PhysicsWorld {
    *    Ball before the face's sharp inner tip, riding the same wall
    *    rail the resting Ball sits on, can kick it radially free.
    *
-   * A Ball resting in the Cove (centred between the lips) never hugs a
-   * lip closely enough to engage, so a face sweeping the Cove over its
+   * A Ball resting in the Blocker (centred between the lips) never hugs a
+   * lip closely enough to engage, so a face sweeping the Blocker over its
    * resting place raises no seal under its feet. */
   #findEngagement(applied: Record<RingId, number>): ActiveSqueeze | null {
     if (this.#ballRemoved) {
@@ -900,13 +900,13 @@ export class PhysicsWorld {
     if (!this.#inSqueezeChannel(radius)) {
       return null
     }
-    for (const [index, cove] of this.#coves.entries()) {
-      const rel = wrapToPi(polar - cove.angle)
+    for (const [index, blocker] of this.#blockers.entries()) {
+      const rel = wrapToPi(polar - blocker.angle)
       for (const side of [-1, 1] as const) {
-        if (rel * side <= 0 || Math.abs(rel) <= cove.halfAngle) {
+        if (rel * side <= 0 || Math.abs(rel) <= blocker.halfAngle) {
           continue
         }
-        const lipAngle = cove.angle + side * cove.halfAngle
+        const lipAngle = blocker.angle + side * blocker.halfAngle
         const hug = Math.abs(wrapToPi(polar - lipAngle)) * radius
         if (hug > SQUEEZE_HUG_LIMIT) {
           continue
@@ -937,7 +937,7 @@ export class PhysicsWorld {
               continue
             }
             return {
-              cove: index,
+              blocker: index,
               ring,
               lipAngle,
               lipSide: side,
@@ -955,7 +955,7 @@ export class PhysicsWorld {
   }
 
   /** Whether a Ball at this radius sits in the Outer Ring's channel
-   * where a Cove lip can hold it: inside the channel's inner wall, and
+   * where a Blocker lip can hold it: inside the channel's inner wall, and
    * no further than the Rim wall's thickness past the Rim's centre-line
    * (the wall band itself, not out into the Enclosure). */
   #inSqueezeChannel(radius: number): boolean {
@@ -966,14 +966,14 @@ export class PhysicsWorld {
   }
 
   /** Whether the Ball is still hugging this lip, on the lip's own side
-   * of the Cove mouth and inside the hug limit. The active squeeze
+   * of the Blocker mouth and inside the hug limit. The active squeeze
    * lives only as long as this holds (ADR 0024). */
   #ballHugsLip(lip: SqueezeLip): boolean {
     if (this.#ballRemoved) {
       return false
     }
-    const cove = this.#coves[lip.cove]
-    if (cove === undefined) {
+    const blocker = this.#blockers[lip.blocker]
+    if (blocker === undefined) {
       return false
     }
     const radius = this.#radiusOfBall()
@@ -981,23 +981,23 @@ export class PhysicsWorld {
       return false
     }
     const polar = this.#polarOfBall()
-    const rel = wrapToPi(polar - cove.angle)
-    if (rel * lip.lipSide <= 0 || Math.abs(rel) <= cove.halfAngle) {
+    const rel = wrapToPi(polar - blocker.angle)
+    if (rel * lip.lipSide <= 0 || Math.abs(rel) <= blocker.halfAngle) {
       return false
     }
     return Math.abs(wrapToPi(polar - lip.lipAngle)) * radius <= SQUEEZE_HUG_LIMIT
   }
 
-  /** Raise one Cove's seal (dropping any other's first). */
-  #raiseSeal(cove: number): void {
-    if (this.#sealRaised === cove) {
+  /** Raise one Blocker's seal (dropping any other's first). */
+  #raiseSeal(blocker: number): void {
+    if (this.#sealRaised === blocker) {
       return
     }
     this.#dropSeal()
-    const target = this.#coves[cove]
+    const target = this.#blockers[blocker]
     if (target !== undefined) {
       Matter.Composite.add(this.#engine.world, target.seal)
-      this.#sealRaised = cove
+      this.#sealRaised = blocker
     }
   }
 
@@ -1005,7 +1005,7 @@ export class PhysicsWorld {
     if (this.#sealRaised === null) {
       return
     }
-    const raised = this.#coves[this.#sealRaised]
+    const raised = this.#blockers[this.#sealRaised]
     if (raised !== undefined) {
       Matter.Composite.remove(this.#engine.world, raised.seal)
     }
@@ -1013,7 +1013,7 @@ export class PhysicsWorld {
   }
 
   /** Fire the engagement: the squeeze record (keeping the depth and the
-   * grind direction across re-engagements of the same Cove), the Cove's
+   * grind direction across re-engagements of the same Blocker), the Blocker's
    * seal, the grace tail. Returns whether an engagement was found this
    * substep. Called before the physics update — so the grip is active
    * on the very first contact substep, before Matter's overlap
@@ -1026,15 +1026,15 @@ export class PhysicsWorld {
     }
     this.#squeezeGrace = SQUEEZE_GRACE_SUBSTEPS
     const previous = this.#activeSqueeze
-    const sameCove = previous !== null && previous.cove === engagement.cove
-    if (previous !== null && !sameCove) {
-      // A squeeze on a different Cove: the grind counts from zero. A
-      // re-engagement of the same Cove keeps the depth — the grind
+    const sameBlocker = previous !== null && previous.blocker === engagement.blocker
+    if (previous !== null && !sameBlocker) {
+      // A squeeze on a different Blocker: the grind counts from zero. A
+      // re-engagement of the same Blocker keeps the depth — the grind
       // a player wiggled through resumes where it left off, and the
       // heal that ran while released has already pared it down.
       this.#squeezeDepth = 0
     }
-    const kept = sameCove && previous.body === engagement.body
+    const kept = sameBlocker && previous.body === engagement.body
     if (!kept) {
       // A new engagement starts its net forward-progress tracker over.
       // The substep that first reaches the Ball may have jumped past
@@ -1061,7 +1061,7 @@ export class PhysicsWorld {
     this.#activeSqueeze = kept
       ? { ...engagement, body: previous.body, grindSign: previous.grindSign, radius: previous.radius }
       : this.#holdFace(engagement)
-    this.#raiseSeal(engagement.cove)
+    this.#raiseSeal(engagement.blocker)
     return true
   }
 
@@ -1071,7 +1071,7 @@ export class PhysicsWorld {
   #holdFace<T extends ActiveSqueeze>(engagement: T): T {
     this.#ghostFaces.set(engagement.body, {
       lip: {
-        cove: engagement.cove,
+        blocker: engagement.blocker,
         lipAngle: engagement.lipAngle,
         lipSide: engagement.lipSide,
       },

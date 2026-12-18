@@ -7,7 +7,7 @@ names a part of the hub Pocket: the seat between its two lips at the Pocket's
 foot, where the Ball comes to rest under gravity (a free Ball never rests at the
 apex; it leans on a lip) while a home Gate is turned under it — `seatedInChute`,
 `HOME_GATE_CHUTE_CLEARANCE`, `DEFAULT_CHUTE_HALF_ANGLE`, `chuteRest`,
-`underChute`. The rim Pocket has no chute, and a Cove's lips hold a Ball, but
+`underChute`. The rim Pocket has no chute, and a Blocker's lips hold a Ball, but
 nothing is turned under it there. The glossary was wrong about the code, not the
 code about the glossary: restoring would sweep away the only word the code has
 for the place the Ball actually rests, blurring a real distinction (whole funnel

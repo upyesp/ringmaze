@@ -54,14 +54,53 @@ export class InMemoryProgressAdapter implements ProgressAdapter {
  * also carries the version, and anything that does not match is treated
  * as unknown data and reset (never crash on stored data).
  */
-export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v5'
-export const PROGRESS_STORAGE_VERSION = 5
+export const PROGRESS_STORAGE_KEY = 'ringmaze.progress.v6'
+export const PROGRESS_STORAGE_VERSION = 6
 
 /**
- * The v4 key this payload migrated from (ADR 0022: Custom Mazes joined
- * the payload). The adapter has no delete, so the old key lingers in
- * storage harmlessly; the v5 key is authoritative once written, and the
- * v4 payload is read only while the v5 one is missing or unusable.
+ * The v5 key this payload migrated from (ADR 0026: the Maze language's
+ * `cove at` keyword became `blocker at`, so every stored Custom's file
+ * text moves with it). One-time migration: each customs entry's file
+ * text is respelled on read ({@link migrateV5CustomFileText}) and the
+ * result persists under the v6 key on the store's next write. The
+ * adapter has no delete, so the old key lingers in storage harmlessly.
+ */
+export const LEGACY_V5_PROGRESS_STORAGE_KEY = 'ringmaze.progress.v5'
+const V5_PROGRESS_STORAGE_VERSION = 5
+
+/**
+ * A whole `cove at <angle>` part-line — the old keyword spelling
+ * (ADR 0026), in the parser's own blocker-line shape. Only a line that
+ * matches whole is the keyword line; a name, a comment, or any other
+ * text merely containing the term never matches whole, and is never
+ * touched by the migration below.
+ */
+const COVE_AT_LINE_PATTERN = /^cove\s+at\s+(\S+(?:\s+o'?clock)?)$/
+
+/**
+ * The v5→v6 Custom-file migration (ADR 0026): every whole `cove at`
+ * line of a stored Custom's file text becomes the `blocker at`
+ * spelling. The keyword is part of the Maze language, and the file is
+ * the truth (ADR 0020), so v6 code could not otherwise parse the very
+ * files its own store wrote. The respell is the migration's only
+ * licensed edit — ids, names, Bests and every other byte ride along —
+ * and it runs at read: what the store reads is what the next write
+ * persists, so the migration happens once per device. A line the
+ * pattern cannot match is left alone, and an entry whose file still
+ * fails to parse drops at read, like any unusable entry.
+ */
+const migrateV5CustomFileText = (fileText: string): string =>
+  fileText
+    .split('\n')
+    .map((line) => line.replace(COVE_AT_LINE_PATTERN, 'blocker at $1'))
+    .join('\n')
+
+/**
+ * The v4 key, the deepest legacy read (ADR 0022: Custom Mazes joined
+ * the payload there; a v4 payload has no customs at all). The adapter
+ * has no delete, so the old key lingers in storage harmlessly; the v6
+ * key is authoritative once written, and the v4 payload is read only
+ * while both newer keys are missing or unusable.
  */
 export const LEGACY_PROGRESS_STORAGE_KEY = 'ringmaze.progress.v4'
 const LEGACY_PROGRESS_STORAGE_VERSION = 4
@@ -81,7 +120,7 @@ export function mazeStorageKey(tier: Tier, number: number): string {
 }
 
 /**
- * The persisted payload (version 4). The version is part of the key, so
+ * The persisted payload (version 6). The version is part of the key, so
  * a shape change that old code could not read would move keys; the one
  * field added after the first v1 payload shipped — the first-Hint
  * confirmation — is optional and defaulted (unconfirmed), so v1 code
@@ -98,8 +137,15 @@ export function mazeStorageKey(tier: Tier, number: number): string {
  * the played set's, keyed by the custom id (which can never collide
  * with a tier:number key). The result is one payload, one writer, and
  * a reset that clears every Maze's results in one stroke while keeping
- * the Customs themselves. v4 payloads (no customs) are read once for
- * migration ({@link LEGACY_PROGRESS_STORAGE_KEY}).
+ * the Customs themselves.
+ *
+ * Version 6 (ADR 0026) respells the Maze language's `cove at` keyword
+ * as `blocker at`. The keyword is part of every stored Custom's file
+ * text — the file is the truth (ADR 0020) — so v6 reads a v5 payload
+ * once, respelling each Custom's `cove at` lines in flight
+ * ({@link migrateV5CustomFileText}); ids, names, Bests and flags are
+ * untouched. A v4 payload (no customs) is still read when no newer
+ * payload is usable ({@link LEGACY_PROGRESS_STORAGE_KEY}).
  */
 interface ProgressPayload {
   readonly version: number
@@ -211,8 +257,17 @@ const isPlausiblePars = (value: unknown): value is Pars =>
  * awaiting its first-open verification (ticket #46). An entry that
  * fails any of these is dropped — one bad Custom must not poison the
  * collection, and the next write persists the collection without it.
+ *
+ * A legacy payload's file text may need a one-time respell before it
+ * can parse (the v5 keyword migration): pass `migrateFileText` and the
+ * entry is stored under its migrated text, so the next write persists
+ * the migration.
  */
-function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null {
+function parseStoredCustom(
+  key: string,
+  value: unknown,
+  migrateFileText?: (fileText: string) => string,
+): StoredCustomMaze | null {
   if (!isRecord(value) || typeof value.fileText !== 'string' || value.fileText === '') {
     return null
   }
@@ -223,8 +278,11 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
   if ((verifiedRoute === null) !== (verifiedPars === null)) {
     return null
   }
+  // A v5 payload's files still speak the old keyword (ADR 0026); a
+  // current payload's file text is read exactly as stored.
+  const fileText = migrateFileText === undefined ? value.fileText : migrateFileText(value.fileText)
   try {
-    const file = loadMazeFile(value.fileText)
+    const file = loadMazeFile(fileText)
     if (file.meta.customId !== key || file.meta.name === undefined) {
       return null
     }
@@ -233,7 +291,7 @@ function parseStoredCustom(key: string, value: unknown): StoredCustomMaze | null
     return null
   }
   return {
-    fileText: value.fileText,
+    fileText,
     route: verifiedRoute,
     pars: verifiedPars,
   }
@@ -289,9 +347,17 @@ function parsePayload(raw: string | null, expectedVersion: number): ProgressPayl
     }
   }
   const customs: Record<string, StoredCustomMaze> = {}
-  if (expectedVersion === PROGRESS_STORAGE_VERSION && isRecord(parsed.customs)) {
+  // Customs joined the payload at v5 (ADR 0022), so every version since
+  // parses them; a v5 payload's files are respelled on the way in — the
+  // keyword rename (ADR 0026) is the one change the stored files
+  // themselves must move for.
+  if (expectedVersion >= V5_PROGRESS_STORAGE_VERSION && isRecord(parsed.customs)) {
     for (const [key, value] of Object.entries(parsed.customs)) {
-      const entry = parseStoredCustom(key, value)
+      const entry = parseStoredCustom(
+        key,
+        value,
+        expectedVersion === V5_PROGRESS_STORAGE_VERSION ? migrateV5CustomFileText : undefined,
+      )
       if (entry !== null) {
         customs[key] = entry
       }
@@ -355,16 +421,26 @@ export class ProgressStore {
 
   constructor(adapter: ProgressAdapter) {
     this.#adapter = adapter
-    // The v5 payload is authoritative; a v4 payload (the version the
-    // Customs bump migrated from) is read while no usable v5 payload
-    // exists, and a throwing adapter reads as "nothing stored". The
-    // migrated payload persists on the store's next write, like any
-    // other change; until then re-reading the legacy key is idempotent.
+    // The v6 payload is authoritative; below it a v5 payload (the
+    // keyword rename's source, ADR 0026) is read while no usable v6
+    // payload exists — its Customs' `cove at` lines respelled once, in
+    // flight — and a v4 payload (the version the Customs bump migrated
+    // from, ADR 0022) is read while neither newer one is usable; a
+    // throwing adapter reads as "nothing stored". The migrated payload
+    // persists on the store's next write, like any other change; until
+    // then re-reading a legacy key is idempotent.
     let payload: ProgressPayload | null = null
     try {
       payload = parsePayload(adapter.read(PROGRESS_STORAGE_KEY), PROGRESS_STORAGE_VERSION)
     } catch {
       payload = null
+    }
+    if (payload === null) {
+      try {
+        payload = parsePayload(adapter.read(LEGACY_V5_PROGRESS_STORAGE_KEY), V5_PROGRESS_STORAGE_VERSION)
+      } catch {
+        payload = null
+      }
     }
     if (payload === null) {
       try {

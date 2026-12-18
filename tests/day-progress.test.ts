@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { dayOfYearUtc } from '../src/content/day-calendar'
 import { dayKey } from '../src/content/day-identity'
-import { InMemoryProgressAdapter, PROGRESS_STORAGE_KEY, ProgressStore } from '../src/session/progress'
+import {
+  InMemoryProgressAdapter,
+  PROGRESS_STORAGE_KEY,
+  PROGRESS_STORAGE_VERSION,
+  ProgressStore,
+} from '../src/session/progress'
 
 /** The raw payload string on the adapter, parsed, for the storage-shape tests. */
 const storedPayload = (adapter: InMemoryProgressAdapter): { bestStars: Record<string, number>; bestSolveTimeMs: Record<string, number> } =>
@@ -119,7 +124,7 @@ describe('day progress keys (ADR 0025)', () => {
     // under: an implausible entry drops at parse, the rest stay.
     const adapter = seededAdapter(
       JSON.stringify({
-        version: 5,
+        version: PROGRESS_STORAGE_VERSION,
         bestStars: { 'day:000': 3, 'day:777': 2, 'day:166': 3, 'warm-up:1': 1 },
         bestSolveTimeMs: { 'day:777': 4000, 'day:166': 6200 },
       }),

@@ -198,14 +198,14 @@ test('Settings reset clears the day result; the day card stays unlocked', async 
 
   // A device that solved today's Puzzle of the Day for two Stars, plus
   // story progress: exactly what a reset must separate from what it
-  // keeps. (Stored under the current v5 key, the shape this build uses.)
+  // keeps. (Stored under the current v6 key, the shape this build uses.)
   await page.clock.setFixedTime('2024-06-15T12:00:00Z')
   await page.addInitScript(({ key, stored }) => {
     window.localStorage.setItem(key, stored)
   }, {
     key: PROGRESS_STORAGE_KEY,
     stored: JSON.stringify({
-      version: 5,
+      version: 6,
       bestStars: { 'day:167': 2, 'warm-up:1': 3 },
       bestSolveTimeMs: { 'day:167': 5230, 'warm-up:1': 4210 },
       hintConfirmed: true,
